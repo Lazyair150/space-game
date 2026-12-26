@@ -1018,7 +1018,7 @@ public sealed class LocalDuelService : IDisposable
                     ?? throw new InvalidOperationException("Transcript weapon deletion is missing its definition id.");
                 var library = collection.GetWeaponInventory(owner);
                 if (!library.TryGet(new WeaponInstanceId(instanceId), out var existing))
-                    collection.CreateWeaponInstance(owner, definitionId, instanceId);
+                    collection.CreateWeaponInstance(owner, definitionId, instanceId, operation.WeaponSkillSlotInstanceIds);
                 else if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
                     throw new InvalidOperationException($"Transcript weapon '{instanceId}' has a conflicting definition while rewinding.");
             }
@@ -1205,7 +1205,7 @@ public sealed class LocalDuelService : IDisposable
                 }
                 else
                 {
-                    replay._characterCollection.CreateWeaponInstance(owner, definitionId, instanceId);
+                    replay._characterCollection.CreateWeaponInstance(owner, definitionId, instanceId, operation.WeaponSkillSlotInstanceIds);
                 }
                 replay._preparation?.AdvanceRevisionForExternalMutation();
                 break;
