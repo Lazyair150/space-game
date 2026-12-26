@@ -913,19 +913,38 @@ public sealed class PreparationSessionTests
             .ToArray();
         var profile = CharacterInstanceProfile.FromDefinition(role) with
         {
+            MaxHp = role.MaxHp + 11,
+            BaseTick = role.BaseTick + 2,
+            PhysicalAttack = role.PhysicalAttack + 3,
+            MagicAttack = role.MagicAttack + 4,
             ResourceWorld = CharacterInstanceProfile.FromDefinition(role).ResourceWorld! with
             {
                 ResourceZoneInitialCapacity = Math.Max(5, role.World!.ResourceZoneInitialCapacity),
                 JarStocks = jarStocks,
             },
         };
+        var weaponProfile = WeaponInstanceProfile.FromDefinition(weapon) with
+        {
+            Name = "Compiled weapon individual",
+            TickModifier = weapon.TickModifier + 5,
+        };
+        var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
+        var armorProfile = ArmorInstanceProfile.FromDefinition(armor) with
+        {
+            PhysicalArmor = armor.PhysicalArmor + 7,
+        };
         var session = PreparationSession.Create(pack, 481516UL);
         session.RegisterCharacterProfile(PlayerSide.Player0, "character-stock", role.Id, profile);
+        session.RegisterWeaponProfile(PlayerSide.Player0, "weapon-stock", weapon, weaponProfile);
+        session.RegisterArmorProfile(PlayerSide.Player0, "armor-stock", armor, armorProfile);
 
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
             role.Id, 0, weapon.Id, null,
             CharacterInstanceId: "character-stock",
-            CurrentWeaponInstanceId: "weapon-stock")).Accepted);
+            CurrentWeaponInstanceId: "weapon-stock",
+            ArmorInstanceIds: ["armor-stock"])).Accepted);
+        var preview = Assert.IsType<PreparationEffectiveAttributesView>(
+            session.GetCurrentView().DraftSlots[0].EffectiveAttributes);
         Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
 
@@ -941,8 +960,20 @@ public sealed class PreparationSessionTests
         var compiled = session.Compile();
         Assert.True(compiled.Accepted, compiled.Reject.ToString());
         using var authority = compiled.Session!;
-        var owner = authority.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        var ownerView = authority.GetView(ViewerScope.Player0);
+        var owner = ownerView.OwnUnits!.Single();
+        var frozenUnit = Assert.Single(ownerView.Battle.Units, unit => unit.UnitId == owner.UnitId);
         Assert.NotNull(owner.Domain);
+        Assert.Equal(preview.MaxHp, frozenUnit.MaxHp);
+        Assert.Equal(preview.PhysicalAttack, frozenUnit.PhysicalAttack);
+        Assert.Equal(preview.MagicAttack, frozenUnit.MagicAttack);
+        Assert.Equal(preview.PhysicalArmor, frozenUnit.MaxPhysicalArmor);
+        Assert.Equal(preview.MagicArmor, frozenUnit.MaxMagicArmor);
+        Assert.Equal(preview.CurrentWeaponTickModifier, owner.CurrentWeapon!.TickModifier);
+        Assert.Equal(preview.BaseTick + owner.CurrentWeapon.TickModifier, preview.EffectiveTickTarget);
+        Assert.Equal(
+            preview.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => item.BasisPoints),
+            frozenUnit.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => item.BasisPoints));
         Assert.Equal(jarStocks.Length, owner.Domain!.JarCount);
         var resourceZone = Assert.Single(owner.Domain.World!.Zones, zone => zone.Zone == 0);
         Assert.Equal(
