@@ -431,3 +431,40 @@ CI run [51981309652](https://github.com/Lazyair150/space-game/actions/runs/51981
 
 在完成逐字段来源矩阵前，不先造一个复制 WeaponDefinition 全字段的 WeaponInstanceProfile，也不改变当前 TickModifier 公式。ArmorInstance 库存化仍在其后；五种 JAR 的正式语义未明确前不扩展相关数值机制。
 
+## 16. WeaponDefinition 字段来源审计：WeaponInstance Profile 的边界
+
+本节基于 `ContentDefinitions.cs`、`ContentValidation.cs`、`WeaponCompiler.cs`、Kernel `WeaponProfile` 与当前 base 2.12.0 内容包核对。当前 WeaponInstance 只持有 Definition 和 SkillSlotCollection；编译器仍直接把 Definition 转为 Kernel WeaponProfile。
+
+| 字段 | 当前来源/用途 | 个体模型建议 | 原因与约束 |
+|---|---|---|---|
+| `Id` | WeaponDefinition 模板身份 | 不可编辑；WeaponInstance 只引用 DefinitionId | 个体身份另由 WeaponInstanceId 表示，不能修改模板身份 |
+| `Name` | 模板显示名称 | 个体可覆盖，默认继承模板名称 | 只影响个体显示，不参与战斗公式 |
+| `Category` | 武器分类；参与角色 WeaponCategories 兼容过滤 | 第一版保持模板固定 | 改分类会改变角色能否装备，必须处理已装备角色的兼容性与移除策略 |
+| `HitCount` | 单体多段攻击段数 | 个体可编辑 | 影响伤害段数；继续使用现有 ContentValidation 约束 |
+| `Range` | 攻击距离 | 个体可编辑 | 直接改变目标合法性；必须通过正数校验 |
+| `TargetMode` | Single / Group / Random | 个体可编辑 | Group/Random 当前要求 HitCount=1，继续复用现有约束 |
+| `TickModifier` | 参与读条目标计算 | 个体可编辑 | 当前 Kernel 初始目标为 BaseTick + WeaponTickModifier；不把有效 TickTarget 写回武器 Profile |
+| `DamagePanel` | 各伤害通道的基础分量 | 个体可编辑 | 通道必须唯一、金额为正，面板最多三个通道，物理/魔法通道约束不变 |
+| `AttackKind` | Physical / Magic | 个体可编辑 | 决定伤害系数和通道约束，必须与 DamagePanel 一致 |
+| `PhysicalCoefficientBasisPoints` / `MagicCoefficientBasisPoints` | 对应攻击属性的伤害系数 | 个体可编辑 | 非负；对应攻击类型必须有正系数 |
+| `SegmentMultipliersBasisPoints` | 每段伤害倍率；缺省时每段 10000 | 个体可编辑 | 数量必须等于 HitCount；保留总倍率预算和单段占比限制 |
+| `SkillSlotCapacity` | 构造 WeaponInstance.SkillSlotCollection 的结构容量 | 第一版保持模板固定 | 改小会使已安装技能无槽可落；改大属于扩容规则，不应与战斗数值 Profile 混为一谈 |
+| `Note` | 内容包说明文字 | 继续继承模板，不复制进战斗 Profile | 仅描述性元数据，不进入 Kernel WeaponProfile |
+| `BaseDamage` / `DamagePerHit` | DamagePanel.Amount 求和的派生值 | 不独立保存、不单独编辑 | 防止与 DamagePanel 形成两份真相 |
+| `SegmentMultipliers` | 缺省倍率归一化为每段 10000 | 由 HitCount 与可选倍率派生 | 不需要另存一份归一化结果 |
+| 当前/备用槽位、当前指针 | WeaponComposition 的安装关系 | 留在 CharacterComposition | 不是武器自身属性；切换只改变指针，不改变武器个体 |
+| 已安装技能、技能订单 | WeaponInstance.SkillSlotCollection 引用席位 SkillInstanceId；Orders 属于 SkillInstance | 不复制到 WeaponInstanceProfile | 安装关系和实例库存分离，技能实例及订单始终由席位库存拥有 |
+
+### Profile 第一版实施边界
+
+- `WeaponInstanceProfile` 作为个体可编辑战斗参数快照，在创建 WeaponInstance 时从 WeaponDefinition 复制可编辑字段；之后修改个体 Profile 不回写共享模板。
+- `WeaponInstance` 同时保留不可变 DefinitionId 和 Profile。Definition 负责模板来源与不可编辑元数据；Profile 是该武器个体战斗参数的唯一有效来源。不要再让编译器绕过 Profile 直接读取 Definition 的可编辑字段。
+- Profile 的校验必须调用同一套武器约束，避免内容包校验与个体编辑器出现两套规则。另需验证修改后的 Category 仍能被所有已装备角色使用；第一版直接固定 Category，避免隐式卸装。
+- `SkillSlotCapacity` 暂时固定在 Definition，武器技能槽仍由容量构造；后续若允许扩容/缩容，必须单独定义容量变化时安装关系的迁移规则。
+- Kernel WeaponProfile 是战斗编译产物，不是持久化对象。编译时从 WeaponInstance 的有效 Profile 生成 Kernel Profile，再附加由 SkillSlotCollection 解析出的 SkillIds。
+- 有效 TickTarget 仍由角色 BaseTick 与当前武器 TickModifier 计算；不把回合调度结果写入 WeaponInstanceProfile，也不改变当前 TimingPolicy 的重排语义。
+
+### 当前内容包观察
+
+base 2.12.0 有 22 个 WeaponDefinition；当前 22 个模板的 SkillSlotCapacity 均为 2。物理武器主要使用 Strike/Slash 通道；法杖模板使用 Wood/Fire/Water 等元素通道。当前内容只提供模板值，没有 WeaponInstance 个体数值实例或词缀/随机词条数据，因此第一版 Profile 应从模板值复制，不得凭空引入强化等级、随机词条、耐久或五行相生机制。
+
