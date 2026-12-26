@@ -140,7 +140,11 @@ public sealed class OrderSkillKernelTests
         {
             var port = new ScriptedOrderPort
             {
-                Execution = new OrderActionExecution(outcome, 0, 2, 1, 5) { Skill = null },
+                Execution = new OrderActionExecution(outcome, 0, 2, 1, 5)
+                {
+                    Skill = null,
+                    FailureReason = outcome == OrderActionOutcome.NotStarted ? "NotFeasible" : null,
+                },
             };
             var match = StartPending(port);
             Assert.True(match.PreviewPlan(Plan(OrderStep(Id(2)))).Accepted);
@@ -150,7 +154,13 @@ public sealed class OrderSkillKernelTests
             Assert.Equal(10, match.State.Battle.Find(Id(2))!.Hp);
             Assert.True(match.State.Battle.Find(Id(1))!.Acted);
             var events = match.Events.Select(e => e.Event).ToArray();
-            Assert.Equal(outcome, Assert.Single(events.OfType<OrderActionResolved>()).Outcome);
+            var resolved = Assert.Single(events.OfType<OrderActionResolved>());
+            Assert.Equal(outcome, resolved.Outcome);
+            if (outcome == OrderActionOutcome.NotStarted)
+            {
+                Assert.Equal("NotFeasible", resolved.FailureReason);
+                Assert.Equal("NotFeasible", resolved.Describe().OwnerExtra.Detail);
+            }
             Assert.DoesNotContain(events, e => e is DamageDealt or Healed or RandomResolved);
             Assert.NotEqual(before, DescribeState(match));
         }
