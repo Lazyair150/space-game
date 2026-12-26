@@ -2402,8 +2402,9 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
   const weaponFields = el("div", "prep-tab-fields");
   weaponFields.hidden = activeTab !== "weapons";
   const allowedWeaponCategories = new Set(role?.weaponCategories ?? []);
-  const compatibleWeapons = role
-    ? selectableWeapons.filter((weapon) => allowedWeaponCategories.has(weapon.category))
+  const ownedWeaponInstances = state.characterCollection?.weapons ?? [];
+  const compatibleWeaponInstances = role
+    ? ownedWeaponInstances.filter((weapon) => allowedWeaponCategories.has(weapon.category))
     : [];
   weaponFields.appendChild(el("div", "role-skill-hint", role
     ? (allowedWeaponCategories.size
@@ -2412,46 +2413,66 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
     : "请先选择角色个体，再显示符合其武器类型限制的候选。"));
   if (!editor.currentWeaponId) weaponFields.appendChild(absentBox("徒手：当前武器槽为空（不装备武器，合法）"));
   if (!editor.reserveWeaponId) weaponFields.appendChild(absentBox("备用武器槽为空（无隐藏预备，合法）"));
-  const buildWeaponOptions = (selectedId) => {
-    const options = [{ value: "", label: "空手（不装备武器）" }].concat(
-      compatibleWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` }))
+  const buildWeaponOptions = (selectedInstanceId) => {
+    const options = [{ value: "", label: "空武器槽" }].concat(
+      compatibleWeaponInstances.map((weapon) => ({
+        value: weapon.instanceId,
+        label: `${weapon.name}（${weapon.category} · ${weapon.instanceId.slice(-8)}）`,
+      }))
     );
-    // Keep an existing incompatible value visible but disabled, so the user can see and replace it
-    // rather than silently losing a saved selection while the server rejects the invalid setup.
-    if (selectedId && !options.some((option) => option.value === selectedId)) {
-      const incompatible = selectableWeapons.find((weapon) => weapon.id === selectedId);
-      if (incompatible) options.push({
-        value: incompatible.id,
-        label: `${incompatible.name}（${incompatible.category} · 不兼容）`,
+    if (selectedInstanceId && !options.some((option) => option.value === selectedInstanceId)) {
+      const existing = ownedWeaponInstances.find((weapon) => weapon.instanceId === selectedInstanceId);
+      if (existing) options.push({
+        value: existing.instanceId,
+        label: `${existing.name}（${existing.category} · 当前不兼容）`,
         disabled: true,
       });
     }
     return options;
   };
-  const weaponOptions = buildWeaponOptions(editor.currentWeaponId);
-  const reserveOptions = buildWeaponOptions(editor.reserveWeaponId);
+  const weaponOptions = buildWeaponOptions(editor.currentWeaponInstanceId);
+  const reserveOptions = buildWeaponOptions(editor.reserveWeaponInstanceId);
   const currentWeapon = selectableWeapons.find((weapon) => weapon.id === editor.currentWeaponId);
   const reserveWeapon = selectableWeapons.find((weapon) => weapon.id === editor.reserveWeaponId);
+  const currentWeaponInstance = ownedWeaponInstances.find((weapon) => weapon.instanceId === editor.currentWeaponInstanceId);
+  const reserveWeaponInstance = ownedWeaponInstances.find((weapon) => weapon.instanceId === editor.reserveWeaponInstanceId);
   if (currentWeapon && !allowedWeaponCategories.has(currentWeapon.category)) {
     weaponFields.appendChild(absentBox(`当前武器类型“${currentWeapon.category}”不符合角色限制，请替换或清空。`));
   }
   if (reserveWeapon && !allowedWeaponCategories.has(reserveWeapon.category)) {
     weaponFields.appendChild(absentBox(`备用武器类型“${reserveWeapon.category}”不符合角色限制，请替换或清空。`));
   }
-  weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; editor.currentWeaponInstanceId = ""; editor.currentWeaponSkillInstanceIds = []; render(); }));
-  weaponFields.appendChild(prepSelect("备用武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; editor.reserveWeaponInstanceId = ""; editor.reserveWeaponSkillInstanceIds = []; render(); }));
-  const renderWeaponInstance = (weaponId, titleText, instanceId) => {
-    const weapon = selectableWeapons.find((item) => item.id === weaponId);
+  if (!compatibleWeaponInstances.length) {
+    weaponFields.appendChild(absentBox("当前库存没有兼容武器个体。请先到「我的角色个体库」的武器个体库存，从模板创建一个武器实例。"));
+  }
+  weaponFields.appendChild(prepSelect("当前武器个体", editor.currentWeaponInstanceId, weaponOptions, (value) => {
+    const instance = ownedWeaponInstances.find((weapon) => weapon.instanceId === value);
+    editor.currentWeaponInstanceId = instance?.instanceId ?? null;
+    editor.currentWeaponId = instance?.definitionId ?? null;
+    editor.currentWeaponSkillInstanceIds = [];
+    render();
+  }));
+  weaponFields.appendChild(prepSelect("备用武器个体（仅本席可见）", editor.reserveWeaponInstanceId, reserveOptions, (value) => {
+    const instance = ownedWeaponInstances.find((weapon) => weapon.instanceId === value);
+    editor.reserveWeaponInstanceId = instance?.instanceId ?? null;
+    editor.reserveWeaponId = instance?.definitionId ?? null;
+    editor.reserveWeaponSkillInstanceIds = [];
+    render();
+  }));
+  const renderWeaponInstance = (weapon, titleText) => {
     if (!weapon) return;
+    const definition = selectableWeapons.find((item) => item.id === weapon.definitionId);
     const detail = el("div", "loadout-item");
     detail.appendChild(el("strong", "", `${titleText} · ${weapon.name}`));
-    detail.appendChild(el("div", "loadout-sub", `武器实例：${instanceId ?? "待生成实例"} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1}`));
-    const panelText = (weapon.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ");
-    detail.appendChild(el("div", "loadout-sub", `武器属性：${weapon.attackKind === "Magic" ? "魔法" : "物理"} · 面板 ${panelText} · 段数 ${weapon.hitCount} · 射程 ${weapon.range} · 目标模式 ${weapon.targetMode}`));
+    detail.appendChild(el("div", "loadout-sub", `武器实例：${weapon.instanceId} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1}`));
+    if (definition) {
+      const panelText = (definition.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ");
+      detail.appendChild(el("div", "loadout-sub", `武器原型属性：${definition.attackKind === "Magic" ? "魔法" : "物理"} · 面板 ${panelText} · 段数 ${definition.hitCount} · 射程 ${definition.range} · 目标模式 ${definition.targetMode}`));
+    }
     weaponFields.appendChild(detail);
   };
-  renderWeaponInstance(editor.currentWeaponId, "当前武器个体", editor.currentWeaponInstanceId);
-  renderWeaponInstance(editor.reserveWeaponId, "备用武器个体", editor.reserveWeaponInstanceId);
+  renderWeaponInstance(currentWeaponInstance, "当前武器个体");
+  renderWeaponInstance(reserveWeaponInstance, "备用武器个体");
   form.appendChild(weaponFields);
   card.appendChild(form);
   if (activeTab === "resources" || activeTab === "skills") {
