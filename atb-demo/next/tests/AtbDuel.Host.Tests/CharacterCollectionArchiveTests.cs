@@ -92,7 +92,7 @@ public sealed class CharacterCollectionArchiveTests
             {
                 var node = JsonNode.Parse(json)!;
                 node["schemaVersion"] = 4;
-                node.Remove("compositions");
+                node.AsObject().Remove("compositions");
                 foreach (var character in node["characters"]!.AsArray())
                     character!.AsObject().Remove("profile");
                 return node.ToJsonString();
@@ -130,7 +130,7 @@ public sealed class CharacterCollectionArchiveTests
             await SeedArchiveAsync(path);
             var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
             node["schemaVersion"] = 5;
-            node.Remove("compositions");
+            node.AsObject().Remove("compositions");
             var seatInventories = node["seatSkillInventories"]!.AsArray();
             var player0Inventory = seatInventories.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
             var instances = player0Inventory["instances"]!.AsArray();
@@ -181,7 +181,7 @@ public sealed class CharacterCollectionArchiveTests
             await SeedArchiveAsync(path);
             var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
             node["schemaVersion"] = 6;
-            node.Remove("compositions");
+            node.AsObject().Remove("compositions");
 
             var player0 = node["characters"]!.AsArray()
                 .First(item => item!["owner"]!.GetValue<string>() == "Player0")!;
