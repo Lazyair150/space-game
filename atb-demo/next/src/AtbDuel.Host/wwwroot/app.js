@@ -390,7 +390,7 @@ async function exportReadOnlyReplay() {
 }
 
 async function handoffSeat() {
-  if (busy || isPublicView()) return;
+  if (busy || publicViewMode) return;
   busy = true;
   try {
     const next = await requestJson(API.handoff, {});
@@ -2950,9 +2950,8 @@ function unitLabelFor(unitId, view = state?.view) {
 
 function isAwaitingHandoff() {
   return Boolean(
-    !isPublicView()
-
-    state?.hotSeat
+    !publicViewMode
+    && state?.hotSeat
     && state.view?.status === "Active"
     && state.pendingSeat
     && state.pendingSeat !== state.activeSeat
@@ -3797,6 +3796,8 @@ function updateBattleControls() {
   const resultNew = $("resultNewBtn");
   if (newGame) newGame.disabled = isPublicView();
   if (resultNew) resultNew.disabled = isPublicView();
+  const importTranscript = $("importReplayBtn");
+  if (importTranscript) importTranscript.disabled = isPublicView();
 }
 
 function renderTelemetry() {
@@ -4017,6 +4018,7 @@ async function importSessionTranscript() {
 }
 
 function toggleAutoTick() {
+  if (isPublicView()) return;
   battleUi.autoTick = !battleUi.autoTick;
   renderActionPanel();
   scheduleAutoTick();
