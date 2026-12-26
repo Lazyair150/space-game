@@ -1047,6 +1047,15 @@ try {
     if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
       throw new Error("2v1 pending actor seat could not be activated: " + JSON.stringify({ pendingSeat: battleState.pendingSeat, activeSeat: battleState.activeSeat }));
     }
+    async function postBattleIntent(intent) {
+      const response = await fetch("/api/intent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(intent)
+      });
+      if (!response.ok) throw new Error("Battle intent returned HTTP " + response.status + ": " + await response.text());
+      return response.json();
+    }
     const unarmedUnit = battleState.view.battle.units.find(unit =>
       unit.side === "Player0" && unit.roleId === secondCharacter.roleId && !unit.currentWeaponId);
     if (!unarmedUnit) throw new Error("The first Player 0 roster individual is not represented as an unarmed battle unit.");
