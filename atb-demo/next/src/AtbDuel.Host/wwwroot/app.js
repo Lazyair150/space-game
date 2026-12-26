@@ -1763,6 +1763,15 @@ async function deleteSkillInstance(characterInstanceId, skillInstanceId) {
   }
 }
 
+function prepNewOrderId(existingOrders) {
+  const existing = new Set((existingOrders ?? []).map(order => order.id).filter(Boolean));
+  let candidate;
+  do {
+    candidate = `order-${crypto.randomUUID()}`;
+  } while (existing.has(candidate));
+  return candidate;
+}
+
 function prepSkillOrdersWire(skill) {
   return (skill.orders ?? []).map((order) => ({
     id: order.id,
@@ -1976,14 +1985,12 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     }
     card.appendChild(button("＋ 添加订单实例", async () => {
       const wire = prepSkillOrdersWire(skill);
-      let index = 1;
-      while (wire.some((item) => item.id === `order-${index}`)) index++;
       const shape = (prep.shapes ?? [])[0];
       if (!shape) return;
       // New orders start as a deliberately minimal draft. Neither the role's domain
       // liquid nor the skill's power threshold pre-decides the player's order.
       wire.push({
-        id: `order-${index}`,
+        id: prepNewOrderId(wire),
         enabled: true,
         requirements: [{ shape: prepShapeValue(shape.id), liquid: "Yin", count: 1 }],
       });
