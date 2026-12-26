@@ -167,8 +167,21 @@ function updateConceptPill() {
     .join("\n");
 }
 
+function queuePreparationHandoff(seat, fromSeat, seed, purpose = "draft") {
+  handoff = { seat, fromSeat, seed, purpose };
+  state = null;
+  prepEditing = {};
+  formationEditing = {};
+  prepActiveTab = "collection";
+  prepCompositionSubTab = "identity";
+  orderTargets = {};
+  skillTargets = {};
+  prepNotice = "";
+}
+
 async function submitConceptSelection(slot, id) {
   if (busy || !state?.preparation) return;
+  const previousActingSeat = state.preparation.view?.actingSeat ?? null;
   busy = true;
   try {
     const payload = { revision: state.preparation.view.revision, [slot]: id };
@@ -186,6 +199,12 @@ async function submitConceptSelection(slot, id) {
     skillTargets = {};
     prepNotice = "";
     busy = false;
+    const nextActingSeat = state?.preparation?.view?.actingSeat ?? null;
+    if (slot === "protocol" && previousActingSeat && nextActingSeat && nextActingSeat !== previousActingSeat) {
+      queuePreparationHandoff(nextActingSeat, previousActingSeat, state.seed, "draft");
+      render();
+      return;
+    }
     render();
     setNotice(`已切换${CONCEPT_SLOTS.find((item) => item.id === slot)?.label ?? slot}概念：${id}`, true);
   } catch (error) {
@@ -1221,7 +1240,10 @@ function showPrepSurface(seed) {
   $("roundPill").textContent = "回合 —";
   $("tickPill").textContent = "Tick —";
   $("revisionPill").textContent = seed == null ? "Rev —" : `种子 ${seed}`;
-  const stageSeat = state?.preparation?.view?.actingSeat ?? (handoff ? "Player1" : "Player0");
+  const stageSeat = state?.preparation?.view?.actingSeat
+    ?? state?.preparation?.view?.initialActingSeat
+    ?? handoff?.seat
+    ?? "Player0";
   $("viewerPill").textContent = `视角 ${sideLabel(stageSeat)} · 编成`;
   updateMetaDisplay();
 }
@@ -1255,6 +1277,7 @@ function prepRejectText(result) {
 
 async function submitPreparation(payload) {
   if (busy) return null;
+  const previousActingSeat = state?.preparation?.view?.actingSeat ?? null;
   busy = true;
   let result;
   try {
@@ -1272,18 +1295,26 @@ async function submitPreparation(payload) {
     render();
     return result;
   }
-  if (payload.operation === "Lock" && nextView?.stage === "PreparingPlayer1") {
-    lastSeed = result.state.seed;
-    handoff = { seat: "Player1", seed: result.state.seed };
-    state = null;
-    prepEditing = {};
-    formationEditing = {};
-    prepActiveTab = "roster";
-    orderTargets = {};
-    skillTargets = {};
-    prepNotice = "";
-    render();
-    return result;
+  if (payload.operation === "Lock" && previousActingSeat && nextView) {
+    const nextActingSeat = nextView.actingSeat ?? null;
+    const draftingHandoff = nextActingSeat && nextActingSeat !== previousActingSeat;
+    const confirmationSeat = nextView.initialActingSeat ?? null;
+    const confirmationHandoff = !nextActingSeat
+      && nextView.canStartBattle
+      && confirmationSeat
+      && confirmationSeat !== previousActingSeat;
+    const targetSeat = draftingHandoff ? nextActingSeat : confirmationHandoff ? confirmationSeat : null;
+    if (targetSeat) {
+      lastSeed = result.state.seed;
+      queuePreparationHandoff(
+        targetSeat,
+        previousActingSeat,
+        result.state.seed,
+        draftingHandoff ? "draft" : "confirm"
+      );
+      render();
+      return result;
+    }
   }
 
   state = result.state;
@@ -1301,15 +1332,20 @@ async function submitPreparation(payload) {
   return result;
 }
 
-async function resumeForPlayer1() {
+async function resumeForPreparationSeat() {
   if (busy || !handoff) return;
   busy = true;
   try {
     const response = await fetch(API.state);
     if (!response.ok) throw new Error("HTTP " + response.status);
     const next = await response.json();
-    if (next?.preparation?.view?.stage !== "PreparingPlayer1") {
-      throw new Error("当前准备阶段不可由玩家二接手，请新开一局");
+    const view = next?.preparation?.view;
+    const canDraft = view?.actingSeat === handoff.seat;
+    const canConfirm = view?.actingSeat == null
+      && view?.canStartBattle
+      && view?.initialActingSeat === handoff.seat;
+    if (!canDraft && !canConfirm) {
+      throw new Error(`当前准备协议尚未将控制权交给${seatDisplayName(handoff.seat)}`);
     }
     state = next;
     publicViewMode = false;
@@ -1317,14 +1353,16 @@ async function resumeForPlayer1() {
     handoff = null;
     prepEditing = {};
     formationEditing = {};
-    prepActiveTab = "roster";
+    prepActiveTab = canConfirm ? "concepts" : "collection";
+    prepCompositionSubTab = "identity";
     skillTargets = {};
+    orderTargets = {};
     prepNotice = "";
     busy = false;
     render();
   } catch (error) {
     busy = false;
-    prepNotice = "无法开始玩家二编成：" + error.message;
+    prepNotice = "无法接手准备会话：" + error.message;
     render();
   }
 }
@@ -1338,20 +1376,39 @@ function renderHandoff() {
   const card = el("div", "handoff-card");
   if (!handoff) {
     card.appendChild(el("h2", "", "等待开始一局双人热座"));
-    card.appendChild(el("p", "", "选择种子并点击“新对局”：玩家一先完成编成与整备，再把设备交给玩家二。"));
+    card.appendChild(el("p", "", "新对局创建后，由当前准备协议指定首个编成席位；双方按协议顺序完成编成与交接。"));
     wrap.appendChild(card);
     root.appendChild(wrap);
     return;
   }
-  card.appendChild(el("span", "seat-badge", "玩家一阵容已锁定 · 仅交接设备"));
-  card.appendChild(el("h2", "", "请把设备交给玩家二"));
-  card.appendChild(
-    el("p", "", "玩家一阵容与整备目前在权威会话的私有分支里。玩家二接手前看不到玩家一角色、武器、整备或备用信息。")
-  );
-  card.appendChild(
-    el("p", "", "接下来由玩家二在看不到对手编成的情况下选择自己任意数量的角色、格位、武器与库式整备。双方都锁定后，只翻开公开阵容。")
-  );
-  card.appendChild(button("我是玩家二，开始编成", resumeForPlayer1));
+
+  const targetName = seatDisplayName(handoff.seat);
+  const fromName = handoff.fromSeat ? seatDisplayName(handoff.fromSeat) : "上一席";
+  const confirming = handoff.purpose === "confirm";
+  card.appendChild(el(
+    "span",
+    "seat-badge",
+    confirming ? "双方阵容已公开 · 最终确认交接" : `${fromName}已锁定 · 私有编成交接`
+  ));
+  card.appendChild(el("h2", "", `请把设备交给${targetName}`));
+  card.appendChild(el(
+    "p",
+    "",
+    confirming
+      ? "双方阵容已经公开。请由准备协议指定的首席席位检查公开阵容并确认开始战斗。"
+      : `${fromName}的角色、武器、整备与备用信息仍保存在权威会话的私有分支中；${targetName}接手前不会看到对方的私有编成。`
+  ));
+  if (!confirming) {
+    card.appendChild(el(
+      "p",
+      "",
+      `${targetName}接下来按准备协议完成自己的角色个体、阵位与组成编排；双方锁定后再进入公开确认。`
+    ));
+  }
+  card.appendChild(button(
+    confirming ? `我是${targetName}，确认公开阵容` : `我是${targetName}，开始编成`,
+    resumeForPreparationSeat
+  ));
   wrap.appendChild(card);
   root.appendChild(wrap);
 }
@@ -2557,9 +2614,9 @@ function renderPreparation() {
     return;
   }
   const stage = view.stage;
-  const preparing = stage === "PreparingPlayer0" || stage === "PreparingPlayer1";
-  const seatNumber = stage === "PreparingPlayer0" ? 0 : stage === "PreparingPlayer1" ? 1 : null;
-  const seat = seatNumber === 0 ? "Player0" : seatNumber === 1 ? "Player1" : null;
+  const seat = view.actingSeat ?? null;
+  const preparing = seat === "Player0" || seat === "Player1";
+  const seatNumber = seat === "Player0" ? 0 : seat === "Player1" ? 1 : null;
   const seatCapacity = battlefieldSeatPositions(view.battlefield, seatNumber ?? 0).length;
   const maxUnits = view.maxUnitsPerSide;
 
@@ -2681,9 +2738,9 @@ function renderPreparation() {
     return;
   }
 
-  if (stage === "Revealed") {
+  if (view.canStartBattle) {
     const revealed = view.revealedSlots ?? [];
-    root.appendChild(el("div", "prep-banner warm", `请把设备交回玩家一。确认后 Authority 将一次性编译双方 ${revealed.length} 名真实单位与独立角色域（含已配置模块与订单技能），再经普通意图开始战斗。`));
+    root.appendChild(el("div", "prep-banner warm", `双方阵容已公开，共 ${revealed.length} 名真实单位。由准备协议首席席位确认后，Authority 将一次性编译独立角色域（含已配置模块与订单技能），再经普通意图开始战斗。`));
     root.appendChild(renderConceptPanel(view, false));
     for (const side of ["Player0", "Player1"]) {
       root.appendChild(el("h3", "reveal-seat-title " + (side === "Player0" ? "p0" : "p1"), `${seatDisplayName(side)} · 公开阵容`));
@@ -2703,7 +2760,8 @@ function renderPreparation() {
       root.appendChild(grid);
     }
     const actions = el("div", "prep-actions");
-    const start = button("玩家一已确认 · 开始真实战斗", () => submitPreparation({ operation: "BeginBattle", revision: view.revision }), "order");
+    const confirmer = view.initialActingSeat ? seatDisplayName(view.initialActingSeat) : "协议指定席位";
+    const start = button(`${confirmer}已确认 · 开始真实战斗`, () => submitPreparation({ operation: "BeginBattle", revision: view.revision }), "order");
     start.disabled = !view.canStartBattle;
     actions.appendChild(start);
     actions.appendChild(el("p", "hint", "开战后编成、整备与概念选择均不可再改；此时进入对局阶段图。"));
