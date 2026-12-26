@@ -600,5 +600,189 @@ try {
   }
   console.log("Full 1v1 browser flow passed: both seats created and deployed independent character individuals, locked, revealed, and compiled into a two-unit battle.");
 
+  // ---- 13. Reuse persistent individuals in a second game and complete asymmetric 2v1. ----
+  const twoVsOne = await evaluate(`(async () => {
+    ${helpers}
+    const p0FirstCharacterId = ${JSON.stringify(createdCharacter.id)};
+    const p1CharacterId = ${JSON.stringify(oneVsOne.p1CharacterId)};
+    const newGameButton = document.querySelector("#newGameBtn");
+    if (!newGameButton) throw new Error("New-game control is missing after the 1v1 battle.");
+    newGameButton.click();
+    let deadline = Date.now() + 15000;
+    let current = null;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      if (current.preparation?.view?.stage === "PreparingPlayer0") break;
+      await sleep(100);
+    }
+    if (current?.characterCollection?.owner !== "Player0" ||
+        !current.characterCollection.characters.some(item => item.characterInstanceId === p0FirstCharacterId)) {
+      throw new Error("New game did not preserve the Player 0 character individual library.");
+    }
+
+    clickTopTab("环境与规则概念");
+    await sleep(400);
+    const battlefieldCard = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("battlefield"));
+    const battlefieldSelect = battlefieldCard?.querySelector("select");
+    if (!battlefieldSelect || ![...battlefieldSelect.options].some(option => option.value === "asymmetric")) {
+      throw new Error("Asymmetric 2v1 battlefield concept is unavailable.");
+    }
+    battlefieldSelect.value = "asymmetric";
+    battlefieldSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      if (current.concepts?.ids?.battlefield === "asymmetric") break;
+      await sleep(100);
+    }
+    if (current?.preparation?.view?.maxUnitsPerSide !== 2) {
+      throw new Error("Asymmetric battlefield did not expose two Player 0 roster slots: " + JSON.stringify(current?.preparation?.view));
+    }
+
+    clickTopTab("我的角色个体库");
+    await sleep(400);
+    const roleSelect = document.querySelector(".character-create-card select");
+    const nameInput = document.querySelector(".character-create-card input");
+    const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
+    if (!roleSelect || !nameInput || !createButton) throw new Error("Player 0 second-character creation controls are missing.");
+    const secondRole = [...roleSelect.options].find(option => option.value && option.value !== "c01");
+    if (!secondRole) throw new Error("No second role prototype is available for the second Player 0 individual.");
+    roleSelect.value = secondRole.value;
+    roleSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    const secondName = "browser player one second 2v1 " + Date.now();
+    nameInput.value = secondName;
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    createButton.click();
+    let secondCharacter = null;
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      secondCharacter = current.characterCollection?.characters?.find(item => item.name === secondName) ?? null;
+      if (secondCharacter) break;
+      await sleep(100);
+    }
+    if (!secondCharacter || secondCharacter.roleId === "c01") {
+      throw new Error("Second Player 0 individual was not created from a distinct prototype.");
+    }
+
+    async function saveRosterSlot(index, characterId) {
+      clickTopTab("个体与组成");
+      clickSubTab("身份与原型");
+      await sleep(350);
+      const card = [...document.querySelectorAll(".roster-slot")][index];
+      if (!card) throw new Error("Roster slot " + index + " is missing.");
+      const select = visibleSelects(card)[0];
+      if (!select || ![...select.options].some(option => option.value === characterId)) {
+        throw new Error("Roster slot " + index + " does not offer character individual " + characterId);
+      }
+      select.value = characterId;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await sleep(250);
+      const updatedCard = [...document.querySelectorAll(".roster-slot")][index];
+      const save = [...updatedCard.querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+      if (!save || save.disabled) throw new Error("Roster slot " + index + " cannot be saved.");
+      save.click();
+      const until = Date.now() + 15000;
+      while (Date.now() < until) {
+        const state = await (await fetch("/api/state")).json();
+        if (state.preparation?.view?.draftSlots?.[index]?.characterInstanceId === characterId) return;
+        await sleep(100);
+      }
+      throw new Error("Roster slot " + index + " did not persist character " + characterId);
+    }
+
+    await saveRosterSlot(0, p0FirstCharacterId);
+    await saveRosterSlot(1, secondCharacter.characterInstanceId);
+
+    async function savePosition(index) {
+      clickTopTab("部署与阵位");
+      await sleep(350);
+      const stateBefore = await (await fetch("/api/state")).json();
+      const currentCell = stateBefore.preparation?.view?.draftSlots?.[index]?.cell;
+      const card = [...document.querySelectorAll(".formation-slot")][index];
+      if (!card) throw new Error("Formation slot " + index + " is missing for asymmetric deployment.");
+      const select = card.querySelector("select");
+      const option = select && ([...select.options].find(item => item.value && !item.disabled && Number(item.value) === Number(currentCell))
+        ?? [...select.options].find(item => item.value && !item.disabled));
+      if (!option) throw new Error("No free battlefield position is available for roster slot " + index);
+      const cell = Number(option.value);
+      if (Number(currentCell) !== cell) {
+        select.value = option.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await sleep(250);
+        const updatedCard = [...document.querySelectorAll(".formation-slot")][index];
+        const save = [...updatedCard.querySelectorAll("button")].find(node => node.textContent.includes("保存此角色的战场位置"));
+        if (!save || save.disabled) throw new Error("Position save is unavailable for roster slot " + index);
+        save.click();
+        const until = Date.now() + 15000;
+        while (Date.now() < until) {
+          const state = await (await fetch("/api/state")).json();
+          if (state.preparation?.view?.draftSlots?.[index]?.cell === cell) return cell;
+          await sleep(100);
+        }
+        throw new Error("Position did not persist for roster slot " + index);
+      }
+      return cell;
+    }
+
+    const p0Cells = [await savePosition(0), await savePosition(1)];
+    if (new Set(p0Cells).size !== 2) throw new Error("Player 0 did not occupy two independent asymmetric positions.");
+    const p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
+    if (!p0Lock || p0Lock.disabled) throw new Error("Player 0 cannot lock the completed two-unit roster.");
+    p0Lock.click();
+    await sleep(400);
+    const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
+    if (!resume) throw new Error("Player 1 handoff control is missing after the two-unit roster.");
+    resume.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      if (current.preparation?.view?.stage === "PreparingPlayer1") break;
+      await sleep(100);
+    }
+    if (current?.characterCollection?.owner !== "Player1" ||
+        !current.characterCollection.characters.some(item => item.characterInstanceId === p1CharacterId)) {
+      throw new Error("Player 1's persistent character individual was not restored in its own seat.");
+    }
+
+    await saveRosterSlot(0, p1CharacterId);
+    const p1Cell = await savePosition(0);
+    const p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
+    if (!p1Lock || p1Lock.disabled) throw new Error("Player 1 cannot lock the one-unit asymmetric roster.");
+    p1Lock.click();
+    await sleep(400);
+    const begin = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("开始真实战斗"));
+    if (!begin || begin.disabled) throw new Error("The asymmetric 2v1 roster cannot begin battle.");
+    begin.click();
+    deadline = Date.now() + 20000;
+    let battleState = null;
+    while (Date.now() < deadline) {
+      battleState = await (await fetch("/api/state")).json();
+      if (battleState.view?.battle?.units?.length === 3) break;
+      await sleep(100);
+    }
+    if (battleState?.view?.battle?.units?.length !== 3) throw new Error("The asymmetric 2v1 roster did not compile into exactly three real units.");
+    const units = battleState.view.battle.units;
+    return {
+      battlefield: battleState.concepts?.ids?.battlefield,
+      unitCount: units.length,
+      player0Count: units.filter(unit => unit.side === "Player0").length,
+      player1Count: units.filter(unit => unit.side === "Player1").length,
+      cells: units.map(unit => unit.cell),
+      p0CharacterIds: [p0FirstCharacterId, secondCharacter.characterInstanceId],
+      p1CharacterId
+    };
+  })()`);
+  if (twoVsOne.battlefield !== "asymmetric" || twoVsOne.unitCount !== 3 || twoVsOne.player0Count !== 2 || twoVsOne.player1Count !== 1) {
+    throw new Error("Full asymmetric 2v1 preparation did not compile a 2:1 roster: " + JSON.stringify(twoVsOne));
+  }
+  if (new Set(twoVsOne.cells).size !== 3 || new Set(twoVsOne.p0CharacterIds).size !== 2 ||
+      twoVsOne.p0CharacterIds.includes(twoVsOne.p1CharacterId)) {
+    throw new Error("Asymmetric 2v1 positions or character identities are not independent: " + JSON.stringify(twoVsOne));
+  }
+  console.log("Full asymmetric 2v1 browser flow passed: two Player 0 individuals and one Player 1 individual were independently deployed, locked, revealed, and compiled.");
+
+
   console.log("Preparation browser E2E passed: concept replacement, persistent character individual, layered identity/prototype, legal unarmed state, weapon/resource/skill composition, formation-gated lock and independent battlefield deployment.");
 } finally { socket.close(); }
