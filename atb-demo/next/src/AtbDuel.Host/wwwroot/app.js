@@ -2053,7 +2053,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   const world = role.world ?? null;
   const roleShape = world?.shape ? prepShapeId(world.shape) : ((prep.shapes ?? [])[0]?.id ?? null);
   if (!world) {
-    wrap.appendChild(el("div", "loadout-sub", "当前角色没有资源域。生产器和工作台配置仍可独立保存；是否能执行由运行阶段判断。"));
+    wrap.appendChild(el("div", "loadout-sub", "当前角色没有资源域。生产器和工作台配置仍可独立保存；本场运行没有资源域承载这些模块，因此不会装入本场运行时，配置会保留供后续使用。"));
   }
   const skillEquipment = prepSkillEquipmentEditor(prep, editor, role);
   skillEquipment.hidden = activeTab !== "skills";
