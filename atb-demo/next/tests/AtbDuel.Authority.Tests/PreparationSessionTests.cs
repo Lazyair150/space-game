@@ -765,6 +765,39 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Character_instance_profile_overrides_template_weapon_categories()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 17UL);
+        var role = pack.Roles[0];
+        var allowedWeapon = pack.Weapons.First(weapon =>
+            role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal));
+        var disallowedWeapon = pack.Weapons.First(weapon =>
+            !role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal));
+        var profile = CharacterInstanceProfile.FromDefinition(role) with
+        {
+            BaseTick = role.BaseTick + 3,
+            WeaponCategories = [allowedWeapon.Category],
+        };
+        session.RegisterCharacterProfile(PlayerSide.Player0, "char-profile", role.Id, profile);
+
+        var selection = new PreparationSlotSelection(
+            role.Id,
+            0,
+            allowedWeapon.Id,
+            null,
+            CharacterInstanceId: "char-profile");
+
+        Assert.Equal(
+            PreparationRejectCode.WeaponNotAllowed,
+            session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection with
+            {
+                CurrentWeaponId = disallowedWeapon.Id,
+            }).Reject);
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection).Accepted);
+    }
+
+    [Fact]
     public void Preparation_rejections_are_structured_atomic_and_cover_slot_and_assignment_rules()
     {
         var pack = Pack.Value;
