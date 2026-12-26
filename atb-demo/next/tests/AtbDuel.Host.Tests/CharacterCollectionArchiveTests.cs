@@ -281,7 +281,8 @@ public sealed class CharacterCollectionArchiveTests
             node["schemaVersion"] = 9;
             var weapons = node["seatWeaponInventories"]!.AsArray();
             var player0 = weapons.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
-            var weapon = Assert.NotNull(player0["instances"]!.AsArray().FirstOrDefault());
+            var weapon = player0["instances"]!.AsArray().FirstOrDefault();
+            Assert.NotNull(weapon);
             var instanceId = weapon!["instanceId"]!.GetValue<string>();
             var definitionId = weapon["definitionId"]!.GetValue<string>();
             var skillSlots = weapon["skillSlotInstanceIds"]?.DeepClone();
