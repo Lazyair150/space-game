@@ -620,8 +620,12 @@ try {
     ${helpers}
     const p0FirstCharacterId = ${JSON.stringify(createdCharacter.id)};
     const p1CharacterId = ${JSON.stringify(oneVsOne.p1CharacterId)};
+    const replayTab = document.querySelector('[data-battle-tab="replay"]');
+    if (!replayTab) throw new Error("Replay/session workspace tab is missing after the 1v1 battle.");
+    replayTab.click();
+    await sleep(250);
     const newGameButton = document.querySelector("#newGameBtn");
-    if (!newGameButton) throw new Error("New-game control is missing after the 1v1 battle.");
+    if (!newGameButton || newGameButton.disabled) throw new Error("New-game control is unavailable after the 1v1 battle.");
     newGameButton.click();
     let deadline = Date.now() + 15000;
     let current = null;
@@ -630,6 +634,7 @@ try {
       if (current.preparation?.view?.stage === "PreparingPlayer0") break;
       await sleep(100);
     }
+    if (current?.preparation?.view?.stage !== "PreparingPlayer0") throw new Error("New-game control did not return to Player 0 preparation: " + JSON.stringify({ status: current?.status, preparation: current?.preparation, notice: current?.notice }));
     if (current?.characterCollection?.owner !== "Player0" ||
         !current.characterCollection.characters.some(item => item.characterInstanceId === p0FirstCharacterId)) {
       throw new Error("New game did not preserve the Player 0 character individual library.");
