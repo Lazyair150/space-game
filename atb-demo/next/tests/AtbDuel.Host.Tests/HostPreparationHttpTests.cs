@@ -264,7 +264,7 @@ public sealed class HostPreparationHttpTests
         var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
         Assert.Equal(LocalDuelService.TranscriptFormat, transcript.Format);
         Assert.Equal(AtbDuelApi.Version, transcript.ApiVersion);
-        Assert.Equal("2.11.0", transcript.ContentVersion);
+        Assert.Equal("2.12.0", transcript.ContentVersion);
         Assert.Equal(64, transcript.Digest.Length);
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setSlot");
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setPosition");
