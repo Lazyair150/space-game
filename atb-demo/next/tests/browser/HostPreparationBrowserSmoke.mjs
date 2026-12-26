@@ -463,56 +463,92 @@ try {
   console.log("Empty armor state verified: zero armor pool and seven-channel baseline are explicit.");
 
 
-  // ---- 5. Weapons: two explicit slots, and an unarmed option is a legal state, not a missing value. ----
+  // ---- 5. Weapons: equip two distinct owned instances, not shared templates. ----
   const weapons = await evaluate(`(async () => {
     ${helpers}
-    clickSubTab("武器组成");
-    await sleep(600);
-    const selects = visibleSelects(slotCard());
-    if (selects.length !== 2) throw new Error("Current/reserve weapon selectors missing: " + selects.length);
-    const snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+    let snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
     const selectedRoleId = ${JSON.stringify(createdCharacter.roleId)};
     const selectedRole = snapshot.preparation?.roles?.find(item => item.id === selectedRoleId);
     if (!selectedRole) throw new Error("Selected character's role definition is missing from the preparation projection.");
     const allowedCategories = new Set(selectedRole.weaponCategories ?? []);
-    const eligibleOptions = [...selects[0].options].filter(option => option.value && !option.disabled);
-    const visibleWeaponIds = new Set(eligibleOptions.map(option => option.value));
+    const compatibleDefinitions = (snapshot.preparation?.weapons ?? [])
+      .filter(weapon => allowedCategories.has(weapon.category));
     const incompatibleDefinition = (snapshot.preparation?.weapons ?? [])
       .find(weapon => !allowedCategories.has(weapon.category));
-    if (eligibleOptions.some(option => {
-      const weapon = snapshot.preparation.weapons.find(item => item.id === option.value);
-      return !weapon || !allowedCategories.has(weapon.category);
-    })) {
-      throw new Error("Weapon selector exposed a category outside the selected role's allowed categories.");
+    if (!compatibleDefinitions.length) throw new Error("No compatible weapon templates exist for the selected role.");
+
+    async function createOwnedWeapon(definitionId) {
+      clickTopTab("我的角色个体库");
+      await sleep(350);
+      const box = [...document.querySelectorAll(".loadout-section")]
+        .find(section => section.querySelector("h3")?.textContent.includes("武器个体库存"));
+      const select = box?.querySelector(".library-add select");
+      const create = [...(box?.querySelectorAll("button") ?? [])]
+        .find(node => node.textContent.trim() === "创建武器个体");
+      if (!select || !create) throw new Error("Independent weapon inventory creation controls are missing.");
+      select.value = definitionId;
+      create.click();
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+        if ((snapshot.characterCollection?.weapons ?? []).some(item => item.definitionId === definitionId)) return;
+        await sleep(100);
+      }
+      throw new Error("Weapon instance creation did not persist for definition " + definitionId);
     }
-    if (incompatibleDefinition && visibleWeaponIds.has(incompatibleDefinition.id)) {
-      throw new Error("Incompatible weapon remained selectable: " + incompatibleDefinition.id);
+
+    await createOwnedWeapon(compatibleDefinitions[0].id);
+    await createOwnedWeapon((compatibleDefinitions[1] ?? compatibleDefinitions[0]).id);
+    if (incompatibleDefinition) await createOwnedWeapon(incompatibleDefinition.id);
+
+    clickTopTab("个体与组成");
+    clickSubTab("武器组成");
+    await sleep(500);
+    snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+    const ownedWeapons = snapshot.characterCollection?.weapons ?? [];
+    const compatibleInstances = ownedWeapons.filter(weapon => allowedCategories.has(weapon.category));
+    const incompatibleInstance = incompatibleDefinition
+      ? ownedWeapons.find(weapon => weapon.definitionId === incompatibleDefinition.id)
+      : null;
+    const selects = visibleSelects(slotCard());
+    if (selects.length !== 2) throw new Error("Current/reserve weapon individual selectors missing: " + selects.length);
+    const eligibleOptions = [...selects[0].options].filter(option => option.value && !option.disabled);
+    const visibleWeaponIds = new Set(eligibleOptions.map(option => option.value));
+    if (eligibleOptions.some(option => !compatibleInstances.some(weapon => weapon.instanceId === option.value))) {
+      throw new Error("Weapon selector exposed a non-owned or incompatible weapon individual.");
+    }
+    if (incompatibleInstance && visibleWeaponIds.has(incompatibleInstance.instanceId)) {
+      throw new Error("Incompatible weapon instance remained selectable: " + incompatibleInstance.instanceId);
     }
     const unarmed = [...selects[0].options].find(option => option.value === "");
-    const current = eligibleOptions[0];
-    if (!current) throw new Error("No eligible current weapon for the selected role categories.");
-    selects[0].value = current.value;
+    const current = eligibleOptions.map(option => ownedWeapons.find(weapon => weapon.instanceId === option.value))
+      .find(Boolean);
+    if (!current) throw new Error("No eligible owned weapon instance for the selected role categories.");
+    selects[0].value = current.instanceId;
     selects[0].dispatchEvent(new Event("change", { bubbles: true }));
-    await sleep(500);
+    await sleep(400);
     const again = visibleSelects(slotCard());
-    const reserve = [...again[1].options].find(option => option.value && option.value !== current.value && !option.disabled);
-    if (!reserve) throw new Error("No distinct reserve weapon.");
-    again[1].value = reserve.value;
+    const reserveOption = [...again[1].options].find(option =>
+      option.value && option.value !== current.instanceId && !option.disabled);
+    if (!reserveOption) throw new Error("No distinct reserve weapon individual.");
+    again[1].value = reserveOption.value;
     again[1].dispatchEvent(new Event("change", { bubbles: true }));
-    await sleep(500);
+    await sleep(400);
+    const reserve = ownedWeapons.find(weapon => weapon.instanceId === reserveOption.value);
     return {
-      current: current.value,
-      reserve: reserve.value,
+      current: current.instanceId,
+      reserve: reserve?.instanceId ?? null,
       unarmedLabel: unarmed?.textContent ?? null,
       allowedCategories: [...allowedCategories],
       incompatibleDefinitionId: incompatibleDefinition?.id ?? null,
-      incompatibleHidden: !incompatibleDefinition || !visibleWeaponIds.has(incompatibleDefinition.id)
+      incompatibleHidden: !incompatibleInstance || !visibleWeaponIds.has(incompatibleInstance.instanceId)
     };
   })()`);
-  if (!weapons.unarmedLabel || !weapons.unarmedLabel.includes("空手")) throw new Error("Empty weapon slot is not presented as a legal unarmed state: " + JSON.stringify(weapons));
+  if (!weapons.unarmedLabel || !weapons.unarmedLabel.includes("空武器槽")) throw new Error("Empty weapon slot is not presented as a legal unarmed state: " + JSON.stringify(weapons));
   if (weapons.current === weapons.reserve) throw new Error("Current and reserve weapon must be distinct individuals: " + JSON.stringify(weapons));
   if (!weapons.incompatibleHidden) throw new Error("Incompatible weapon category was not filtered from the candidate list: " + JSON.stringify(weapons));
-  console.log("Weapon composition verified: current " + weapons.current + ", reserve " + weapons.reserve + ", allowed categories " + weapons.allowedCategories.join(", ") + ", incompatible candidate hidden " + weapons.incompatibleDefinitionId + ".");
+  console.log("Weapon inventory and composition verified: distinct owned instance IDs " + weapons.current + " / " + weapons.reserve + ", allowed categories " + weapons.allowedCategories.join(", ") + ", incompatible template hidden " + weapons.incompatibleDefinitionId + ".");
+
 
   // ---- 6. Resource modules stay in their own composition sub-panel. ----
   const resources = await evaluate(`(async () => {
