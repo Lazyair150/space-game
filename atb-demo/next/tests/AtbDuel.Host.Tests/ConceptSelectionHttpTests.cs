@@ -65,17 +65,27 @@ public sealed class ConceptSelectionHttpTests
         {
             revision = visibility.State.Preparation!.View.Revision,
             ruleSet = "first-fall",
-            tempo = "swift",
         });
         Assert.True(rules.Accepted, rules.Reject);
         Assert.Equal("open", rules.State.Concepts!.Ids[HostConceptCatalog.VisibilitySlot]);
         Assert.Equal("first-fall", rules.State.Concepts.Ids[HostConceptCatalog.RuleSetSlot]);
-        Assert.Equal("swift", rules.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
+        Assert.Equal("standard", rules.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
         Assert.Equal("standard", rules.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot]);
+        Assert.Equal(visibility.State.Concepts.Signatures[HostConceptCatalog.TempoSlot], rules.State.Concepts.Signatures[HostConceptCatalog.TempoSlot]);
+
+        var tempo = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
+        {
+            revision = rules.State.Preparation!.View.Revision,
+            tempo = "swift",
+        });
+        Assert.True(tempo.Accepted, tempo.Reject);
+        Assert.Equal("first-fall", tempo.State.Concepts!.Ids[HostConceptCatalog.RuleSetSlot]);
+        Assert.Equal("swift", tempo.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
+        Assert.Equal(rules.State.Concepts.Signatures[HostConceptCatalog.RuleSetSlot], tempo.State.Concepts.Signatures[HostConceptCatalog.RuleSetSlot]);
 
         var phaseGraph = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
         {
-            revision = rules.State.Preparation!.View.Revision,
+            revision = tempo.State.Preparation!.View.Revision,
             phaseGraph = "duel-flow",
         });
         Assert.True(phaseGraph.Accepted, phaseGraph.Reject);
@@ -83,9 +93,9 @@ public sealed class ConceptSelectionHttpTests
         Assert.Equal("standard", phaseGraph.State.Concepts.Ids[HostConceptCatalog.ProtocolSlot]);
         Assert.Equal("first-fall", phaseGraph.State.Concepts.Ids[HostConceptCatalog.RuleSetSlot]);
         Assert.Equal("swift", phaseGraph.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
-        Assert.Equal(rules.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot], phaseGraph.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot]);
-        Assert.Equal(rules.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot], phaseGraph.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot]);
-        Assert.NotEqual(rules.State.Concepts.Signatures[HostConceptCatalog.PhaseGraphSlot], phaseGraph.State.Concepts.Signatures[HostConceptCatalog.PhaseGraphSlot]);
+        Assert.Equal(tempo.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot], phaseGraph.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot]);
+        Assert.Equal(tempo.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot], phaseGraph.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot]);
+        Assert.NotEqual(tempo.State.Concepts.Signatures[HostConceptCatalog.PhaseGraphSlot], phaseGraph.State.Concepts.Signatures[HostConceptCatalog.PhaseGraphSlot]);
 
         var protocol = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
         {
