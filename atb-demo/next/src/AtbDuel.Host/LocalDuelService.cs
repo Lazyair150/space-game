@@ -159,6 +159,33 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostStateDto UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Character profiles can only be edited during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+            var owner = ActivePreparationSeat();
+            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId)
+                || !_characterCollection.TryGet(owner, request.CharacterInstanceId, out var character))
+                throw new InvalidOperationException("The target character does not belong to the active player's collection.");
+            if (_preparation.IsCharacterDeployed(owner, request.CharacterInstanceId))
+                throw new InvalidOperationException("Remove the character from the active lineup before editing its intrinsic profile.");
+
+            var previousProfile = character.Profile
+                ?? CharacterInstanceProfile.FromDefinition(_content.Document.Roles.First(role => role.Id == character.RoleId));
+            var updated = _characterCollection.UpdateProfile(owner, request.CharacterInstanceId, request.Profile
+                ?? throw new ArgumentException("A character instance profile is required.", nameof(request)));
+            _preparation.RegisterCharacterProfile(owner, updated.CharacterInstanceId, updated.RoleId, updated.Profile!);
+            _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordCharacterProfileUpdate(updated.CharacterInstanceId, previousProfile, updated.Profile!);
+            return Snapshot();
+        }
+    }
+
     public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -628,6 +655,9 @@ public sealed class LocalDuelService : IDisposable
                             operation.ToSeat ?? throw new InvalidOperationException("Character transfer is missing its target seat."),
                             operation.CharacterInstanceId ?? throw new InvalidOperationException("Character transfer is missing its individual id."));
                         break;
+                    case "collection.profile.update":
+                        ReplayCharacterProfileUpdate(candidate, candidateCollection, operation);
+                        break;
                     case "collection.skill.create":
                         ReplayCreateSkillInstance(candidate, candidateCollection, operation);
                         break;
@@ -660,6 +690,21 @@ public sealed class LocalDuelService : IDisposable
         {
             _concepts = previous;
         }
+    }
+
+    private static void ReplayCharacterProfileUpdate(
+        PreparationSession preparation,
+        PlayerCharacterCollectionStore collection,
+        HostTranscriptOperation operation)
+    {
+        var characterId = operation.CharacterInstanceId
+            ?? throw new InvalidOperationException("Transcript character profile update is missing its character id.");
+        var profile = operation.CharacterProfile
+            ?? throw new InvalidOperationException("Transcript character profile update is missing its profile.");
+        var owner = StageSeat(preparation.Stage);
+        var updated = collection.UpdateProfile(owner, characterId, profile);
+        preparation.RegisterCharacterProfile(owner, characterId, updated.RoleId, updated.Profile!);
+        preparation.AdvanceRevisionForExternalMutation();
     }
 
     private static void ReplayCharacterTransfer(
@@ -1007,6 +1052,19 @@ public sealed class LocalDuelService : IDisposable
                 else if (!collection.TryGet(from, characterId, out _))
                     throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
             }
+            else if (operation.Op == "collection.profile.update")
+            {
+                var characterId = operation.CharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript character profile update is missing its character id.");
+                var previousProfile = operation.PreviousCharacterProfile
+                    ?? throw new InvalidOperationException("Transcript character profile update is missing its previous profile.");
+                var owner = collection.TryGet(PlayerSide.Player0, characterId, out _)
+                    ? PlayerSide.Player0
+                    : collection.TryGet(PlayerSide.Player1, characterId, out _)
+                        ? PlayerSide.Player1
+                        : throw new InvalidOperationException($"Transcript character '{characterId}' is not present while rewinding its profile.");
+                collection.UpdateProfile(owner, characterId, previousProfile);
+            }
             else if (operation.Op == "collection.skill.create")
             {
                 var characterId = operation.CharacterInstanceId
@@ -1187,6 +1245,14 @@ public sealed class LocalDuelService : IDisposable
                     SourceCharacterInstanceId = operation.SourceCharacterInstanceId ?? "",
                     TargetCharacterInstanceId = operation.TargetCharacterInstanceId ?? "",
                     SkillInstanceId = operation.SkillInstanceId ?? "",
+                });
+                break;
+            case "collection.profile.update":
+                replay.UpdateCharacterProfile(new HostCharacterProfileUpdateRequest
+                {
+                    Revision = replay.PreparationRevision,
+                    CharacterInstanceId = operation.CharacterInstanceId ?? "",
+                    Profile = operation.CharacterProfile,
                 });
                 break;
             case "collection.transfer":
