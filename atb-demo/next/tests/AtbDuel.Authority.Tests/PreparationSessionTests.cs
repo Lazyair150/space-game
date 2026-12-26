@@ -872,6 +872,50 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Character_profile_mixed_jar_stocks_reach_the_compiled_character_domain()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.First(item => item.World is not null && item.WeaponCategories.Count > 0);
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var jarStocks = pack.Shapes.Shapes
+            .Select((shape, index) => new CharacterJarStock(shape.Id.Value, (LiquidKind)(index % 3), 1))
+            .ToArray();
+        var profile = CharacterInstanceProfile.FromDefinition(role) with
+        {
+            ResourceWorld = CharacterInstanceProfile.FromDefinition(role).ResourceWorld! with
+            {
+                ResourceZoneInitialCapacity = Math.Max(5, role.World!.ResourceZoneInitialCapacity),
+                JarStocks = jarStocks,
+            },
+        };
+        var session = PreparationSession.Create(pack, 481516UL);
+        session.RegisterCharacterProfile(PlayerSide.Player0, "character-stock", role.Id, profile);
+
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
+            role.Id, 0, weapon.Id, null,
+            CharacterInstanceId: "character-stock",
+            CurrentWeaponInstanceId: "weapon-stock")).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+
+        var opponentRole = pack.Roles.First(item => item.WeaponCategories.Count > 0);
+        var opponentWeapon = pack.Weapons.First(item => opponentRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        Assert.True(session.SetSlot(PlayerSide.Player1, session.Revision, 0, new PreparationSlotSelection(
+            opponentRole.Id, 0, opponentWeapon.Id, null,
+            CharacterInstanceId: "character-opponent",
+            CurrentWeaponInstanceId: "weapon-opponent")).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player1, session.Revision, 0, 4).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compiled = session.Compile();
+        Assert.True(compiled.Accepted, compiled.Reject.ToString());
+        using var authority = compiled.Session!;
+        var owner = authority.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        Assert.NotNull(owner.Domain);
+        Assert.Equal(jarStocks.Length, owner.Domain!.JarCount);
+    }
+
+    [Fact]
     public void Preparation_rejections_are_structured_atomic_and_cover_slot_and_assignment_rules()
     {
         var pack = Pack.Value;
