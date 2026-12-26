@@ -483,11 +483,8 @@ public sealed class PreparationSession
             }
 
             var other = _compositions[seatIndex][otherId];
-            if (string.Equals(other.RoleId, role.Id, StringComparison.Ordinal))
-            {
-                return Reject(PreparationRejectCode.DuplicateRole);
-            }
-
+            // A role is a reusable prototype, not a unique roster identity. Distinct character
+            // individuals may use the same role; only reuse of the same individual is rejected.
             if (WeaponsClash(other, currentWeaponInstanceId) || WeaponsClash(other, reserveWeaponInstanceId))
             {
                 return Reject(PreparationRejectCode.DuplicateWeapon);
