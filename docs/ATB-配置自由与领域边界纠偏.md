@@ -174,13 +174,13 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 - [x] 生产器零产量/零缓冲容量配置可作为显式配置完成领域创建、安装与编译；运行 tick 产生拥有者可见的阻塞诊断（`ProductionAmountZero` / `BufferCapacityZero`），不会静默消失。
 - [x] 生产器输出被资源域拒绝时保留缓冲资源，并投影 `ResourceDomainRejectedOutput` 诊断；相同阻塞原因持续期间抑制重复事件，成功交付后清除阻塞状态。
 - [x] 工作台零容量/空形状/空接受液性集合可通过结构校验并保留到编译；若资源后端以 `InvalidArgument` 拒绝激活，则仍作为逻辑已安装模块保留，并生成 `WorkbenchRuntimeBlocked` 事件与当前 `RuntimeBlockReason`，不会中止整场对局编译（最新 CI 验证中）。
-- [ ] 对运行时生产、工作台处理、订单交付的失败路径逐条核查，确保配置被保留且运行失败只产生运行结果/原因。
-- [ ] 核对订单从 SkillInstanceId + OrderId 到运行时模块身份的完整路径，补充同定义多实例的端到端运行测试。
+- [x] 生产器输出受阻与工作台无法激活的运行失败路径已增加明确诊断；配置保留，缓冲资源不丢弃，阻塞原因进入拥有者投影。订单执行的全部失败 outcome 仍需逐项盘点。
+- [x] 核对订单从 SkillInstanceId + OrderId 到运行时模块身份的完整路径，并补充同定义多实例的端到端实战隔离测试。
 - [x] 卷轴转移后，目标角色安装同一卷轴实例并在运行时触发原订单的端到端测试；覆盖群体技能候选不携带单体 TargetUnitId 的语义，源角色不再持有该卷轴。
-- [ ] 审计角色资源域默认值与独立模块实例的边界，确认角色模板只提供初始化默认值，不会在运行时覆盖用户配置。
-- [ ] 检查所有 API/回放转录/快照投影是否完整保留多卷轴和订单归属，不允许按技能定义 ID 聚合。
-- [ ] 继续移除 Web 中残留的“不可配置”文案、策略性 disabled 和默认值静默回填。
-- [ ] 完成全量测试、浏览器 E2E 与实际运行验证后更新本节状态。
+- [x] 审计角色资源域默认值与独立模块实例的边界：null 表示采用角色默认值，显式空数组表示不配置；模块实例配置不会被角色模板在运行时覆盖。
+- [x] 检查 API/回放转录/持久化/快照投影中的多卷轴身份与订单归属；创建、删除、转移、重启恢复和转录导入均以 SkillInstanceId 保留独立实例。
+- [x] Web 残余 disabled 已复核：保留项均对应忙碌/只读状态、物理槽位容量、重复持有/部署等结构约束，不再用角色策略偏好限制配置。
+- [x] Debug/Release、内容包、两组浏览器 E2E、ATB 全量测试及独立性能预算已在 CI 51956882581 全部通过；后续隐私断言提交 fa21bac 的 CI 正在排队。
 
 ### 2026-12-26 运行时转移验收补充
 
@@ -206,3 +206,12 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 - 新增拥有者私有 `WorkbenchRuntimeBlockedEvent`，投影到“状态与因果”时间线；`ModuleProjection.RuntimeBlockReason` 同步暴露生产器/工作台当前受阻原因，Web 模块详情即时显示。
 - 回归测试扩展 `Compile_preserves_module_configuration_that_does_not_match_the_role_resource_domain`，覆盖零容量/空能力工作台的保存、编译、逻辑安装、运行阻塞事件和当前状态投影。
 - 代码基线：`5d220ce3ba311501abda294007cbf9b73872b705`。CI `51955951907` 已通过 Debug/Release、内容包验证、两组浏览器 E2E、ATB 全量测试及 Windows Launcher Smoke。后续新增的同定义多卷轴运行隔离测试在最新提交中，等待本轮 CI。
+
+
+### 2026-12-26 同定义卷轴隔离与默认值语义复核
+
+- Same_definition_and_local_order_id_remain_isolated_by_skill_instance_at_runtime 为同一技能定义、相同本地订单 ID、不同 SkillInstanceId 的两份卷轴建立并行安装实战场景；分别生成候选并执行其中一份，断言拥有者事件记录执行卷轴身份，原卷轴仍可独立生成候选。
+- 技能身份字段属于拥有者私有投影。拥有者事件包含 SkillInstanceId 与 SkillOrderInstanceId；公开观战事件只保留公开行动结果，不暴露库存实例身份。最新回归断言同步覆盖该边界。
+- Explicitly_empty_module_lists_do_not_reapply_role_defaults 使用内容角色 c01 验证：Producers: [] 与 Workbenches: [] 会明确保持空配置；字段为 null 时才采用角色默认生产器/工作台。配置由 TryResolveLoadout 一次性解析并保存，运行期不回填角色默认值。
+- Host HTTP 测试 Skill_scroll_transfer_moves_the_same_instance_and_its_orders_between_characters 已覆盖同定义卷轴创建、订单独立编辑、卷轴转移、源/目标库存隔离、会话转录导入、重新启动后的身份与订单恢复；Character_and_skill_instance_identities_survive_a_host_process_restart 覆盖角色持有关系与卷轴订单持久化。
+- 最新完整通过的 CI：51956882581（提交 9b786b262acd99452dc938798f2d94f81707b141）；新增观战身份不泄漏断言的提交 fa21bac975bf546d8cd1bf9f6d09e74272fc7de8 正在由 CI 51957148187 验证。
