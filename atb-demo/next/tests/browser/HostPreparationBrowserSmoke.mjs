@@ -174,12 +174,25 @@ try {
       select.dispatchEvent(new Event("change", { bubbles: true }));
       const deadline = Date.now() + 15000;
       let current = null;
+      let renderedSelect = null;
       while (Date.now() < deadline) {
         current = await (await fetch("/api/state", { cache: "no-store" })).json();
-        if (current.concepts?.ids?.protocol === id) break;
+        const liveCard = [...document.querySelectorAll(".concept-card")]
+          .find(node => node.querySelector(".concept-card-head strong")?.textContent.includes("protocol"));
+        renderedSelect = liveCard?.querySelector("select") ?? null;
+        if (current.concepts?.ids?.protocol === id &&
+            renderedSelect?.value === id && !renderedSelect.disabled) break;
         await sleep(100);
       }
-      if (current?.concepts?.ids?.protocol !== id) throw new Error("Preparation protocol selection did not persist: " + id);
+      if (current?.concepts?.ids?.protocol !== id ||
+          renderedSelect?.value !== id || renderedSelect.disabled) {
+        throw new Error("Preparation protocol selection did not persist and re-render: " + JSON.stringify({
+          requested: id,
+          actual: current?.concepts?.ids?.protocol,
+          rendered: renderedSelect?.value,
+          disabled: renderedSelect?.disabled
+        }));
+      }
       return {
         protocolId: current.preparation?.view?.protocolId,
         stage: current.preparation?.view?.stage,
