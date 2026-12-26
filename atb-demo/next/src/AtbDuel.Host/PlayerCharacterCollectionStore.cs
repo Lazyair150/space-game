@@ -610,39 +610,6 @@ internal sealed class PlayerCharacterCollectionStore
         }
     }
 
-    private PlayerOwnedCharacterProfile WithComposition(PlayerOwnedCharacterProfile character)
-        => character with { Loadout = _compositions.GetValueOrDefault(character.CharacterInstanceId) };
-
-    private void ValidateCompositionSkillReferences()
-    {
-        var installed = new HashSet<SkillInstanceId>();
-        foreach (var pair in _compositions)
-        {
-            if (!_characters.TryGetValue(pair.Key, out var host))
-            {
-                PreserveArchive("archive.composition.hostMissing");
-                continue;
-            }
-
-            var ids = (pair.Value.CharacterSkillInstanceIds ?? [])
-                .Concat(pair.Value.CurrentWeaponSkillInstanceIds ?? [])
-                .Concat(pair.Value.ReserveWeaponSkillInstanceIds ?? []);
-            foreach (var rawId in ids)
-            {
-                if (string.IsNullOrWhiteSpace(rawId))
-                {
-                    PreserveArchive("archive.composition.skillIdInvalid");
-                    continue;
-                }
-                var id = new SkillInstanceId(rawId);
-                if (!_skillInventories[host.Owner].Any(instance => instance.Id == id))
-                    PreserveArchive("archive.composition.skillMissing");
-                if (!installed.Add(id))
-                    PreserveArchive("archive.composition.skillInstalledMoreThanOnce");
-            }
-        }
-    }
-
     private void PreserveArchive(string reason)
     {
         _archivePreserved = true;
