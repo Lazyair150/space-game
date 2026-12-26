@@ -184,6 +184,7 @@ public sealed class LocalDuelService : IDisposable
             _characterCollection.SaveCharacterSkillLibrary(request.CharacterInstanceId, updated);
             _preparation.RegisterCharacterSkillLibrary(ActivePreparationSeat(), request.CharacterInstanceId, updated);
             _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordSkillCreate(request.CharacterInstanceId, instance);
             return Snapshot();
         }
     }
@@ -202,17 +203,25 @@ public sealed class LocalDuelService : IDisposable
                 || !_characterCollection.TryGet(owner, request.CharacterInstanceId, out _))
                 throw new InvalidOperationException("The target character does not belong to the active player's collection.");
 
+            var skillId = new SkillInstanceId(request.SkillInstanceId);
+            if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library)
+                || !library.TryGet(skillId, out var instance)
+                || !_preparation.TryResolveSkillLibraryOwner(owner, request.SkillInstanceId, out var preparationOwner)
+                || !string.Equals(preparationOwner, request.CharacterInstanceId, StringComparison.Ordinal))
+                throw new InvalidOperationException("The selected skill scroll is not held by the target character in both collection and preparation state.");
+
+            // Persist first so a storage failure cannot leave the preparation projection with a
+            // deleted scroll that still exists in the durable inventory.
+            _characterCollection.RemoveSkillInstance(request.CharacterInstanceId, skillId);
             var result = _preparation.RemoveSkillInstance(
                 owner,
                 revision,
                 request.CharacterInstanceId,
                 request.SkillInstanceId);
             if (!result.Accepted)
-                throw new InvalidOperationException($"Skill scroll removal was rejected: {result.Reject}");
+                throw new InvalidOperationException($"Skill scroll removal was rejected after collection persistence: {result.Reject}");
 
-            _characterCollection.RemoveSkillInstance(
-                request.CharacterInstanceId,
-                new SkillInstanceId(request.SkillInstanceId));
+            _transcript.RecordSkillDelete(request.CharacterInstanceId, instance);
             return Snapshot();
         }
     }
