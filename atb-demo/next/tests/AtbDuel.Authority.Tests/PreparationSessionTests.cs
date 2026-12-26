@@ -355,9 +355,11 @@ public sealed class PreparationSessionTests
         var workbench = pack.WorkbenchLibrary!.First() with
         {
             Slot = WorkbenchSlot.Main,
-            MainShapes = [shape],
+            JarCapacity = 0,
+            LiquidCapacity = 0,
+            MainShapes = [],
             ExtraShapes = [],
-            AcceptedLiquids = [otherLiquid],
+            AcceptedLiquids = [],
             StoredLiquidType = otherLiquid,
         };
 
@@ -396,8 +398,10 @@ public sealed class PreparationSessionTests
         var savedProducers = saved.Producers!;
         var savedWorkbenches = saved.Workbenches!;
         Assert.Equal(otherLiquid, savedProducers.Single().Definition.Liquid);
-        Assert.Equal([shape], savedWorkbenches.Single().Definition.MainShapes);
-        Assert.Equal([otherLiquid], savedWorkbenches.Single().Definition.AcceptedLiquids);
+        Assert.Equal(0, savedWorkbenches.Single().Definition.JarCapacity);
+        Assert.Equal(0, savedWorkbenches.Single().Definition.LiquidCapacity);
+        Assert.Empty(savedWorkbenches.Single().Definition.MainShapes);
+        Assert.Empty(savedWorkbenches.Single().Definition.AcceptedLiquids);
         Assert.Equal(otherLiquid, savedWorkbenches.Single().Definition.StoredLiquidType);
 
         // Zero-capacity production is a legal configuration, not a preparation/compile error.
