@@ -720,17 +720,19 @@ try {
   console.log("Slot persisted with Authority effective attributes and template/individual source views: BaseTick " + effective.baseTick
     + " + Weapon TickModifier " + effective.currentWeaponTickModifier
     + " = " + effective.effectiveTickTarget + "; weapon source " + effective.currentWeapon.instanceId + ".");
-  const sourcePresentation = await evaluate(`(() => {
+  const sourcePresentation = await evaluate(`(async () => {
     ${helpers}
-    const card = slotCard();
+    let card = slotCard();
+    const cancel = [...card.querySelectorAll("button")].find(node => node.textContent.trim() === "取消修改");
+    if (cancel) {
+      cancel.click();
+      await sleep(400);
+      card = slotCard();
+    }
     const details = [...card.querySelectorAll("details")];
     const sourcePanel = details.find(item => item.querySelector("summary")?.textContent.includes("模板默认值与个体本体属性"));
     if (!sourcePanel) return { found: false, text: card.innerText };
-    let ancestor = sourcePanel;
-    while (ancestor) {
-      if (ancestor.tagName === "DETAILS") ancestor.open = true;
-      ancestor = ancestor.parentElement;
-    }
+    sourcePanel.open = true;
     return { found: true, text: sourcePanel.innerText || sourcePanel.textContent || "" };
   })()`);
   for (const label of ["角色模板：", "角色个体：", "角色资源模板：", "角色资源个体：", "当前武器（", "当前武器最终生效："]) {
