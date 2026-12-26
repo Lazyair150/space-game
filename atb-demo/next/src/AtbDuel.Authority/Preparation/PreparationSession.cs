@@ -329,12 +329,15 @@ public sealed class PreparationSession
         return _deployments[seatIndex].Any(id => string.Equals(id, characterInstanceId, StringComparison.Ordinal));
     }
 
-    /// <summary>Checks membership in the seat-owned inventory. No character owner is implied.</summary>
+    public bool ContainsSkillInstance(PlayerSide seat, string skillInstanceId)
+        => !string.IsNullOrWhiteSpace(skillInstanceId)
+            && _skillInventories[SeatIndex(seat)].Contains(new SkillInstanceId(skillInstanceId));
+
+    /// <summary>Legacy adapter: reports seat inventory membership without claiming a character owner.</summary>
     public bool TryResolveSkillLibraryOwner(PlayerSide seat, string skillInstanceId, out string characterInstanceId)
     {
         characterInstanceId = string.Empty;
-        return !string.IsNullOrWhiteSpace(skillInstanceId)
-            && _skillInventories[SeatIndex(seat)].Contains(new SkillInstanceId(skillInstanceId));
+        return ContainsSkillInstance(seat, skillInstanceId);
     }
 
     /// <summary>Snapshot of one saved lineup slot for persistence by the Host.</summary>
