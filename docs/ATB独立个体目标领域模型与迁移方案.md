@@ -319,3 +319,42 @@ Tempo.ProgressPerTick 是战斗环境节奏参数，不属于角色个体属性�
 5. 实现组合属性来源明细和有效值预览，再验证战斗快照冻结实例与关系。
 
 五种 JAR 的库存/配比语义仍需按用户的目标模型明确后再实现；不得从现有单一 ShapeId 推断出不存在的五行数值规则。
+
+
+---
+
+## 13. 第二阶段实施结果：独立 Composition 持久化（2026-12-27）
+
+本节覆盖第 12 节“安装关系尚未从角色 Loadout 抽离”的旧状态。
+
+### 已落地的代码
+
+- 当前存档版本为 schema 7。
+- 角色持久化记录只保存身份、Owner、RoleId、名称和 CharacterInstanceProfile；写盘时不序列化 Loadout。
+- 独立 Compositions 集合按 CharacterInstanceId 关联角色，并保存当前装备槽、技能安装引用、武器实例引用和防具引用等组合选择。
+- 兼容读取 schema 4/5/6 中内嵌在角色记录里的 Loadout，并迁移到独立 Compositions；schema 7 混合格式进入 archive preservation。
+- Store 的 Clone、TryGet、SaveLoadout、ClearLoadout、UpdateProfile、TransferOwner、RemoveSkillInstance 已同步使用独立组合记录，并对写盘失败进行状态回滚。
+- 转录中的角色跨席位转移操作保存转移前组合；回放撤销该转移时恢复源席位组合。技能实例和 Orders 仍由席位库存拥有，不随角色转移。
+- 加载时验证组合宿主、角色/职业身份、技能实例归属和重复安装。无效引用进入 archive preservation，避免静默断链。
+
+### 验证状态
+
+- 新增 schema 6 → schema 7 的 Composition 迁移测试，检查角色记录不再包含 Loadout，并验证组合中的技能实例引用保持不变。
+- 本次实现已触发 CI；最新运行结果以分支 Actions 页面为准。Debug/Release、Host E2E、完整 .NET 测试及 Windows Launcher Smoke 全部通过前，不标记本阶段验证完成。
+
+### 仍然需要完成的目标
+
+1. Composition 仍复用 PreparationSlotSelection 作为持久化 DTO；下一步应演进为明确的 CharacterComposition / WeaponInstallation / ArmorInstallation 领域关系，而不是长期依赖准备阶段传输模型。
+2. WeaponInstance / ArmorInstance 仍未进入席位级库存。当前武器与防具实例在编译阶段由 Definition 临时构造，不能代表可编辑、可转移、可独立保存的个体。
+3. Web 需要提供独立武器/防具库存工作区，以及组合编辑与有效属性来源预览。
+4. 战斗编译必须从已保存的组合关系解析稳定的实例 ID，并冻结角色 Profile、武器/防具 Profile、技能实例和订单配置。
+5. 五种 JAR 的库存与配比语义未定，不得从现有单一 Shape/Liquid/Capacity 字段推导数值规则。
+
+### 下一阶段任务
+
+**阶段 3A：WeaponInstance 席位库存。** 先审计现有 WeaponInstance/WeaponComposition 的字段、构造器与规则约束；确定库存 Owner、稳定 ID、DefinitionId 与个体 Profile 的关系。然后完成 schema 8 迁移、Host CRUD/API、Transcript/Replay、PreparationSession 安装引用、战斗编译和 Web 库存工作区，并覆盖重启、跨角色安装、跨席位转移、删除已安装实例、历史存档迁移测试。
+
+**阶段 3B：ArmorInstance 席位库存。** 复用同一生命周期和所有权规则；防具槽位只保存 ArmorInstanceId，禁止从 ArmorDefinition 临时生成伪个体。
+
+**阶段 3C：组合与战斗快照。** 将 Composition 从准备 DTO 中解耦，输出属性来源明细与有效值预览，冻结可复现的战斗快照。
+
