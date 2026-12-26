@@ -176,7 +176,7 @@ public sealed class LocalDuelService : IDisposable
                 throw new InvalidOperationException("Remove the character from the active lineup before editing its intrinsic profile.");
 
             var previousProfile = character.Profile
-                ?? CharacterInstanceProfile.FromDefinition(_content.Document.Roles.First(role => role.Id == character.RoleId));
+                ?? throw new InvalidOperationException("The stored character profile is missing; the collection archive requires migration.");
             var updated = _characterCollection.UpdateProfile(owner, request.CharacterInstanceId, request.Profile
                 ?? throw new ArgumentException("A character instance profile is required.", nameof(request)));
             _preparation.RegisterCharacterProfile(owner, updated.CharacterInstanceId, updated.RoleId, updated.Profile!);
