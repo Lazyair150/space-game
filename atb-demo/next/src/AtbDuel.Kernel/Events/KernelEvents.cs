@@ -244,7 +244,8 @@ internal sealed record OrderActionResolved(
     int EventCount,
     int ActualCost,
     string? SkillInstanceId = null,
-    string? SkillOrderInstanceId = null) : KernelEvent
+    string? SkillOrderInstanceId = null,
+    string? FailureReason = null) : KernelEvent
 {
     internal override FactDescription Describe()
         => new(
@@ -259,7 +260,8 @@ internal sealed record OrderActionResolved(
                 ActualCost: ActualCost,
                 EventCount: EventCount,
                 SkillInstanceId: SkillInstanceId,
-                SkillOrderInstanceId: SkillOrderInstanceId));
+                SkillOrderInstanceId: SkillOrderInstanceId,
+                Detail: FailureReason));
 }
 
 internal sealed record LoggedKernelEvent(
