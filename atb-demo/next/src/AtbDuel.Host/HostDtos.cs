@@ -135,8 +135,7 @@ public sealed record HostTranscriptOperation(
     string? TargetCharacterInstanceId = null,
     SkillInstance? SkillInstance = null,
     CharacterInstanceProfile? CharacterProfile = null,
-    CharacterInstanceProfile? PreviousCharacterProfile = null,
-    PlayerSide? SkillInventoryOwner = null);
+    CharacterInstanceProfile? PreviousCharacterProfile = null);
 
 public sealed class HostCharacterCreateRequest
 {
