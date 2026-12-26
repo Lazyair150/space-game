@@ -33,8 +33,9 @@ public static class CharacterSkillLibrary
     }
 
     /// <summary>
-    /// Keeps valid owned instances (including their configured orders), adds one instance for each
-    /// missing definition and drops foreign or unknown instances. Deterministic for a given input.
+    /// Keeps every valid owned instance (including multiple instances of the same definition and
+    /// their independent orders), adds one starter instance only for definitions with no instance,
+    /// and drops foreign or unknown instances. Existing instance identities are never collapsed.
     /// </summary>
     public static SkillLibrary Reconcile(
         CharacterInstanceId characterId,
@@ -43,7 +44,7 @@ public static class CharacterSkillLibrary
     {
         ArgumentNullException.ThrowIfNull(definitions);
         var byDefinitionId = definitions.ToDictionary(definition => definition.Id, StringComparer.Ordinal);
-        var kept = new Dictionary<string, SkillInstance>(StringComparer.Ordinal);
+        var kept = new Dictionary<SkillInstanceId, SkillInstance>();
         foreach (var instance in existing ?? [])
         {
             if (instance is null
@@ -54,18 +55,45 @@ public static class CharacterSkillLibrary
                 continue;
             }
 
-            kept.TryAdd(definition.Id, instance.Validate());
+            kept.TryAdd(instance.Id, instance.Validate());
         }
 
-        var instances = new List<SkillInstance>(byDefinitionId.Count);
+        var instances = kept.Values.ToList();
         foreach (var definition in byDefinitionId.Values.OrderBy(item => item.Id, StringComparer.Ordinal))
         {
-            instances.Add(kept.TryGetValue(definition.Id, out var existingInstance)
-                ? existingInstance
-                : BuildInstance(characterId, definition));
+            if (!instances.Any(instance => string.Equals(instance.DefinitionId, definition.Id, StringComparison.Ordinal)))
+                instances.Add(BuildInstance(characterId, definition));
         }
 
         return new SkillLibrary(instances);
+    }
+
+    /// <summary>Creates another independent scroll for a definition already present in a library.</summary>
+    public static SkillInstance CreateAdditionalInstance(
+        CharacterInstanceId characterId,
+        SkillDefinition definition,
+        SkillLibrary library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        if (string.IsNullOrWhiteSpace(characterId.Value))
+            throw new ArgumentException("Character instance identity is required.", nameof(characterId));
+        if (string.IsNullOrWhiteSpace(definition.Id))
+            throw new ArgumentException("Skill definition identity is required.", nameof(definition));
+
+        var baseId = InstanceIdFor(characterId, definition.Id).Value;
+        var existingIds = library.Instances.Select(instance => instance.Id.Value).ToHashSet(StringComparer.Ordinal);
+        var ordinal = 2;
+        string candidate;
+        do
+        {
+            candidate = $"{baseId}/instance:{ordinal++}";
+        } while (existingIds.Contains(candidate));
+
+        return new SkillInstance(
+            new SkillInstanceId(candidate),
+            definition.Id,
+            definition.Kind,
+            []).Validate();
     }
 
     private static SkillInstance BuildInstance(CharacterInstanceId characterId, SkillDefinition definition)
