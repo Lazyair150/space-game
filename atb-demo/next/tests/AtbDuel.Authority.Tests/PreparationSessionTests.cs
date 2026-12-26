@@ -806,7 +806,7 @@ public sealed class PreparationSessionTests
         var pack = Pack.Value;
         var role = pack.Roles.First(item => item.WeaponCategories.Count > 0);
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
-        var armor = pack.Armors.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
+        var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
         var session = PreparationSession.Create(pack, 991UL);
         var characterProfile = CharacterInstanceProfile.FromDefinition(role) with
         {
