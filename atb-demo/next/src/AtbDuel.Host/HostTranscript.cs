@@ -110,7 +110,8 @@ internal sealed class HostTranscript
                 "collection.weapon.delete",
                 Seat: owner,
                 WeaponInstanceId: instance.Id.Value,
-                WeaponDefinitionId: instance.Definition.Id));
+                WeaponDefinitionId: instance.Definition.Id,
+                WeaponSkillSlotInstanceIds: instance.Skills.Slots.Select(slot => slot.InstalledSkillId?.Value).ToArray()));
         }
     }
 
