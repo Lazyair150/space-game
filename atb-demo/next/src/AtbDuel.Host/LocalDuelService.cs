@@ -1037,9 +1037,16 @@ public sealed class LocalDuelService : IDisposable
     }
 
     private void ReplayCreateSkillInstance(HostTranscriptOperation operation)
+        => ReplayCreateSkillInstance(
+            _preparation ?? throw new InvalidOperationException("Skill scroll creation replay requires an active preparation."),
+            _characterCollection,
+            operation);
+
+    private static void ReplayCreateSkillInstance(
+        PreparationSession preparation,
+        PlayerCharacterCollectionStore collection,
+        HostTranscriptOperation operation)
     {
-        if (_preparation is null)
-            throw new InvalidOperationException("Skill scroll creation replay requires an active preparation.");
         var characterId = operation.CharacterInstanceId
             ?? throw new InvalidOperationException("Transcript skill creation is missing its character.");
         var instance = operation.SkillInstance
@@ -1047,16 +1054,57 @@ public sealed class LocalDuelService : IDisposable
         if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
             throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
 
-        var owner = ActivePreparationSeat();
-        if (!_characterCollection.TryGet(owner, characterId, out _)
-            || !_characterCollection.TryGetCharacterSkillLibrary(characterId, out var library)
+        var owner = StageSeat(preparation.Stage);
+        if (!collection.TryGet(owner, characterId, out _)
+            || !collection.TryGetCharacterSkillLibrary(characterId, out var library)
             || library.Contains(instance.Id))
             throw new InvalidOperationException($"Transcript skill scroll '{instance.Id}' cannot be created for character '{characterId}'.");
 
         var updated = library.Add(instance.Validate());
-        _characterCollection.SaveCharacterSkillLibrary(characterId, updated);
-        _preparation.RegisterCharacterSkillLibrary(owner, characterId, updated);
-        _preparation.AdvanceRevisionForExternalMutation();
+        collection.SaveCharacterSkillLibrary(characterId, updated);
+        preparation.RegisterCharacterSkillLibrary(owner, characterId, updated);
+        preparation.AdvanceRevisionForExternalMutation();
+    }
+
+    private static void ReplayDeleteSkillInstance(
+        PreparationSession preparation,
+        PlayerCharacterCollectionStore collection,
+        HostTranscriptOperation operation)
+    {
+        var characterId = operation.CharacterInstanceId
+            ?? throw new InvalidOperationException("Transcript skill deletion is missing its character.");
+        var skillId = operation.SkillInstanceId
+            ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance id.");
+        var result = preparation.RemoveSkillInstance(
+            StageSeat(preparation.Stage),
+            preparation.Revision,
+            characterId,
+            skillId);
+        if (!result.Accepted)
+            throw new InvalidOperationException($"Transcript skill deletion was rejected: {result.Reject}");
+        collection.RemoveSkillInstance(characterId, new SkillInstanceId(skillId));
+    }
+
+    private static void ReplaySkillInstanceTransfer(
+        PreparationSession preparation,
+        PlayerCharacterCollectionStore collection,
+        HostTranscriptOperation operation)
+    {
+        var source = operation.SourceCharacterInstanceId
+            ?? throw new InvalidOperationException("Transcript skill transfer is missing its source character.");
+        var target = operation.TargetCharacterInstanceId
+            ?? throw new InvalidOperationException("Transcript skill transfer is missing its target character.");
+        var skillId = operation.SkillInstanceId
+            ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity.");
+        var result = preparation.TransferSkillInstance(
+            StageSeat(preparation.Stage),
+            preparation.Revision,
+            source,
+            target,
+            skillId);
+        if (!result.Accepted)
+            throw new InvalidOperationException($"Transcript skill transfer was rejected: {result.Reject}");
+        collection.TransferSkillInstance(source, target, new SkillInstanceId(skillId));
     }
 
     private static void ReplayTranscriptOperation(
