@@ -29,16 +29,18 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
-    private const int CurrentSchemaVersion = 6;
+    private const int CurrentSchemaVersion = 7;
 
     private sealed record PersistedDocument(
         int SchemaVersion,
         List<PlayerOwnedCharacterProfile> Characters,
         List<PersistedCharacterSkillLibrary>? CharacterSkillLibraries = null,
-        List<PersistedSeatSkillInventory>? SeatSkillInventories = null);
+        List<PersistedSeatSkillInventory>? SeatSkillInventories = null,
+        List<PersistedCharacterComposition>? Compositions = null);
 
     private sealed record PersistedCharacterSkillLibrary(string CharacterInstanceId, List<SkillInstance> Instances);
     private sealed record PersistedSeatSkillInventory(PlayerSide Owner, List<SkillInstance> Instances);
+    private sealed record PersistedCharacterComposition(string CharacterInstanceId, PreparationSlotSelection Selection);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -47,6 +49,8 @@ internal sealed class PlayerCharacterCollectionStore
     };
 
     private readonly Dictionary<string, PlayerOwnedCharacterProfile> _characters = new(StringComparer.Ordinal);
+    // Composition is persisted independently from character identity and intrinsic profile.
+    private readonly Dictionary<string, PreparationSlotSelection> _compositions = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<string, RoleCoreDefinition> _roles;
     private readonly IReadOnlyDictionary<string, SkillDefinition> _skillDefinitions;
     private readonly IReadOnlyCollection<string> _weaponCategoryIds;
@@ -116,7 +120,7 @@ internal sealed class PlayerCharacterCollectionStore
                 character.Name,
                 character.RoleId,
                 _roles[character.RoleId].Name,
-                character.Loadout,
+                _compositions.GetValueOrDefault(character.CharacterInstanceId),
                 character.Profile ?? CharacterInstanceProfile.FromDefinition(_roles[character.RoleId])))
             .ToArray();
 
@@ -131,6 +135,8 @@ internal sealed class PlayerCharacterCollectionStore
         copy._characters.Clear();
         foreach (var pair in _characters)
             copy._characters.Add(pair.Key, pair.Value);
+        foreach (var pair in _compositions)
+            copy._compositions.Add(pair.Key, pair.Value);
         foreach (var pair in _skillInventories)
             copy._skillInventories[pair.Key] = pair.Value.ToList();
         copy._archivePreserved = _archivePreserved;
@@ -142,7 +148,7 @@ internal sealed class PlayerCharacterCollectionStore
     {
         if (_characters.TryGetValue(characterInstanceId, out var found) && found.Owner == owner)
         {
-            character = found;
+            character = WithComposition(found);
             return true;
         }
 
