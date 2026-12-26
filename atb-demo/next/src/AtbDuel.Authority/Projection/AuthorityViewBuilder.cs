@@ -388,6 +388,12 @@ internal static class AuthorityViewBuilder
             },
             Installed = module.Installed,
             Enabled = module.Enabled,
+            RuntimeBlockReason = module switch
+            {
+                ProducerModuleInstance producer => producer.RuntimeBlockReason,
+                WorkbenchModuleInstance workbench => workbench.RuntimeBlockReason,
+                _ => null,
+            },
         };
         switch (module)
         {
