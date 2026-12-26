@@ -144,6 +144,13 @@ public sealed class HostCharacterTransferRequest
     public string CharacterInstanceId { get; init; } = "";
 }
 
+public sealed class HostSkillInstanceCreateRequest
+{
+    public long? Revision { get; init; }
+    public string CharacterInstanceId { get; init; } = "";
+    public string DefinitionId { get; init; } = "";
+}
+
 public sealed record HostCharacterTransferResponse(
     bool Accepted,
     string? Reject,
