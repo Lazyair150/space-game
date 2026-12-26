@@ -189,8 +189,9 @@ public sealed class OrderSkillAuthorityTests
                 id: "same-definition-instance-isolation"));
         Assert.True(submitted.Accepted, $"{submitted.Reject}/{submitted.ActionReject?.Code}");
 
-        var resolved = Assert.Single(session.GetEventsAfter(ViewerScope.Spectator, 0)
-            .Where(item => item.Kind == ProjectedEventKind.OrderActionResolved));
+        var resolved = Assert.Single(
+            session.GetEventsAfter(ViewerScope.Spectator, 0),
+            item => item.Kind == ProjectedEventKind.OrderActionResolved);
         Assert.Equal(duplicate.SkillInstanceId, resolved.SkillInstanceId);
         Assert.Equal("cap-two", resolved.SkillOrderInstanceId);
 
