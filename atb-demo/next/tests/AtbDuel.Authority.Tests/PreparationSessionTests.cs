@@ -476,7 +476,10 @@ public sealed class PreparationSessionTests
         var sourceLibrary = session.GetSkillInventory(PlayerSide.Player0, sourceCharacterId);
         _ = session.GetSkillInventory(PlayerSide.Player0, targetCharacterId);
         var scroll = sourceLibrary.Instances.First(item => item.Kind == SkillKind.Character);
-        var order = new SkillOrderInstance("transfer-order", [new OrderRequirement(new ShapeId("wood"), LiquidKind.Yang, 4)]);
+        var world = role.World!;
+        var scrollDefinition = pack.Skills.Single(definition => definition.Id == scroll.DefinitionId);
+        var minimumJars = scrollDefinition.PowerTiers!.Min(tier => tier.MinimumTotalJars);
+        var order = new SkillOrderInstance("transfer-order", [new OrderRequirement(world.Shape, world.Liquid, minimumJars)]);
         var configured = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, scroll.Id.Value, [order]);
         Assert.True(configured.Accepted, configured.Reject.ToString());
 
@@ -510,9 +513,9 @@ public sealed class PreparationSessionTests
         Assert.Equal(order.Enabled, transferredOrder.Enabled);
         Assert.Equal(order.TotalJars, transferredOrder.TotalJars);
         var transferredRequirement = Assert.Single(transferredOrder.Requirements);
-        Assert.Equal(Wood, transferredRequirement.Shape);
-        Assert.Equal(LiquidKind.Yang, transferredRequirement.Liquid);
-        Assert.Equal(4, transferredRequirement.Count);
+        Assert.Equal(world.Shape, transferredRequirement.Shape);
+        Assert.Equal(world.Liquid, transferredRequirement.Liquid);
+        Assert.Equal(minimumJars, transferredRequirement.Count);
         Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
 
         // The recipient may explicitly install the transferred scroll. Its original order must
@@ -545,6 +548,61 @@ public sealed class PreparationSessionTests
         var targetUnit = compiled.GetView(ViewerScope.Player0).OwnUnits!.Single();
         var expectedOrderModule = $"{scroll.Id.Value}/order:{order.Id}";
         Assert.Contains(targetUnit.Domain!.Modules, module => module.DefinitionId == expectedOrderModule && module.Enabled);
+
+        // Verify the recipient can actually use the transferred order in the live authority
+        // runtime; a compiled module alone is not enough to prove instance isolation.
+        AuthorityFixtures.BindBoth(compiled);
+        AuthorityFixtures.Begin(compiled, "scroll-transfer-runtime-start");
+        AuthorityActionCandidate? runtimeCandidate = null;
+        for (var step = 0; step < 300; step++)
+        {
+            var spectator = compiled.GetView(ViewerScope.Spectator);
+            if (spectator.Battle.PendingUnitId == 1)
+            {
+                runtimeCandidate = compiled.GetActionCandidates(PlayerSide.Player0).FirstOrDefault(item =>
+                    item.ActionId == "combat.use_skill"
+                    && item.SkillInstanceId == scroll.Id.Value
+                    && item.SkillOrderInstanceId == order.Id
+                    && item.TargetUnitId == 2);
+                if (runtimeCandidate is not null)
+                    break;
+            }
+
+            if (spectator.Battle.PendingUnitId is int pending)
+            {
+                var seat = spectator.Battle.Units.Single(unit => unit.UnitId == pending).Side;
+                var pass = compiled.SubmitIntent(
+                    seat,
+                    AuthorityFixtures.PlanIntent(compiled, seat, [], id: $"scroll-transfer-pass-{step}"));
+                Assert.True(pass.Accepted, $"{seat} pass: {pass.Reject}/{pass.ActionReject?.Code}");
+            }
+            else
+            {
+                AuthorityFixtures.Advance(compiled);
+            }
+        }
+
+        Assert.NotNull(runtimeCandidate);
+        var delivered = compiled.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                compiled,
+                PlayerSide.Player0,
+                [
+                    new ActionPlanStep
+                    {
+                        ActionId = runtimeCandidate!.ActionId,
+                        TargetUnitId = runtimeCandidate.TargetUnitId,
+                        OptionId = runtimeCandidate.OptionId,
+                        OptionVersion = runtimeCandidate.OptionVersion,
+                        SkillInstanceId = runtimeCandidate.SkillInstanceId,
+                        SkillOrderInstanceId = runtimeCandidate.SkillOrderInstanceId,
+                    },
+                ],
+                id: "scroll-transfer-deliver"));
+        Assert.True(delivered.Accepted, $"{delivered.Reject}/{delivered.ActionReject?.Code}");
+        Assert.Contains(compiled.GetEventsAfter(ViewerScope.Spectator, 0), item =>
+            item.Kind == ProjectedEventKind.OrderActionResolved && item.Outcome == "Delivered");
     }
 
     [Fact]
