@@ -804,12 +804,20 @@ public sealed class PreparationSessionTests
         Assert.Equal(PreparationRejectCode.CellOutOfRange, session.SetPosition(PlayerSide.Player0, session.Revision, 0, 4).Reject);
         Assert.True(session.ClearSlot(PlayerSide.Player0, session.Revision, 0).Accepted);
         Assert.Equal(PreparationRejectCode.IncompleteRoster, session.Lock(PlayerSide.Player0, session.Revision).Reject);
-        Assert.True(session.SetSlot(
-            PlayerSide.Player0,
-            session.Revision,
-            0,
-            valid with { CurrentWeaponId = disallowed.Id }).Accepted,
-            "Weapon category metadata must not prevent saving a configuration.");
+        Assert.Equal(
+            PreparationRejectCode.WeaponNotAllowed,
+            session.SetSlot(
+                PlayerSide.Player0,
+                session.Revision,
+                0,
+                valid with { CurrentWeaponId = disallowed.Id }).Reject);
+        Assert.Equal(
+            PreparationRejectCode.WeaponNotAllowed,
+            session.SetSlot(
+                PlayerSide.Player0,
+                session.Revision,
+                0,
+                valid with { ReserveWeaponId = disallowed.Id }).Reject);
     }
 
     [Fact]
