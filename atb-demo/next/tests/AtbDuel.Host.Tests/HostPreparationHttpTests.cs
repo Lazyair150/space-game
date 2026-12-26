@@ -861,7 +861,7 @@ public sealed class HostPreparationHttpTests
         using (var archive = JsonDocument.Parse(File.ReadAllText(collectionPath)))
         {
             var root = archive.RootElement;
-            Assert.Equal(10, root.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal(11, root.GetProperty("schemaVersion").GetInt32());
             var persistedWeaponIds = root.GetProperty("seatWeaponInventories").EnumerateArray()
                 .SelectMany(inventory => inventory.GetProperty("instances").EnumerateArray())
                 .Select(instance => instance.GetProperty("instanceId").GetString())

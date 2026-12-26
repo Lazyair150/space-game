@@ -14,6 +14,9 @@ const API = {
   createWeaponInstance: "/api/collection/weapon/create",
   deleteWeaponInstance: "/api/collection/weapon/delete",
   updateWeaponProfile: "/api/collection/weapon/profile",
+  createArmorInstance: "/api/collection/armor/create",
+  deleteArmorInstance: "/api/collection/armor/delete",
+  updateArmorProfile: "/api/collection/armor/profile",
   createSkillInstance: "/api/collection/skill/create",
   deleteSkillInstance: "/api/collection/skill/delete",
   transferSkillInstance: "/api/collection/skill/transfer",
@@ -1576,7 +1579,7 @@ function prepResetLoadout(editor) {
   editor.reserveWeaponId = "";
   editor.currentWeaponInstanceId = "";
   editor.reserveWeaponInstanceId = "";
-  editor.armorIds = [];
+  editor.armorInstanceIds = [];
 }
 
 function absentBox(label) {
@@ -1609,7 +1612,7 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, battlefield) {
     characterSkillInstanceIds: [...(slot.characterSkillInstanceIds ?? slot.CharacterSkillInstanceIds ?? [])],
     currentWeaponSkillInstanceIds: [...(slot.currentWeaponSkillInstanceIds ?? slot.CurrentWeaponSkillInstanceIds ?? [])],
     reserveWeaponSkillInstanceIds: [...(slot.reserveWeaponSkillInstanceIds ?? slot.ReserveWeaponSkillInstanceIds ?? [])],
-    armorIds: [...(slot.armorIds ?? slot.ArmorIds ?? [])],
+    armorInstanceIds: [...(slot.armorInstanceIds ?? slot.ArmorInstanceIds ?? [])],
   };
 }
 
@@ -1775,7 +1778,7 @@ async function savePrepSlot(slot, editor, view) {
     characterSkillInstanceIds: editor.characterSkillInstanceIds ?? [],
     currentWeaponSkillInstanceIds: editor.currentWeaponSkillInstanceIds ?? [],
     reserveWeaponSkillInstanceIds: editor.reserveWeaponSkillInstanceIds ?? [],
-    armorIds: editor.armorIds ?? [],
+    armorInstanceIds: editor.armorInstanceIds ?? [],
   };
   if (editor.currentWeaponInstanceId) selection.currentWeaponInstanceId = editor.currentWeaponInstanceId;
   if (editor.reserveWeaponInstanceId) selection.reserveWeaponInstanceId = editor.reserveWeaponInstanceId;
@@ -2376,24 +2379,27 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
   if (role) {
     const armorBox = el("div", "loadout-section");
     armorBox.appendChild(el("strong", "", "防具组成（空组成＝0 甲池 / 7 通道 10000 基线，合法）"));
-    const selectedArmors = new Set(editor.armorIds ?? []);
-    if (!selectedArmors.size) armorBox.appendChild(absentBox("空甲：未装备防具 · 0 甲池 / 全通道基线"));
-    for (const armor of (prep.armors ?? [])) {
+    const ownedArmors = state.characterCollection?.armors ?? [];
+    const selectedArmors = new Set(editor.armorInstanceIds ?? []);
+    if (!selectedArmors.size) armorBox.appendChild(absentBox("空甲：未装备防具个体 · 0 甲池 / 全通道基线"));
+    for (const armor of ownedArmors) {
+      const profile = armor.profile ?? {};
       const label = el("label", "loadout-sub");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.checked = selectedArmors.has(armor.id);
+      checkbox.checked = selectedArmors.has(armor.instanceId);
       checkbox.addEventListener("change", () => {
-        const next = new Set(editor.armorIds ?? []);
-        if (checkbox.checked) next.add(armor.id); else next.delete(armor.id);
-        editor.armorIds = Array.from(next);
+        const next = new Set(editor.armorInstanceIds ?? []);
+        if (checkbox.checked) next.add(armor.instanceId); else next.delete(armor.instanceId);
+        editor.armorInstanceIds = Array.from(next);
         render();
       });
-      const res = (armor.channelResistances ?? []).map((entry) => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无";
+      const res = (profile.channelResistances ?? []).map((entry) => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无";
       label.appendChild(checkbox);
-      label.appendChild(document.createTextNode(` ${armor.name}（${armor.id}） · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor} · 抗性 ${res}`));
+      label.appendChild(document.createTextNode(` ${profile.name ?? armor.name}（${armor.instanceId}） · 模板 ${armor.definitionId} · 物理甲 ${profile.physicalArmor ?? 0} · 魔法甲 ${profile.magicArmor ?? 0} · 抗性 ${res}`));
       armorBox.appendChild(label);
     }
+    if (!ownedArmors.length) armorBox.appendChild(absentBox("防具个体库存为空。请先在「我的角色个体库」创建防具个体。"))
     armorFields.appendChild(armorBox);
   } else {
     armorFields.appendChild(absentBox("请先选择角色个体，再编辑其防具组成。"));
@@ -2669,12 +2675,13 @@ function buildCharacterProfile(prep, profile) {
 
   const armorSection = el("section", "loadout-item");
   armorSection.appendChild(el("strong", "", "已装备防具与承伤池"));
-  const armorIds = loadout?.armorIds ?? [];
-  const arms = armorIds.map((id) => (prep.armors ?? []).find((item) => item.id === id)).filter(Boolean);
+  const armorIds = loadout?.armorInstanceIds ?? [];
+  const arms = armorIds.map((id) => (state.characterCollection?.armors ?? []).find((item) => item.instanceId === id)).filter(Boolean);
   if (!arms.length) armorSection.appendChild(absentBox("徒甲：0 甲池 / 7 通道 10000 基线（合法）"));
   for (const armor of arms) {
-    const res = (armor.channelResistances ?? []).map((entry) => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无";
-    armorSection.appendChild(el("div", "loadout-sub", `· ${armor.name}（${armor.id}） · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor} · 抗性加成 ${res}`));
+    const profile = armor.profile ?? {};
+    const res = (profile.channelResistances ?? []).map((entry) => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无";
+    armorSection.appendChild(el("div", "loadout-sub", `· ${profile.name ?? armor.name}（${armor.instanceId}） · 物理甲 ${profile.physicalArmor ?? 0} · 魔法甲 ${profile.magicArmor ?? 0} · 抗性加成 ${res}`));
   }
   box.appendChild(armorSection);
 
@@ -2980,7 +2987,7 @@ function buildCharacterCollectionPanel(prep) {
       const reserve = loadout.reserveWeaponId
         ? `备用武器 ${loadout.reserveWeaponName ?? loadout.reserveWeaponId}（仅拥有者可见）`
         : "无备用武器";
-      card.appendChild(el("div", "role-skill-hint", `已保存组成 · ${current} · ${reserve} · 防具 ${(loadout.armorIds ?? []).length} 件 · 技能实例 ${(loadout.characterSkillInstanceIds ?? []).length} 个`));
+      card.appendChild(el("div", "role-skill-hint", `已保存组成 · ${current} · ${reserve} · 防具 ${(loadout.armorInstanceIds ?? []).length} 件 · 技能实例 ${(loadout.characterSkillInstanceIds ?? []).length} 个`));
     } else {
       card.appendChild(absentBox("空组成合法态：徒手 · 0 甲池 · 无模块 · 无技能安装；部署到本场并保存后写回该个体。"));
     }
@@ -3165,6 +3172,117 @@ function buildCharacterCollectionPanel(prep) {
     weaponBox.appendChild(item);
   }
   panel.appendChild(weaponBox);
+
+  const armors = collection?.armors ?? [];
+  const armorBox = el("section", "loadout-section");
+  armorBox.appendChild(el("h3", "", `${sideName(collection?.owner)} · 防具个体库存（${armors.length}）`));
+  armorBox.appendChild(el("div", "loadout-sub", "防具模板只负责创建来源；防御值与通道抗性保存在独立 ArmorInstanceProfile 中。角色组合引用具体防具个体 ID。"));
+  const armorCreateRow = el("div", "library-add");
+  const armorDefinitionSelect = document.createElement("select");
+  armorDefinitionSelect.appendChild(new Option("选择防具模板", ""));
+  for (const definition of (prep.armors ?? [])) {
+    armorDefinitionSelect.appendChild(new Option(`${definition.name} · ${definition.id}`, definition.id));
+  }
+  const createArmorButton = button("创建防具个体", async () => {
+    if (busy || !armorDefinitionSelect.value) return;
+    try {
+      busy = true;
+      state = await requestJson(API.createArmorInstance, {
+        revision: prep.view.revision,
+        definitionId: armorDefinitionSelect.value,
+      });
+      prepNotice = "已创建独立防具个体；后续编辑只修改该实例的 Profile。";
+    } catch (error) {
+      prepNotice = "创建防具个体失败：" + error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  }, "order small");
+  createArmorButton.disabled = busy;
+  armorCreateRow.appendChild(armorDefinitionSelect);
+  armorCreateRow.appendChild(createArmorButton);
+  armorBox.appendChild(armorCreateRow);
+  if (!armors.length) armorBox.appendChild(absentBox("防具库存为空。选择一个模板创建第一个防具个体。"));
+  const armorChannels = ["Strike", "Slash", "Wood", "Fire", "Earth", "Metal", "Water"];
+  for (const armor of armors) {
+    const item = el("div", "loadout-item");
+    const detail = el("div", "loadout-item-main");
+    const profile = {
+      ...(armor.profile ?? {}),
+      channelResistances: armorChannels.map(channel => ({
+        channel,
+        bonusBasisPoints: (armor.profile?.channelResistances ?? []).find(entry => entry.channel === channel)?.bonusBasisPoints ?? 0,
+      })),
+    };
+    detail.appendChild(el("strong", "", profile.name ?? armor.name));
+    detail.appendChild(el("div", "loadout-sub", `模板 ${armor.definitionId} · 物理甲 ${profile.physicalArmor ?? 0} · 魔法甲 ${profile.magicArmor ?? 0}`));
+    detail.appendChild(el("div", "loadout-detail mono", `ArmorInstanceId：${armor.instanceId}`));
+    item.appendChild(detail);
+
+    const editor = el("details", "character-profile-details");
+    editor.appendChild(el("summary", "", "编辑防具个体属性"));
+    const fields = el("div", "loadout-fields");
+    const nameLabel = el("label", "prep-field wide");
+    nameLabel.appendChild(el("span", "", "个体名称"));
+    const nameInput = el("input");
+    nameInput.type = "text";
+    nameInput.value = profile.name ?? armor.name;
+    nameInput.addEventListener("input", () => { profile.name = nameInput.value; });
+    nameLabel.appendChild(nameInput);
+    fields.appendChild(nameLabel);
+    fields.appendChild(prepNumber("物理防御", profile.physicalArmor ?? 0, value => { profile.physicalArmor = value; }, 0));
+    fields.appendChild(prepNumber("法术防御", profile.magicArmor ?? 0, value => { profile.magicArmor = value; }, 0));
+    for (const resistance of profile.channelResistances) {
+      fields.appendChild(prepNumber(`${prepChannelName(resistance.channel)} 抗性（基点）`, resistance.bonusBasisPoints,
+        value => { resistance.bonusBasisPoints = value; }, -10000));
+    }
+    editor.appendChild(fields);
+    const saveArmorProfile = button("保存防具个体属性", async () => {
+      if (busy) return;
+      try {
+        busy = true;
+        state = await requestJson(API.updateArmorProfile, {
+          revision: prep.view.revision,
+          armorInstanceId: armor.instanceId,
+          profile,
+        });
+        prepNotice = `防具个体 ${armor.instanceId} 的独立防御与抗性已保存；共享模板未被修改。`;
+      } catch (error) {
+        prepNotice = "保存防具个体属性失败：" + error.message;
+      } finally {
+        busy = false;
+        render();
+      }
+    }, "small");
+    saveArmorProfile.disabled = busy;
+    editor.appendChild(saveArmorProfile);
+    item.appendChild(editor);
+
+    const installed = characters.some(character =>
+      (character.loadout?.armorInstanceIds ?? []).includes(armor.instanceId));
+    const removeArmor = button("删除", async () => {
+      if (busy || installed) return;
+      try {
+        busy = true;
+        state = await requestJson(API.deleteArmorInstance, {
+          revision: prep.view.revision,
+          armorInstanceId: armor.instanceId,
+        });
+        prepNotice = "防具个体已从当前玩家库存删除。";
+      } catch (error) {
+        prepNotice = "删除防具个体失败：" + error.message;
+      } finally {
+        busy = false;
+        render();
+      }
+    }, "ghost small");
+    removeArmor.disabled = busy || installed;
+    item.appendChild(removeArmor);
+    if (installed) item.appendChild(el("div", "loadout-sub", "该防具个体仍被角色组成引用；先从角色组成卸下再删除。"));
+    armorBox.appendChild(item);
+  }
+  panel.appendChild(armorBox);
   return panel;
 }
 
