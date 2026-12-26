@@ -150,11 +150,7 @@ public sealed class LocalDuelService : IDisposable
             var owner = ActivePreparationSeat();
             var created = _characterCollection.Create(owner, request.RoleId, request.Name);
             _preparation.RegisterCharacterProfile(owner, created.CharacterInstanceId, created.RoleId, created.Profile!);
-            if (_characterCollection.TryGetCharacterSkillLibrary(created.CharacterInstanceId, out var library))
-            {
-                _preparation.RegisterCharacterSkillLibrary(owner, created.CharacterInstanceId, library);
-            }
-
+            // Skill instances are granted to the seat, not minted per new character.
             return Snapshot();
         }
     }
@@ -204,13 +200,12 @@ public sealed class LocalDuelService : IDisposable
             if (definition is null)
                 throw new ArgumentException($"Unknown skill definition '{request.DefinitionId}'.", nameof(request));
 
-            if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library))
-                throw new InvalidOperationException("The target character has no skill inventory.");
-
+            var owner = ActivePreparationSeat();
+            var library = _characterCollection.GetSkillInventory(owner);
             var instance = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
             var updated = library.Add(instance);
-            _characterCollection.SaveCharacterSkillLibrary(request.CharacterInstanceId, updated);
-            _preparation.RegisterCharacterSkillLibrary(ActivePreparationSeat(), request.CharacterInstanceId, updated);
+            _characterCollection.SaveSkillInventory(owner, updated);
+            _preparation.RestoreSkillInventory(owner, updated);
             _preparation.AdvanceRevisionForExternalMutation();
             _transcript.RecordSkillCreate(request.CharacterInstanceId, instance);
             return Snapshot();
@@ -232,11 +227,10 @@ public sealed class LocalDuelService : IDisposable
                 throw new InvalidOperationException("The target character does not belong to the active player's collection.");
 
             var skillId = new SkillInstanceId(request.SkillInstanceId);
-            if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library)
-                || !library.TryGet(skillId, out var instance)
-                || !_preparation.TryResolveSkillLibraryOwner(owner, request.SkillInstanceId, out var preparationOwner)
-                || !string.Equals(preparationOwner, request.CharacterInstanceId, StringComparison.Ordinal))
-                throw new InvalidOperationException("The selected skill scroll is not held by the target character in both collection and preparation state.");
+            var library = _characterCollection.GetSkillInventory(owner);
+            if (!library.TryGet(skillId, out var instance)
+                || !_preparation.TryResolveSkillLibraryOwner(owner, request.SkillInstanceId, out _))
+                throw new InvalidOperationException("The selected skill scroll is not held by the active player's inventory and preparation state.");
 
             // Persist first so a storage failure cannot leave the preparation projection with a
             // deleted scroll that still exists in the durable inventory.
@@ -254,59 +248,10 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    [Obsolete("Skill instances are owned by the player seat and are no longer transferred between characters.")]
     public HostStateDto TransferSkillInstance(HostSkillInstanceTransferRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Skill scrolls can only be transferred during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
+        => throw new InvalidOperationException("Skill inventory is seat-owned. Install or uninstall the skill instance instead of transferring it between characters.");
 
-            var owner = ActivePreparationSeat();
-            if (string.IsNullOrWhiteSpace(request.SourceCharacterInstanceId)
-                || string.IsNullOrWhiteSpace(request.TargetCharacterInstanceId)
-                || string.Equals(request.SourceCharacterInstanceId, request.TargetCharacterInstanceId, StringComparison.Ordinal)
-                || !_characterCollection.TryGet(owner, request.SourceCharacterInstanceId, out _)
-                || !_characterCollection.TryGet(owner, request.TargetCharacterInstanceId, out _))
-                throw new InvalidOperationException("Both source and target characters must belong to the active player's collection.");
-
-            var skillId = new SkillInstanceId(request.SkillInstanceId);
-            if (!_characterCollection.TryGetCharacterSkillLibrary(request.SourceCharacterInstanceId, out var sourceLibrary)
-                || !_characterCollection.TryGetCharacterSkillLibrary(request.TargetCharacterInstanceId, out var targetLibrary)
-                || !sourceLibrary.Contains(skillId)
-                || targetLibrary.Contains(skillId)
-                || !_characterCollection.IsSkillInstanceUniquelyHeldBy(request.SourceCharacterInstanceId, skillId)
-                || !_preparation.TryResolveSkillLibraryOwner(owner, skillId.Value, out var preparationOwner)
-                || !string.Equals(preparationOwner, request.SourceCharacterInstanceId, StringComparison.Ordinal)
-                || _preparation.GetSkillInventory(owner, request.TargetCharacterInstanceId).Contains(skillId))
-                throw new InvalidOperationException("The selected skill scroll must be uniquely held by the source character in both the collection and preparation state.");
-
-            // Persist the ownership edge first. If persistence fails, the in-memory preparation
-            // inventory remains unchanged. The preparation transfer is now guaranteed by the
-            // checks above and runs under the same service lock.
-            _characterCollection.TransferSkillInstance(
-                request.SourceCharacterInstanceId,
-                request.TargetCharacterInstanceId,
-                skillId);
-
-            var result = _preparation.TransferSkillInstance(
-                owner,
-                revision,
-                request.SourceCharacterInstanceId,
-                request.TargetCharacterInstanceId,
-                request.SkillInstanceId);
-            if (!result.Accepted)
-                throw new InvalidOperationException($"Skill scroll transfer was rejected after collection persistence: {result.Reject}");
-
-            _transcript.RecordSkillTransfer(
-                request.SourceCharacterInstanceId,
-                request.TargetCharacterInstanceId,
-                request.SkillInstanceId);
-            return Snapshot();
-        }
-    }
 
     public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
     {
@@ -330,9 +275,6 @@ public sealed class LocalDuelService : IDisposable
             var transferredCharacter = sourceCharacter ?? targetCharacter!;
             if (ownedBySource && _preparation.IsCharacterDeployed(source, request.CharacterInstanceId))
                 return new HostCharacterTransferResponse(false, "CharacterDeployed", Snapshot());
-            if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library))
-                return new HostCharacterTransferResponse(false, "SkillLibraryMissing", Snapshot());
-
             if (ownedByTarget && !ownedBySource)
             {
                 // Idempotent replay: the persistent archive may already contain this transfer.
@@ -340,7 +282,6 @@ public sealed class LocalDuelService : IDisposable
                 {
                     try
                     {
-                        _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library);
                         _preparation.RegisterCharacterProfile(target, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
                     }
                     catch (InvalidOperationException) { /* The receiving seat may already be locked. */ }
@@ -350,24 +291,15 @@ public sealed class LocalDuelService : IDisposable
                 return new HostCharacterTransferResponse(true, null, Snapshot());
             }
 
-            if (!_preparation.UnregisterCharacterSkillLibrary(source, request.CharacterInstanceId))
-                return new HostCharacterTransferResponse(false, "SkillLibraryMissing", Snapshot());
             if (!_preparation.UnregisterCharacterProfile(source, request.CharacterInstanceId))
-            {
-                _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
                 return new HostCharacterTransferResponse(false, "CharacterProfileMissing", Snapshot());
-            }
 
             try
             {
-                _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library);
                 _preparation.RegisterCharacterProfile(target, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
             }
             catch (InvalidOperationException)
             {
-                // Restore both independent inventory and intrinsic profile membership if the
-                // receiving seat cannot accept the character.
-                _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
                 _preparation.RegisterCharacterProfile(source, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
                 return new HostCharacterTransferResponse(false, "TargetSeatLocked", Snapshot());
             }
@@ -378,9 +310,7 @@ public sealed class LocalDuelService : IDisposable
             }
             catch
             {
-                _preparation.UnregisterCharacterSkillLibrary(target, request.CharacterInstanceId);
                 _preparation.UnregisterCharacterProfile(target, request.CharacterInstanceId);
-                _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
                 _preparation.RegisterCharacterProfile(source, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
                 throw;
             }
@@ -722,21 +652,14 @@ public sealed class LocalDuelService : IDisposable
             throw new InvalidOperationException($"Transferred character '{characterInstanceId}' is not in the recorded source seat.");
         if (preparation.IsCharacterDeployed(from, characterInstanceId))
             throw new InvalidOperationException($"Deployed character '{characterInstanceId}' cannot be transferred.");
-        if (!collection.TryGetCharacterSkillLibrary(characterInstanceId, out var library))
-            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no skill library.");
-
-        if (!preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId))
-            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no source-seat skill inventory.");
         if (!preparation.UnregisterCharacterProfile(from, characterInstanceId))
             throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no source-seat profile.");
         try
         {
-            preparation.RegisterCharacterSkillLibrary(to, characterInstanceId, library);
             preparation.RegisterCharacterProfile(to, characterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
         }
         catch
         {
-            preparation.RegisterCharacterSkillLibrary(from, characterInstanceId, library);
             preparation.RegisterCharacterProfile(from, characterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
             throw;
         }
@@ -848,9 +771,9 @@ public sealed class LocalDuelService : IDisposable
                     result = _preparation.SetSlot(seat, revision, setSlot, selection);
                     if (result.Accepted)
                     {
-                        _characterCollection.SaveCharacterSkillLibrary(
-                            selection.CharacterInstanceId!,
-                            _preparation.GetSkillInventory(seat, selection.CharacterInstanceId!));
+                        _characterCollection.SaveSkillInventory(
+                            seat,
+                            _preparation.GetSkillInventory(seat));
                         _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, setSlot));
                     }
                     break;
@@ -893,11 +816,8 @@ public sealed class LocalDuelService : IDisposable
                     }
 
                     result = _preparation.ConfigureSkillOrders(seat, revision, request.SkillInstanceId, request.SkillOrders);
-                    if (result.Accepted
-                        && _preparation.TryResolveSkillLibraryOwner(seat, request.SkillInstanceId, out var skillOwner))
-                    {
-                        _characterCollection.SaveCharacterSkillLibrary(skillOwner, _preparation.GetSkillInventory(seat, skillOwner));
-                    }
+                    if (result.Accepted)
+                        _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
                     break;
 
                 case HostPreparationOperation.Lock:
@@ -1475,9 +1395,7 @@ public sealed class LocalDuelService : IDisposable
                 if (character.Profile is not null)
                     preparation.RegisterCharacterProfile(seat, character.CharacterInstanceId, character.RoleId, character.Profile);
             }
-            var libraries = collection.GetSkillLibraries(seat);
-            if (libraries.Count > 0)
-                preparation.RestoreSkillLibraries(seat, libraries);
+            preparation.RestoreSkillInventory(seat, collection.GetSkillInventory(seat));
         }
     }
 
