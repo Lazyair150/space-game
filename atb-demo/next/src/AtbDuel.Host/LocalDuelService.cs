@@ -149,6 +149,7 @@ public sealed class LocalDuelService : IDisposable
 
             var owner = ActivePreparationSeat();
             var created = _characterCollection.Create(owner, request.RoleId, request.Name);
+            _preparation.RegisterCharacterProfile(owner, created.CharacterInstanceId, created.RoleId, created.Profile!);
             if (_characterCollection.TryGetCharacterSkillLibrary(created.CharacterInstanceId, out var library))
             {
                 _preparation.RegisterCharacterSkillLibrary(owner, created.CharacterInstanceId, library);
@@ -659,7 +660,7 @@ public sealed class LocalDuelService : IDisposable
             throw new InvalidOperationException("A character transfer must target the other seat.");
         if (from != StageSeat(preparation.Stage))
             throw new InvalidOperationException("Character transfer source does not match the preparation stage.");
-        if (!collection.TryGet(from, characterInstanceId, out _))
+        if (!collection.TryGet(from, characterInstanceId, out var transferredCharacter))
             throw new InvalidOperationException($"Transferred character '{characterInstanceId}' is not in the recorded source seat.");
         if (preparation.IsCharacterDeployed(from, characterInstanceId))
             throw new InvalidOperationException($"Deployed character '{characterInstanceId}' cannot be transferred.");
@@ -668,13 +669,17 @@ public sealed class LocalDuelService : IDisposable
 
         if (!preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId))
             throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no source-seat skill inventory.");
+        if (!preparation.UnregisterCharacterProfile(from, characterInstanceId))
+            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no source-seat profile.");
         try
         {
             preparation.RegisterCharacterSkillLibrary(to, characterInstanceId, library);
+            preparation.RegisterCharacterProfile(to, characterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
         }
         catch
         {
             preparation.RegisterCharacterSkillLibrary(from, characterInstanceId, library);
+            preparation.RegisterCharacterProfile(from, characterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
             throw;
         }
 
@@ -772,6 +777,7 @@ public sealed class LocalDuelService : IDisposable
                         // subsequent edits and matches carry the resulting stable identity.
                         ownedCharacter = _characterCollection.Create(seat, selection.RoleId, null);
                         selection = selection with { CharacterInstanceId = ownedCharacter.CharacterInstanceId };
+                        _preparation.RegisterCharacterProfile(seat, ownedCharacter.CharacterInstanceId, ownedCharacter.RoleId, ownedCharacter.Profile!);
                     }
                     else if (!_characterCollection.TryGet(seat, selection.CharacterInstanceId, out ownedCharacter))
                     {
@@ -1385,6 +1391,11 @@ public sealed class LocalDuelService : IDisposable
 
         foreach (var seat in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
+            foreach (var character in collection.GetFor(seat))
+            {
+                if (character.Profile is not null)
+                    preparation.RegisterCharacterProfile(seat, character.CharacterInstanceId, character.RoleId, character.Profile);
+            }
             var libraries = collection.GetSkillLibraries(seat);
             if (libraries.Count > 0)
                 preparation.RestoreSkillLibraries(seat, libraries);
