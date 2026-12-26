@@ -90,23 +90,7 @@ internal static class HostStateSnapshotter
             unit => unit.UnitId == spectator.Battle.PendingUnitId);
         if (state.HotSeat && publicPending is not null && publicPending.Side != state.ActiveSeat)
         {
-            return (new HostStateDto(
-                spectator,
-                session.GetEventsAfter(ViewerScope.Spectator, 0),
-                false,
-                state.Seed,
-                state.AiNote,
-                null,
-                null,
-                null,
-                [],
-                null,
-                true,
-                state.ActiveSeat,
-                publicPending.Side,
-                BuildTelemetry(session, ViewerScope.Spectator),
-                null,
-                HostConceptCatalog.StateOf(state.Concepts)), null);
+            return (SnapshotSpectator(state), null);
         }
 
         var viewer = SeatViewer(state.ActiveSeat);
