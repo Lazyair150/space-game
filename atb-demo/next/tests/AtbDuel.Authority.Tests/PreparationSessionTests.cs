@@ -116,7 +116,7 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
-    public void Skill_individuals_belong_to_one_character_and_slots_are_filled_from_its_own_library()
+    public void Skill_instances_belong_to_the_seat_and_can_be_installed_on_different_hosts_only_once()
     {
         var pack = Pack.Value;
         var session = PreparationSession.Create(pack, 19UL);
@@ -124,17 +124,17 @@ public sealed class PreparationSessionTests
         var roleB = pack.Roles[1];
         var weaponA = pack.Weapons.First(w => roleA.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
         var weaponB = pack.Weapons.First(w => roleB.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
-        var libraryA = session.GetSkillInventory(PlayerSide.Player0, "char-a");
-        var libraryB = session.GetSkillInventory(PlayerSide.Player0, "char-b");
-        Assert.Equal(pack.Skills.Count, libraryA.Instances.Count);
-        Assert.Equal(pack.Skills.Count, libraryB.Instances.Count);
-        var characterSkillA = libraryA.Instances.First(s => s.Kind == SkillKind.Character);
-        var weaponSkillA = libraryA.Instances.First(s => s.Kind == SkillKind.Weapon);
-        var characterSkillB = libraryB.Instances.First(s => s.Kind == SkillKind.Character);
-        var weaponSkillB = libraryB.Instances.First(s => s.Kind == SkillKind.Weapon);
-        Assert.StartsWith("skill:starter:", characterSkillA.Id.Value, StringComparison.Ordinal);
-        Assert.StartsWith("skill:starter:", characterSkillB.Id.Value, StringComparison.Ordinal);
-        Assert.NotEqual(characterSkillA.Id, characterSkillB.Id);
+        var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-a");
+        Assert.Equal(pack.Skills.Count, inventory.Instances.Count);
+        Assert.Equal(inventory.Instances.Select(item => item.Id), session.GetSkillInventory(PlayerSide.Player0, "char-b").Instances.Select(item => item.Id));
+
+        var characterSkillA = inventory.Instances.First(skill => skill.Kind == SkillKind.Character);
+        var weaponSkillA = inventory.Instances.First(skill => skill.Kind == SkillKind.Weapon);
+        var characterSkillB = CharacterSkillLibrary.CreateAdditionalInstance(
+            pack.Skills.Single(definition => definition.Id == characterSkillA.DefinitionId), inventory);
+        var weaponSkillB = CharacterSkillLibrary.CreateAdditionalInstance(
+            pack.Skills.Single(definition => definition.Id == weaponSkillA.DefinitionId), inventory);
+        session.RegisterSkillInventory(PlayerSide.Player0, inventory.Add(characterSkillB).Add(weaponSkillB));
 
         var first = new PreparationSlotSelection(
             roleA.Id, 0, weaponA.Id, weaponA.Id,
@@ -145,16 +145,16 @@ public sealed class PreparationSessionTests
             ReserveWeaponInstanceId: "w-a2");
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, first).Accepted);
 
-        // Another character's skill individual is not accepted into this character's slots.
-        var foreign = new PreparationSlotSelection(
+        // The same seat-owned instance cannot be installed on a second character at the same time.
+        var duplicate = new PreparationSlotSelection(
             roleB.Id, 0, weaponB.Id, weaponB.Id,
             CharacterSkillInstanceIds: [characterSkillA.Id.Value],
             CharacterInstanceId: "char-b",
             CurrentWeaponInstanceId: "w-b1",
             ReserveWeaponInstanceId: "w-b2");
         Assert.Equal(
-            PreparationRejectCode.SkillNotFound,
-            session.SetSlot(PlayerSide.Player0, session.Revision, 1, foreign).Reject);
+            PreparationRejectCode.SkillAlreadyInstalled,
+            session.SetSlot(PlayerSide.Player0, session.Revision, 1, duplicate).Reject);
 
         var second = new PreparationSlotSelection(
             roleB.Id, 0, weaponB.Id, weaponB.Id,
@@ -169,8 +169,7 @@ public sealed class PreparationSessionTests
         Assert.Equal([weaponSkillA.Id.Value], slots[0].CurrentWeaponSkillInstanceIds!);
         Assert.Equal([characterSkillB.Id.Value], slots[1].CharacterSkillInstanceIds!);
         Assert.Equal([weaponSkillB.Id.Value], slots[1].CurrentWeaponSkillInstanceIds!);
-        Assert.Equal(pack.Skills.Count, session.GetSkillInventory(PlayerSide.Player0, "char-a").Instances.Count);
-        Assert.Equal(pack.Skills.Count, session.GetSkillInventory(PlayerSide.Player0, "char-b").Instances.Count);
+        Assert.Equal(pack.Skills.Count + 2, session.GetSkillInventory(PlayerSide.Player0).Instances.Count);
     }
 
     [Fact]
@@ -192,9 +191,8 @@ public sealed class PreparationSessionTests
         var configured = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, skill.Id.Value, [low, mid, high]);
         Assert.True(configured.Accepted, configured.Reject.ToString());
 
-        var view = session.GetCurrentView().CharacterSkillLibraries!
-            .Single(item => item.CharacterInstanceId == "char-1")
-            .Instances.Single(item => item.InstanceId == skill.Id.Value);
+        var view = session.GetCurrentView().SkillInventory!.Instances
+            .Single(item => item.InstanceId == skill.Id.Value);
         Assert.Equal(3, view.Orders.Count);
         Assert.Equal(0, view.Orders.Single(o => o.Id == "o-low").ResolvedLevel);
         Assert.Equal(2, view.Orders.Single(o => o.Id == "o-mid").ResolvedLevel);
@@ -252,19 +250,17 @@ public sealed class PreparationSessionTests
         Assert.True(session.ConfigureSkillOrders(
             PlayerSide.Player0, session.Revision, copy.Id.Value, [copiedOrder]).Accepted);
 
-        var instances = session.GetCurrentView().CharacterSkillLibraries!
-            .Single(item => item.CharacterInstanceId == owner.Value)
-            .Instances.Where(item => item.DefinitionId == original.DefinitionId)
+        var instances = session.GetCurrentView().SkillInventory!.Instances
+            .Where(item => item.DefinitionId == original.DefinitionId)
             .ToArray();
         Assert.Equal(2, instances.Length);
         Assert.Equal(originalOrder.Requirements, instances.Single(item => item.InstanceId == original.Id.Value).Orders.Single().Requirements);
         Assert.Equal(copiedOrder.Requirements, instances.Single(item => item.InstanceId == copy.Id.Value).Orders.Single().Requirements);
 
-        var removed = session.RemoveSkillInstance(PlayerSide.Player0, session.Revision, owner.Value, copy.Id.Value);
+        var removed = session.RemoveSkillInstance(PlayerSide.Player0, session.Revision, copy.Id.Value);
         Assert.True(removed.Accepted, removed.Reject.ToString());
-        var remaining = session.GetCurrentView().CharacterSkillLibraries!
-            .Single(item => item.CharacterInstanceId == owner.Value)
-            .Instances.Where(item => item.DefinitionId == original.DefinitionId)
+        var remaining = session.GetCurrentView().SkillInventory!.Instances
+            .Where(item => item.DefinitionId == original.DefinitionId)
             .ToArray();
         var only = Assert.Single(remaining);
         Assert.Equal(original.Id.Value, only.InstanceId);
