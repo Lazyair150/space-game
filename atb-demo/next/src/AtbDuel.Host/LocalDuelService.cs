@@ -239,8 +239,20 @@ public sealed class LocalDuelService : IDisposable
             if (!_characterCollection.TryGetCharacterSkillLibrary(request.SourceCharacterInstanceId, out var sourceLibrary)
                 || !_characterCollection.TryGetCharacterSkillLibrary(request.TargetCharacterInstanceId, out var targetLibrary)
                 || !sourceLibrary.Contains(skillId)
-                || targetLibrary.Contains(skillId))
-                throw new InvalidOperationException("The selected skill scroll is not held by the source character or is already held by the target.");
+                || targetLibrary.Contains(skillId)
+                || !_characterCollection.IsSkillInstanceUniquelyHeldBy(request.SourceCharacterInstanceId, skillId)
+                || !_preparation.TryResolveSkillLibraryOwner(owner, skillId.Value, out var preparationOwner)
+                || !string.Equals(preparationOwner, request.SourceCharacterInstanceId, StringComparison.Ordinal)
+                || !_preparation.GetSkillInventory(owner, request.TargetCharacterInstanceId).Contains(skillId))
+                throw new InvalidOperationException("The selected skill scroll must be uniquely held by the source character in both the collection and preparation state.");
+
+            // Persist the ownership edge first. If persistence fails, the in-memory preparation
+            // inventory remains unchanged. The preparation transfer is now guaranteed by the
+            // checks above and runs under the same service lock.
+            _characterCollection.TransferSkillInstance(
+                request.SourceCharacterInstanceId,
+                request.TargetCharacterInstanceId,
+                skillId);
 
             var result = _preparation.TransferSkillInstance(
                 owner,
@@ -249,12 +261,8 @@ public sealed class LocalDuelService : IDisposable
                 request.TargetCharacterInstanceId,
                 request.SkillInstanceId);
             if (!result.Accepted)
-                throw new InvalidOperationException($"Skill scroll transfer was rejected: {result.Reject}");
+                throw new InvalidOperationException($"Skill scroll transfer was rejected after collection persistence: {result.Reject}");
 
-            _characterCollection.TransferSkillInstance(
-                request.SourceCharacterInstanceId,
-                request.TargetCharacterInstanceId,
-                skillId);
             return Snapshot();
         }
     }
