@@ -555,7 +555,7 @@ textarea { width: 100%; min-height: 120px; resize: vertical; }
 /* ── 遥测、回放与交接 ────────────────────────────────── */
 .telemetry-meta { color: var(--muted); font-size: 12px; }
 .telemetry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
-.telemetry-metric { padding: var(--space-1); border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); display: flex; flex-direction: column; }
+.telemetry-metric { padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); display: flex; flex-direction: column; }
 .telemetry-metric span { color: var(--muted); font-size: 12px; }
 .telemetry-metric b { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
 .telemetry-breakdown { margin-top: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-1); }
