@@ -795,7 +795,7 @@ public sealed class CharacterDomain : IDisposable
 
         if (blocked)
         {
-            ReportProducerBlocked(producer, "ResourceDomainRejectedOutput", causeEventId);
+            ReportProducerBlocked(producer, "ResourceDomainRejectedOutput", causeEventId, suppressRepeated: false);
         }
         else if (delivered > 0)
         {
@@ -806,9 +806,10 @@ public sealed class CharacterDomain : IDisposable
     private void ReportProducerBlocked(
         ProducerModuleInstance producer,
         string reason,
-        int? causeEventId)
+        int? causeEventId,
+        bool suppressRepeated = true)
     {
-        if (string.Equals(producer.RuntimeBlockReason, reason, StringComparison.Ordinal))
+        if (suppressRepeated && string.Equals(producer.RuntimeBlockReason, reason, StringComparison.Ordinal))
         {
             return;
         }
