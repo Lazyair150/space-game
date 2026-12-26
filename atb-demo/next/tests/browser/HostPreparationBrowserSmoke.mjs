@@ -1189,6 +1189,39 @@ try {
     }
     console.log("Empty order slot verified: the skill instance remains owned and visible while its order list is genuinely empty.");
 
+    // A scroll transfer moves the concrete instance and its order list between character
+    // inventories; the definition catalog remains shared and is not mutated.
+    const transferTargetId = current.characterCollection?.characters
+      ?.find(character => character.characterInstanceId !== p0FirstCharacterId)?.characterInstanceId;
+    if (!transferTargetId) throw new Error("No second character individual is available to receive a skill scroll.");
+    const transferSelect = emptyOrderSkill.querySelector('select[aria-label^="将"]');
+    const transferButton = [...emptyOrderSkill.querySelectorAll("button")]
+      .find(node => node.textContent.trim() === "转移卷轴");
+    if (!transferSelect || ![...transferSelect.options].some(option => option.value === transferTargetId) || !transferButton) {
+      throw new Error("Skill instance card does not expose the explicit character-to-character transfer control.");
+    }
+    transferSelect.value = transferTargetId;
+    transferButton.click();
+    deadline = Date.now() + 15000;
+    let scrollTransferState = null;
+    while (Date.now() < deadline) {
+      scrollTransferState = await (await fetch("/api/state", { cache: "no-store" })).json();
+      const sourceLibrary = scrollTransferState.preparation?.view?.characterSkillLibraries
+        ?.find(item => item.characterInstanceId === p0FirstCharacterId);
+      const targetLibrary = scrollTransferState.preparation?.view?.characterSkillLibraries
+        ?.find(item => item.characterInstanceId === transferTargetId);
+      if (!sourceLibrary?.instances?.some(item => item.instanceId === emptyOrderSkillId)
+          && targetLibrary?.instances?.some(item => item.instanceId === emptyOrderSkillId)) break;
+      await sleep(100);
+    }
+    const transferredEmptyOrderSkill = scrollTransferState?.preparation?.view?.characterSkillLibraries
+      ?.find(item => item.characterInstanceId === transferTargetId)?.instances
+      ?.find(item => item.instanceId === emptyOrderSkillId);
+    if (!transferredEmptyOrderSkill || (transferredEmptyOrderSkill.orders ?? []).length !== 0) {
+      throw new Error("Web scroll transfer did not preserve the same empty-order instance in the target inventory: " + JSON.stringify(transferredEmptyOrderSkill));
+    }
+    console.log("Web skill-scroll transfer verified: the same instance ID moved to another character without inventing or sharing orders.");
+
     // The newly created individual is unarmed and is deliberately assigned to P0 slot 0.
     // Switch to the no-unarmed ruleset so the first pending actor has no attack candidate.
     clickTopTab("环境与规则概念");
