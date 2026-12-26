@@ -678,6 +678,7 @@ public sealed class HostPreparationHttpTests
         string characterInstanceId;
         string[] skillInstanceIds;
         string[] characterSkillReferences;
+        string characterSkillId;
         string? currentWeaponId;
 
         using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
@@ -692,7 +693,7 @@ public sealed class HostPreparationHttpTests
                 .Instances;
             skillInstanceIds = library.Select(skill => skill.InstanceId).ToArray();
             Assert.NotEmpty(skillInstanceIds);
-            var characterSkillId = library.First(skill => skill.Kind == SkillKind.Character).InstanceId;
+            characterSkillId = library.First(skill => skill.Kind == SkillKind.Character).InstanceId;
             var characterSkillIds = new[] { characterSkillId };
 
             var selected = await PostPreparationAsync(firstClient, new
@@ -802,7 +803,7 @@ public sealed class HostPreparationHttpTests
         var configuredOrder = await PostPreparationAsync(client, new
         {
             operation = "ConfigureSkillOrders",
-            revision = created.Preparation.View.Revision,
+            revision = created.Preparation!.View.Revision,
             skillInstanceId = transferredSkillId,
             skillOrders = new[]
             {
@@ -822,18 +823,18 @@ public sealed class HostPreparationHttpTests
 
         var transferred = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
-            revision = created.Preparation.View.Revision,
+            revision = created.Preparation!.View.Revision,
             characterInstanceId = candidate.CharacterInstanceId,
         });
         Assert.True(transferred.Accepted, transferred.Reject);
-        Assert.Equal(created.Preparation.View.Revision + 1, transferred.State.Preparation!.View.Revision);
+        Assert.Equal(created.Preparation!.View.Revision + 1, transferred.State.Preparation!.View.Revision);
         Assert.Equal(PlayerSide.Player0, transferred.State.CharacterCollection!.Owner);
         Assert.DoesNotContain(transferred.State.CharacterCollection.Characters,
             character => character.CharacterInstanceId == candidate.CharacterInstanceId);
 
         var staleTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
-            revision = created.Preparation.View.Revision,
+            revision = created.Preparation!.View.Revision,
             characterInstanceId = candidate.CharacterInstanceId,
         });
         Assert.False(staleTransfer.Accepted);
