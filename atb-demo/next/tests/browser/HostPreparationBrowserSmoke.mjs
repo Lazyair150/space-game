@@ -631,11 +631,11 @@ try {
     }
     let armedCandidateState = null;
     for (let step = 0; step < 500; step++) {
+      if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+        battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
+        continue;
+      }
       if (battleState.awaitingHuman) {
-        if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
-          battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
-          continue;
-        }
         const candidateIds = (battleState.availableActions ?? []).map(action => action.actionId);
         if (candidateIds.includes("combat.attack")) {
           armedCandidateState = battleState;
@@ -1074,11 +1074,11 @@ try {
     if (!unarmedUnit) throw new Error("The first Player 0 roster individual is not represented as an unarmed battle unit.");
     let unarmedCandidateState = null;
     for (let step = 0; step < 500; step++) {
+      if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+        battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
+        continue;
+      }
       if (battleState.awaitingHuman) {
-        if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
-          battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
-          continue;
-        }
         if (battleState.view?.battle?.pendingUnitId === unarmedUnit.unitId) {
           unarmedCandidateState = battleState;
           break;
