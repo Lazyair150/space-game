@@ -90,7 +90,7 @@ public sealed class ExclusiveSkillPreparationTests
         var configured = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, instanceId, [lowEnabled]);
         Assert.True(configured.Accepted, configured.Reject.ToString());
 
-        var installed = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, skill.Id));
+        var installed = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, instanceId));
         Assert.True(installed.Accepted, installed.Reject.ToString());
         var view = session.GetCurrentView().CharacterSkillLibraries!
             .Single(item => item.CharacterInstanceId == "char-1")
