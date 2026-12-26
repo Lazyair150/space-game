@@ -346,4 +346,30 @@
 - `51985022204`：<https://github.com/Lazyair150/space-game/actions/runs/51985022204> — success。
 - `51985056789`：<https://github.com/Lazyair150/space-game/actions/runs/51985056789> — success。
 - 两次通过运行已覆盖 schema 10 迁移、武器个体 Profile HTTP 编辑/重载、Authority 战斗投影、转录重放，以及 Web/Windows Host 回归。
-- 随后新增的回归测试覆盖创建/删除其他武器、武器技能槽重建、技能删除等库存重建操作不会重置已编辑 Profile；对应提交 `ff146a623ef1812f288c1c51f9a941206818e958` 仍需单独 CI 验收。
+- 随后新增的回归测试覆盖创建其他武器、武器技能槽重建、技能删除等库存重建操作不会重置已编辑 Profile；提交 `ff146a623ef1812f288c1c51f9a941206818e958` 已由 CI `51985369412` 验收通过。
+
+## 11. 防具个体 Profile 与 Authority 接线进度（2026-12-27）
+
+武器个体 Profile 第一轮通过后，已开始防具个体化，不再把防具定义直接当作可编辑个体：
+
+- 新增 `ArmorInstanceProfile`，覆盖防具个体名称、物理防御、法术防御和通道抗性；Profile 编辑通过 `ContentValidation` 校验，且不修改共享 `ArmorDefinition`。
+- `ArmorInstance` 现在持有自己的 Profile，并提供 `UpdateProfile`；新增 `ArmorLibrary` 作为稳定防具个体的集合抽象。
+- `ArmorComposition.Evaluate` 已改为消费 `ArmorInstance.Profile`，而不是直接读取模板防御数值。
+- `PreparationSlotSelection` / `PreparationDraftSlotView` 增加可选 `ArmorInstanceIds`；`PreparationSession.RegisterArmorProfile` 可按席位注册个体 Profile，编译时使用注册的实例属性，并阻止同一防具实例装到同席位多个角色。
+- 新增 Authority 测试覆盖共享模板不被修改、个体防御值独立，以及注册的 ArmorInstance Profile 进入编译后的防御投影。
+- 相关 CI `51986086639` 与 `51986190121` 已通过。提交 `9e6b7566d01681cb00a32775bb9ac535c9b99ba4` 的后续 CI 仍在运行。
+
+### 防具阶段尚未完成
+
+- Host 尚未建立席位级 ArmorInstance 库和 CRUD API。
+- 尚未建立 schema 11 防具库存持久化及 schema 10 迁移。
+- 现有角色组合仍兼容旧 `ArmorIds` 模板引用；需要迁移为稳定 `ArmorInstanceIds`，并在 Host 保存组合前完成库存归一化和 Authority Profile 注册。
+- 尚未接通防具转录记录/重放、Web 防具仓库编辑器和完整的防具库存 E2E。
+
+### 下一步
+
+1. 完成 `PreparationSession` ArmorInstanceIds 兼容层的 CI 验收。
+2. 在 `PlayerCharacterCollectionStore` 建立席位级 `ArmorLibrary`，实现 schema 11 持久化与 schema 10 迁移；旧组合按角色生成独立 ArmorInstance，不能让多个角色共享同一防具个体。
+3. 在 Host 保存组合前统一归一化 ArmorInstanceIds，并注册对应 Profile；补充删除时的已装备约束、转移角色时的防具归属规则和存档回滚。
+4. 增加防具创建/编辑/删除 API、Transcript 记录/重放/回退和 Web 防具仓库 UI。
+5. 通过完整 CI 后，再进入角色本体 Profile 与组合修正来源/有效属性预览。

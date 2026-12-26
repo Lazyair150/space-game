@@ -655,3 +655,10 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 
 - CI 51985022204 与 51985056789 已通过；其中包含 schema 10 武器 Profile 迁移、Host 编辑与重启持久化、Authority 编译、转录重放及 Web/Windows Host 回归。
 - 新增的库存重建 Profile 保留测试提交 `ff146a623ef1812f288c1c51f9a941206818e958` 待 CI 验收。
+
+## 10. 防具个体 Profile 进度补充（2026-12-27）
+
+- 部分关闭：ArmorInstance 领域已拥有 Profile，ArmorComposition 已使用 Profile 计算防御；PreparationSession 已支持 ArmorInstanceIds 与按席位注册 Profile。
+- CI 51986086639、51986190121 已通过，覆盖防具 Profile 领域/Authority 编译测试。
+- 未关闭：Host 席位防具库存、schema 11 持久化与迁移、Host CRUD、Transcript、Web 编辑器及完整库存 E2E。
+- 旧 `ArmorIds` 仍保留兼容，后续必须通过每个角色独立的 ArmorInstanceId 迁移，不得把同一个防具实例分配给多个角色。
