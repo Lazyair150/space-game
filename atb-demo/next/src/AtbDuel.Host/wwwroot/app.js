@@ -863,7 +863,7 @@ const STATE_FACT_VISIBILITIES = { OwnerPrivate: "仅拥有者", Public: "公开"
 
 function appendCauseReference(root, sequence) {
   if (sequence == null) return;
-  const link = button(`起因 #${sequence}`, () => focusEventRow(sequence), "cause-link");
+  const link = button("查看起因事件 #" + sequence, () => focusEventRow(sequence), "cause-link");
   link.dataset.causeSequence = String(sequence);
   root.appendChild(document.createTextNode(" · "));
   root.appendChild(link);
@@ -874,73 +874,116 @@ function appendOntologyDetails(root, own) {
   const slots = own?.domain?.registeredSlots ?? [];
   const domainEvents = own?.domain?.domainEvents ?? [];
   if (!facts.length && !slots.length && !domainEvents.length) return;
-  const details = el("details", "detail-disclosure");
-  details.appendChild(
-    el("summary", "", `状态事实与来源登记（仅自己可见）· ${facts.length} 条事实 · ${slots.length} 个主体 · ${domainEvents.length} 条域事件`)
-  );
-  const body = el("div", "detail-body");
-  for (const fact of facts) {
-    const kind = STATE_FACT_KINDS[fact.kind] ?? fact.kind;
-    const visibility = STATE_FACT_VISIBILITIES[fact.visibility] ?? fact.visibility;
-    const stageDetail = fact.kind === "OrderStage"
-      ? ` · 阶段状态 ${orderStageLabel(fact.stage)} · 阶段 ${(fact.stageIndex ?? 0) + 1} ${fact.stageName ?? "-"}${fact.stageOk ? "（通过）" : "（未通过）"} · 调度步 ${fact.schedulerTick ?? "-"}`
-      : "";
-    const factLine = el("div", "detail-line small");
-    factLine.appendChild(document.createTextNode(
-      `事实 ${fact.subject} · ${kind} = ${fact.value ? "真" : "假"}${stageDetail} · 来源 ${fact.source} · 原因 ${fact.reason}`
-    ));
-    appendCauseReference(factLine, fact.causeSequence);
-    factLine.appendChild(document.createTextNode(` · rev ${fact.revision} · tick ${fact.tick} · ${visibility}`));
-    body.appendChild(factLine);
+
+  const details = el("details", "detail-disclosure ontology-disclosure");
+  details.appendChild(el(
+    "summary",
+    "",
+    "状态与因果（仅拥有者可见）· " + facts.length + " 项事实 · " + slots.length + " 项来源登记 · " + domainEvents.length + " 条领域事件"
+  ));
+  const body = el("div", "detail-body ontology-body");
+
+  if (facts.length) {
+    const section = el("section", "ontology-section");
+    section.appendChild(el("h4", "ontology-section-title", "状态事实"));
+    for (const fact of facts) {
+      const kind = STATE_FACT_KINDS[fact.kind] ?? fact.kind;
+      const visibility = STATE_FACT_VISIBILITIES[fact.visibility] ?? fact.visibility;
+      const card = el("article", "ontology-card");
+      const head = el("div", "ontology-card-head");
+      head.appendChild(el("strong", "", kind));
+      head.appendChild(el("span", "ontology-subject", fact.subject));
+      head.appendChild(el("span", "badge " + (fact.visibility === "OwnerPrivate" ? "owner-only" : "green"), visibility));
+      card.appendChild(head);
+
+      const value = fact.kind === "OrderStage"
+        ? "阶段 " + orderStageLabel(fact.stage) + " · 第 " + ((fact.stageIndex ?? 0) + 1) + " 阶段 " + (fact.stageName ?? "-") + (fact.stageOk ? "（通过）" : "（未通过）") + " · 调度步 " + (fact.schedulerTick ?? "-")
+        : fact.value ? "当前成立" : "当前不成立";
+      card.appendChild(el("div", "ontology-value", value));
+
+      const meta = el("div", "ontology-meta");
+      meta.appendChild(el("span", "", "来源：" + fact.source));
+      meta.appendChild(el("span", "", "原因：" + fact.reason));
+      meta.appendChild(el("span", "", "修订 rev " + fact.revision + " · tick " + fact.tick));
+      appendCauseReference(meta, fact.causeSequence);
+      card.appendChild(meta);
+      section.appendChild(card);
+    }
+    body.appendChild(section);
   }
-  for (const slot of slots) {
-    const kind = REGISTRY_RECORD_KINDS[slot.kind] ?? slot.kind;
-    const visibility = STATE_FACT_VISIBILITIES[slot.visibility] ?? slot.visibility;
-    const specific = slot.kind === "ActionSlot"
-      ? ` · 槽 ${slot.actionSlot}`
-      : slot.kind === "AbilitySource"
-        ? ` · 来源类型 ${ABILITY_SOURCE_KINDS[slot.sourceKind] ?? slot.sourceKind}${slot.weaponOrdinal != null ? ` · 武器序号 ${slot.weaponOrdinal}` : ""}${slot.orderId != null ? ` · 订单 #${slot.orderId}` : ""}`
-        : slot.kind === "OrderExecution"
-          ? ` · 订单实例 #${slot.orderId ?? "-"}`
-          : "";
-    body.appendChild(
-      el(
-        "div",
-        "detail-line small",
-        `登记 ${slot.subject} · ${kind} · 拥有者 ${slot.ownerSubject} · 注册者 ${slot.sourceId} · tick ${slot.tick} · ${visibility}${specific}`
-      )
-    );
+
+  if (slots.length) {
+    const section = el("section", "ontology-section");
+    section.appendChild(el("h4", "ontology-section-title", "实体与能力来源"));
+    for (const slot of slots) {
+      const kind = REGISTRY_RECORD_KINDS[slot.kind] ?? slot.kind;
+      const visibility = STATE_FACT_VISIBILITIES[slot.visibility] ?? slot.visibility;
+      let specific = "实体身份登记";
+      if (slot.kind === "ActionSlot") specific = "行动槽 " + slot.actionSlot;
+      else if (slot.kind === "AbilitySource") {
+        specific = "能力来源 " + (ABILITY_SOURCE_KINDS[slot.sourceKind] ?? slot.sourceKind)
+          + (slot.weaponOrdinal != null ? " · 武器序号 " + slot.weaponOrdinal : "")
+          + (slot.orderId != null ? " · 订单 #" + slot.orderId : "");
+      } else if (slot.kind === "OrderExecution") specific = "订单实例 #" + (slot.orderId ?? "-");
+
+      const card = el("article", "ontology-card");
+      const head = el("div", "ontology-card-head");
+      head.appendChild(el("strong", "", kind));
+      head.appendChild(el("span", "ontology-subject", slot.subject));
+      head.appendChild(el("span", "badge " + (slot.visibility === "OwnerPrivate" ? "owner-only" : "green"), visibility));
+      card.appendChild(head);
+      card.appendChild(el("div", "ontology-value", specific));
+      const meta = el("div", "ontology-meta");
+      meta.appendChild(el("span", "", "所属主体：" + slot.ownerSubject));
+      meta.appendChild(el("span", "", "登记来源：" + slot.sourceId));
+      meta.appendChild(el("span", "", "tick " + slot.tick));
+      card.appendChild(meta);
+      section.appendChild(card);
+    }
+    body.appendChild(section);
   }
-  for (const domainEvent of domainEvents.slice(-60)) {
-    const kind = DOMAIN_EVENT_KINDS[domainEvent.kind] ?? domainEvent.kind;
-    const extra = [];
-    if (domainEvent.moduleId != null) extra.push(`模块 #${domainEvent.moduleId}`);
-    if (domainEvent.kind === "ResourceTransferred") {
-      const direction = domainEvent.transferDirection === "Incoming" ? "转入自" : "转出至";
-      if (domainEvent.counterpartDomainId != null) extra.push(`${direction} 域 #${domainEvent.counterpartDomainId}`);
-      if (domainEvent.amount != null) extra.push(`跨界罐数 ${domainEvent.amount}`);
-    } else if (domainEvent.amount != null) extra.push(`数量 ${domainEvent.amount}`);
-    if (domainEvent.buffered != null) extra.push(`缓冲 ${domainEvent.buffered}`);
-    if (domainEvent.shape) extra.push(`形状 ${domainEvent.shape}`);
-    if (domainEvent.liquid != null) extra.push(`液性 ${liquidLabel(domainEvent.liquid)}`);
-    if (domainEvent.state) extra.push(`阶段状态 ${orderStageLabel(domainEvent.state)}`);
-    if (domainEvent.stageName != null) extra.push(`阶段 ${(domainEvent.stageIndex ?? 0) + 1} ${domainEvent.stageName}${domainEvent.stageOk ? "（通过）" : "（未通过）"}`);
-    if (domainEvent.schedulerTick != null) extra.push(`调度步 ${domainEvent.schedulerTick}`);
-    if (domainEvent.deliveredJars != null && domainEvent.totalJars != null) extra.push(`交付 ${domainEvent.deliveredJars}/${domainEvent.totalJars}`);
-    if (domainEvent.feasible != null) extra.push(domainEvent.feasible ? "可执行" : `不可执行${domainEvent.errorCode ? " " + domainEvent.errorCode : ""}`);
-    if (domainEvent.assemblyVersion != null) extra.push(`装配版本 ${domainEvent.assemblyVersion}`);
-    if (domainEvent.detail) extra.push(domainEvent.kind === "ResourceDelivered" ? producerOutputLabel(domainEvent.detail) : domainEvent.detail);
-    const eventLine = el("div", "detail-line small");
-    eventLine.appendChild(document.createTextNode(
-      `域事件 #${domainEvent.sequence} · ${kind}${extra.length ? " · " + extra.join(" · ") : ""}`
-    ));
-    appendCauseReference(eventLine, domainEvent.causeSequence);
-    body.appendChild(eventLine);
+
+  if (domainEvents.length) {
+    const section = el("section", "ontology-section");
+    section.appendChild(el("h4", "ontology-section-title", "领域事件"));
+    for (const domainEvent of domainEvents.slice(-60)) {
+      const kind = DOMAIN_EVENT_KINDS[domainEvent.kind] ?? domainEvent.kind;
+      const extra = [];
+      if (domainEvent.moduleId != null) extra.push("模块 #" + domainEvent.moduleId);
+      if (domainEvent.kind === "ResourceTransferred") {
+        const direction = domainEvent.transferDirection === "Incoming" ? "转入自" : "转出至";
+        if (domainEvent.counterpartDomainId != null) extra.push(direction + "域 #" + domainEvent.counterpartDomainId);
+        if (domainEvent.amount != null) extra.push("跨域罐数 " + domainEvent.amount);
+      } else if (domainEvent.amount != null) extra.push("数量 " + domainEvent.amount);
+      if (domainEvent.buffered != null) extra.push("缓冲 " + domainEvent.buffered);
+      if (domainEvent.shape) extra.push("形状 " + domainEvent.shape);
+      if (domainEvent.liquid != null) extra.push("液性 " + liquidLabel(domainEvent.liquid));
+      if (domainEvent.state) extra.push("阶段状态 " + orderStageLabel(domainEvent.state));
+      if (domainEvent.stageName != null) extra.push("第 " + ((domainEvent.stageIndex ?? 0) + 1) + " 阶段 " + domainEvent.stageName + (domainEvent.stageOk ? "（通过）" : "（未通过）"));
+      if (domainEvent.schedulerTick != null) extra.push("调度步 " + domainEvent.schedulerTick);
+      if (domainEvent.deliveredJars != null && domainEvent.totalJars != null) extra.push("交付 " + domainEvent.deliveredJars + "/" + domainEvent.totalJars);
+      if (domainEvent.feasible != null) extra.push(domainEvent.feasible ? "可执行" : "不可执行" + (domainEvent.errorCode ? " · " + domainEvent.errorCode : ""));
+      if (domainEvent.assemblyVersion != null) extra.push("装配版本 " + domainEvent.assemblyVersion);
+      if (domainEvent.detail) extra.push(domainEvent.kind === "ResourceDelivered" ? producerOutputLabel(domainEvent.detail) : domainEvent.detail);
+
+      const card = el("article", "ontology-card");
+      const head = el("div", "ontology-card-head");
+      head.appendChild(el("strong", "", kind));
+      head.appendChild(el("span", "ontology-subject", "事件 #" + domainEvent.sequence));
+      card.appendChild(head);
+      if (extra.length) card.appendChild(el("div", "ontology-value", extra.join(" · ")));
+      const meta = el("div", "ontology-meta");
+      if (domainEvent.tick != null) meta.appendChild(el("span", "", "tick " + domainEvent.tick));
+      appendCauseReference(meta, domainEvent.causeSequence);
+      card.appendChild(meta);
+      section.appendChild(card);
+    }
+    body.appendChild(section);
   }
+
   details.appendChild(body);
   root.appendChild(details);
 }
-
 const RESOURCE_ZONE_LABELS = ["资源区", "主工作台", "副工作台", "订单区"];
 // Shape identity is carried by symbols, not a second element-specific color palette.
 // The single warm accent token keeps resource visuals inside the site's design language.

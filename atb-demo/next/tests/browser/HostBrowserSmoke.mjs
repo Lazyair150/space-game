@@ -250,7 +250,10 @@ try {
     const result = {};
     click("telemetry"); result.telemetry = visible("telemetryPanel");
     click("domain"); result.domain = visible("domainPanel");
-    result.factDetailsVisible = document.querySelector("#domainPanel").textContent.includes("状态事实与来源登记")
+    result.factDetailsVisible = document.querySelector("#domainPanel").textContent.includes("状态与因果")
+      && document.querySelector("#domainPanel").textContent.includes("状态事实")
+      && document.querySelector("#domainPanel").textContent.includes("实体与能力来源")
+      && document.querySelector("#domainPanel").textContent.includes("领域事件")
       && document.querySelector("#domainPanel").textContent.includes("来源")
       && document.querySelector("#domainPanel").textContent.includes("原因")
       && document.querySelector("#domainPanel").textContent.includes("rev")

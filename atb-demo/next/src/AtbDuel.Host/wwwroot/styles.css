@@ -599,3 +599,15 @@ textarea { width: 100%; min-height: 120px; resize: vertical; }
 .replay-meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .replay-body { padding: var(--space-3); overflow: auto; overscroll-behavior: contain; }
 .replay-warning { padding: var(--space-2); border-left: 3px solid var(--accent); background: var(--accent-bg); color: var(--ink-soft); font-size: 12px; }
+
+/* Structured owner-domain facts replace the former flat diagnostic list. */
+.ontology-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.ontology-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.ontology-section-title { margin: 0; color: var(--ink-soft); font-size: 14px; }
+.ontology-card { display: flex; flex-direction: column; gap: var(--space-1); padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
+.ontology-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.ontology-card-head strong { color: var(--ink); }
+.ontology-subject { color: var(--muted); font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.ontology-value { color: var(--ink-soft); font-size: 14px; line-height: 1.6; }
+.ontology-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); color: var(--muted); font-size: 12px; line-height: 1.6; }
+.ontology-meta .cause-link { color: var(--accent); border: 0; background: transparent; padding: 0 4px; }
