@@ -203,6 +203,14 @@ try {
           protocol: current?.concepts?.ids?.protocol
         }));
       }
+      const renderDeadline = Date.now() + 10000;
+      while (Date.now() < renderDeadline) {
+        if (document.querySelector("#prepRoot .prep-workbench-nav")) break;
+        await sleep(100);
+      }
+      if (!document.querySelector("#prepRoot .prep-workbench-nav")) {
+        throw new Error("Preparation workbench did not return after the protocol handoff.");
+      }
       clickTopTab("环境与规则概念");
       await sleep(300);
       return {
