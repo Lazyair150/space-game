@@ -2428,12 +2428,12 @@ function buildPrototypeCard(prep, role, characterInstanceId, name) {
   box.appendChild(el("strong", "", `只读原型 · ${name || role.name}`));
   box.appendChild(el("div", "loadout-sub", `个体 ID：${characterInstanceId || "未创建/未选择"} · 模板 ID：${role.id} · ${role.name}`));
   box.appendChild(el("div", "loadout-sub", `角色介绍（Persona）：${role.persona || "—"}`));
-  box.appendChild(el("div", "loadout-sub", `可用武器类别：${(role.weaponCategories ?? []).map((id) => prepCategoryText(prep, id)).join("、") || "无"}`));
+  box.appendChild(el("div", "loadout-sub", `原型武器类别标签（不限制配置）：${(role.weaponCategories ?? []).map((id) => prepCategoryText(prep, id)).join("、") || "未标注"}`));
   box.appendChild(el("div", "loadout-sub", `基础属性：生命上限 ${role.maxHp} · 基础节拍 ${role.baseTick} · 物理攻击 ${role.physicalAttack ?? 0} · 魔法攻击 ${role.magicAttack ?? 0} · 角色技能槽容量 ${role.skillSlotCapacity ?? 0}`));
   const exclusiveSkills = prepExclusiveSkillsForRole(prep, role);
   box.appendChild(el("div", "loadout-sub", exclusiveSkills.length
-    ? `专属角色技能：${exclusiveSkills.map((skill) => `${skill.name}（${skill.id}）`).join("、")}（仅 ${role.name} 可安装）`
-    : "专属角色技能：无（只可使用通用角色技能）"));
+    ? `技能定义标签：${exclusiveSkills.map((skill) => `${skill.name}（${skill.id}）`).join("、")}（标签仅供参考，不限制安装）`
+    : "技能定义未标注专属角色标签。"));
   if (role.world) {
     box.appendChild(el("div", "loadout-sub", `资源域原型：形状 ${prepShapeName(prep, role.world.shape)} · 液性 ${prepLiquidName(role.liquid ?? role.world.liquid)} · 资源区初始容量 ${role.world.resourceZoneInitialCapacity ?? "—"}`));
   } else {
@@ -2526,7 +2526,7 @@ function buildCharacterProfile(prep, profile) {
       shown.add(id);
       const definition = instance.definition ?? (prep.skills ?? []).find((item) => item.id === instance.definitionId);
       const exclusiveRoleIds = prepExclusiveSkillRoles(prep, instance.definitionId);
-      skills.appendChild(el("div", "loadout-sub", `· ${instance.name}（${instance.kind === "Character" ? "角色技能" : "武器技能"}${exclusiveRoleIds.length ? ` · 专属角色 ${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}` : " · 通用"}）`));
+      skills.appendChild(el("div", "loadout-sub", `· ${instance.name}（${instance.kind === "Character" ? "角色技能" : "武器技能"}${exclusiveRoleIds.length ? ` · 定义标签 ${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}（不限制安装）` : ""}）`));
       const skillIdentity = el("details", "detail-disclosure");
       skillIdentity.appendChild(el("summary", "", "查看技能实例身份"));
       skillIdentity.appendChild(el("div", "loadout-detail", `实例 ID：${instance.instanceId}`));
@@ -2549,7 +2549,7 @@ function buildCharacterProfile(prep, profile) {
     uninstalledDetails.appendChild(el("summary", "", "查看未安装技能个体"));
     for (const item of uninstalled) {
       const itemRoles = prepExclusiveSkillRoles(prep, item.definitionId);
-      uninstalledDetails.appendChild(el("div", "loadout-detail", `${item.name} · 实例 ID：${item.instanceId} · 模板 ID：${item.definitionId}${itemRoles.length ? " · " + prepExclusiveRoleNames(prep, itemRoles).join("、") + "专属" : ""}`));
+      uninstalledDetails.appendChild(el("div", "loadout-detail", `${item.name} · 实例 ID：${item.instanceId} · 模板 ID：${item.definitionId}${itemRoles.length ? " · 定义标签：" + prepExclusiveRoleNames(prep, itemRoles).join("、") + "（信息，不限制安装）" : ""}`));
     }
     skills.appendChild(uninstalledDetails);
   }
@@ -2584,8 +2584,8 @@ function buildCharacterCollectionPanel(prep) {
     const selectedRole = (prep.roles ?? []).find((item) => item.id === roleSelect.value);
     const exclusive = prepExclusiveSkillsForRole(prep, selectedRole).map((skill) => `${skill.name}（${skill.id}）`).join("、");
     exclusiveSkillHint.textContent = exclusive
-      ? `专属角色技能：${exclusive}`
-      : "无专属角色技能（仅可使用通用角色技能）";
+      ? `技能定义标签（不限制安装）：${exclusive}`
+      : "技能定义未标注专属角色标签。";
   };
   roleSelect.addEventListener("change", describeSelectedRoleExclusiveSkills);
   describeSelectedRoleExclusiveSkills();
