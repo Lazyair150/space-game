@@ -347,6 +347,61 @@ try {
   }
   console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
 
+  const timeline = await evaluate(`(() => {
+    const search = document.getElementById("eventSearch");
+    const category = document.getElementById("eventCategoryFilter");
+    const follow = document.getElementById("eventFollowLatest");
+    const log = document.getElementById("eventLog");
+    if (!search || !category || !follow || !log) throw new Error("Event timeline controls are incomplete.");
+    const initialRows = [...log.querySelectorAll(".event-item")];
+    if (!initialRows.length) throw new Error("The deterministic battle fixture produced no visible timeline events.");
+    const firstLabel = initialRows[0].querySelector(".event-kind")?.textContent ?? "";
+    search.value = firstLabel;
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const searchRows = [...log.querySelectorAll(".event-item")];
+    if (!searchRows.length || searchRows.some(row => !row.textContent.includes(firstLabel))) {
+      throw new Error("Timeline search did not restrict events to the entered keyword.");
+    }
+    search.value = "__atb_no_such_event__";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const noMatchMessage = log.textContent.includes("没有符合当前条件");
+    if (log.querySelectorAll(".event-item").length !== 0 || !noMatchMessage) {
+      throw new Error("Timeline search did not present a useful empty state.");
+    }
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const firstCategory = log.querySelector(".event-item")?.dataset.eventCategory;
+    if (!firstCategory) throw new Error("Timeline rows are missing their presentation category.");
+    category.value = firstCategory;
+    category.dispatchEvent(new Event("change", { bubbles: true }));
+    const categoryRows = [...log.querySelectorAll(".event-item")];
+    if (!categoryRows.length || categoryRows.some(row => row.dataset.eventCategory !== firstCategory)) {
+      throw new Error("Timeline category filter returned events outside the selected category.");
+    }
+    follow.checked = false;
+    follow.dispatchEvent(new Event("change", { bubbles: true }));
+    const followCanPause = !follow.checked;
+    follow.checked = true;
+    follow.dispatchEvent(new Event("change", { bubbles: true }));
+    category.value = "all";
+    category.dispatchEvent(new Event("change", { bubbles: true }));
+    return {
+      initialCount: initialRows.length,
+      searchCount: searchRows.length,
+      noMatchMessage,
+      category: firstCategory,
+      categoryCount: categoryRows.length,
+      followCanPause,
+      accessibleRegion: log.getAttribute("aria-label")
+    };
+  })()`);
+  if (!timeline.noMatchMessage || !timeline.followCanPause ||
+      timeline.accessibleRegion !== "战斗事件时间线" || timeline.categoryCount < 1) {
+    throw new Error("Event timeline search/filter/follow controls failed browser verification: " + JSON.stringify(timeline));
+  }
+  console.log("Event timeline interactions passed: keyword search, empty state, category filter and follow-latest toggle.");
+
+
   const spectatorResponse = await fetch(baseUrl + "/api/state?viewer=Spectator", { cache: "no-store" });
   if (!spectatorResponse.ok) throw new Error("Spectator state endpoint returned HTTP " + spectatorResponse.status + ": " + await spectatorResponse.text());
   const spectatorState = await spectatorResponse.json();
