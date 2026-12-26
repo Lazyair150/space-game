@@ -914,6 +914,23 @@ public sealed class HostPreparationHttpTests
         var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
         Assert.Equal(transcript.Digest, (await GetAsync<HostTranscriptDto>(client, "/api/session/export")).Digest);
         Assert.NotNull(imported.View);
+
+        // Reset into preparation after adoption so the reconstructed persistent inventory can be
+        // inspected independently of the battle projection.
+        var restored = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 773UL });
+        var restoredSource = restored.Preparation!.View.CharacterSkillLibraries!
+            .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
+        var restoredTarget = restored.Preparation.View.CharacterSkillLibraries!
+            .Single(library => library.CharacterInstanceId == targetCharacter.CharacterInstanceId);
+        Assert.DoesNotContain(restoredSource.Instances, instance => instance.InstanceId == scroll.InstanceId);
+        var restoredScroll = Assert.Single(restoredTarget.Instances, instance => instance.InstanceId == scroll.InstanceId);
+        Assert.Equal("order-keeps-identity", Assert.Single(restoredScroll.Orders).Id);
+        Assert.DoesNotContain(restoredSource.Instances, instance => instance.InstanceId == temporaryScroll.InstanceId);
+        Assert.DoesNotContain(restoredTarget.Instances, instance => instance.InstanceId == temporaryScroll.InstanceId);
+        var restoredSameDefinitionScroll = Assert.Single(
+            restoredTarget.Instances,
+            instance => instance.DefinitionId == scroll.DefinitionId && instance.InstanceId != scroll.InstanceId);
+        Assert.Empty(restoredSameDefinitionScroll.Orders);
     }
 
     [Fact]
