@@ -128,3 +128,48 @@ public sealed class WeaponComposition
             ? this
             : WithCurrentOrdinal(CurrentOrdinal == 1 ? 2 : 1);
 }
+
+
+/// <summary>
+/// Player-seat inventory of concrete weapon individuals. Definition identity is deliberately
+/// not the inventory key: multiple owned weapons may share one template while retaining distinct
+/// instance identities and independent skill-slot aggregates.
+/// </summary>
+public sealed class WeaponLibrary
+{
+    private readonly IReadOnlyDictionary<WeaponInstanceId, WeaponInstance> _instances;
+
+    public WeaponLibrary(IEnumerable<WeaponInstance>? instances = null)
+    {
+        var map = new Dictionary<WeaponInstanceId, WeaponInstance>();
+        foreach (var instance in instances ?? [])
+        {
+            if (instance is null)
+                throw new ArgumentException("Weapon inventory cannot contain a null instance.", nameof(instances));
+            if (!map.TryAdd(instance.Id, instance))
+                throw new ArgumentException($"Duplicate weapon instance id '{instance.Id}'.", nameof(instances));
+        }
+        _instances = map;
+    }
+
+    public IReadOnlyCollection<WeaponInstance> Instances =>
+        Array.AsReadOnly(_instances.Values.OrderBy(item => item.Id.Value, StringComparer.Ordinal).ToArray());
+
+    public bool TryGet(WeaponInstanceId id, out WeaponInstance instance)
+        => _instances.TryGetValue(id, out instance!);
+
+    public WeaponLibrary Add(WeaponInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        if (_instances.ContainsKey(instance.Id))
+            throw new InvalidOperationException($"Weapon instance '{instance.Id}' already exists.");
+        return new WeaponLibrary(_instances.Values.Append(instance));
+    }
+
+    public WeaponLibrary Remove(WeaponInstanceId id)
+        => !_instances.ContainsKey(id)
+            ? this
+            : new WeaponLibrary(_instances.Values.Where(instance => instance.Id != id));
+
+    public bool Contains(WeaponInstanceId id) => _instances.ContainsKey(id);
+}
