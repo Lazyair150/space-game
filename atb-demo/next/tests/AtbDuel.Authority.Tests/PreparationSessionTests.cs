@@ -414,6 +414,11 @@ public sealed class PreparationSessionTests
         Assert.Contains(runtimeOwner.Domain.DomainEvents, item =>
             item.Kind == ProjectedDomainEventKind.ProducerDeliveryBlocked
             && item.Detail == "BufferCapacityZero");
+        Assert.Contains(runtimeOwner.Domain.DomainEvents, item =>
+            item.Kind == ProjectedDomainEventKind.WorkbenchRuntimeBlocked
+            && item.Detail == "InvalidArgument");
+        Assert.Contains(runtimeOwner.Domain.Modules, item =>
+            item.DefinitionId == workbench.DefinitionId && item.Installed && !item.Enabled == false);
     }
 
     [Fact]
