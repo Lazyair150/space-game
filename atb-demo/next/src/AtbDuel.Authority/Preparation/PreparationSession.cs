@@ -1099,69 +1099,56 @@ public sealed class PreparationSession
     {
         producers = [];
         workbenches = [];
-        if (role.World is null)
-        {
-            // Without a resource system no producer/workbench can exist. Omitted or empty lists
-            // are the canonical absence; a non-empty selection has no domain to live in.
-            return (selection.Producers is null or { Count: 0 })
-                && (selection.Workbenches is null or { Count: 0 });
-        }
 
+        // Role defaults are conveniences for a new configuration, not ownership or compatibility
+        // rules. A role without a resource-world template may still hold configured module
+        // individuals; whether they can run is decided by the resource runtime.
         var world = role.World;
         var defaults = role.Defaults;
         var defaultProducers = new List<ProducerModuleDefinition>();
         if (defaults is null)
         {
-            defaultProducers.Add(world.Producer);
+            if (world?.Producer is { } roleProducer)
+                defaultProducers.Add(roleProducer);
         }
         else
         {
             foreach (var producerId in defaults.ProducerIds)
             {
                 var found = _content.ProducerLibrary.FirstOrDefault(p => p.DefinitionId == producerId)
-                    ?? (world.Producer.DefinitionId == producerId ? world.Producer : null);
+                    ?? (world?.Producer?.DefinitionId == producerId ? world.Producer : null);
                 if (found is null)
-                {
                     return false;
-                }
                 defaultProducers.Add(found);
             }
-            if (defaultProducers.Count == 0)
-            {
-                return false;
-            }
         }
-        var defaultWorkbench = (defaults is not null
+
+        var defaultWorkbench = (defaults is not null && !string.IsNullOrWhiteSpace(defaults.WorkbenchId)
                 ? _content.WorkbenchLibrary.FirstOrDefault(w => w.DefinitionId == defaults.WorkbenchId)
                 : null)
-            ?? world.Workbench;
-        if (defaultWorkbench is null)
-        {
-            return false;
-        }
+            ?? world?.Workbench;
 
         var chosenProducers = selection.Producers
             ?? defaultProducers.Select((producer, index) => new PreparationProducerSelection($"p{index + 1}", producer, true)).ToArray();
         var chosenWorkbenches = selection.Workbenches
-            ?? [new PreparationWorkbenchSelection("w1", defaultWorkbench, true)];
+            ?? (defaultWorkbench is null
+                ? Array.Empty<PreparationWorkbenchSelection>()
+                : [new PreparationWorkbenchSelection("w1", defaultWorkbench, true)]);
 
         var producerKeys = new HashSet<string>(StringComparer.Ordinal);
-        var producerTemplates = new HashSet<string>(StringComparer.Ordinal);
         var resolvedProducers = new List<PreparationProducerSelection>(chosenProducers.Count);
         foreach (var item in chosenProducers)
         {
             if (item?.Definition is null
                 || string.IsNullOrWhiteSpace(item.Key)
                 || string.IsNullOrWhiteSpace(item.Definition.DefinitionId)
-                || !producerKeys.Add(item.Key)
-                || !producerTemplates.Add(item.Definition.DefinitionId))
+                || !producerKeys.Add(item.Key))
             {
                 return false;
             }
 
             var definition = item.Definition;
             if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
-                || (definition.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.Liquid && definition.Liquid != world.Liquid)
                 || definition.IntervalTicks <= 0
                 || definition.AmountPerCycle <= 0
                 || definition.BufferCapacity <= 0
@@ -1174,7 +1161,6 @@ public sealed class PreparationSession
         }
 
         var workbenchKeys = new HashSet<string>(StringComparer.Ordinal);
-        var workbenchTemplates = new HashSet<string>(StringComparer.Ordinal);
         var slots = new HashSet<WorkbenchSlot>();
         var resolvedWorkbenches = new List<PreparationWorkbenchSelection>(chosenWorkbenches.Count);
         foreach (var item in chosenWorkbenches)
@@ -1182,8 +1168,7 @@ public sealed class PreparationSession
             if (item?.Definition is null
                 || string.IsNullOrWhiteSpace(item.Key)
                 || string.IsNullOrWhiteSpace(item.Definition.DefinitionId)
-                || !workbenchKeys.Add(item.Key)
-                || !workbenchTemplates.Add(item.Definition.DefinitionId))
+                || !workbenchKeys.Add(item.Key))
             {
                 return false;
             }
@@ -1193,18 +1178,14 @@ public sealed class PreparationSession
                 || definition.JarCapacity <= 0
                 || definition.LiquidCapacity <= 0
                 || definition.AcceptedLiquids is null
-                || !slots.Add(definition.Slot)
-                || !definition.MainShapes.Concat(definition.ExtraShapes).Contains(world.Shape))
+                || !slots.Add(definition.Slot))
             {
                 return false;
             }
 
-            var normalized = definition with
-            {
-                AcceptedLiquids = [world.Liquid],
-                StoredLiquidType = world.Liquid,
-            };
-            resolvedWorkbenches.Add(item with { Definition = normalized });
+            // Preserve the workbench's own shape/liquid policy. Do not rewrite it from the
+            // role template: a mismatch is a runtime feasibility result, not a save-time error.
+            resolvedWorkbenches.Add(item);
         }
 
         producers = resolvedProducers;
