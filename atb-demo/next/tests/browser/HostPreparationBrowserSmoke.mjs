@@ -326,6 +326,47 @@ try {
   if (!createdCharacter.id || createdCharacter.owner !== "Player0") throw new Error("Character creation returned an invalid owner or identity: " + JSON.stringify(createdCharacter));
   console.log("Persistent character individual created: " + createdCharacter.id + " (" + createdCharacter.roleId + ").");
 
+  // ---- 3b. Character intrinsic attributes are individually editable and survive reload. ----
+  const profileEdit = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("我的角色个体库");
+    await sleep(350);
+    const card = [...document.querySelectorAll(".character-owned-card")]
+      .find(node => node.textContent.includes(${JSON.stringify(createdCharacter.id)}));
+    const editor = card?.querySelector(".character-instance-profile-editor");
+    const numeric = [...(editor?.querySelectorAll('input[type="number"]') ?? [])];
+    const save = [...(editor?.querySelectorAll("button") ?? [])]
+      .find(node => node.textContent.includes("保存角色个体属性"));
+    if (!editor || numeric.length < 5 || !save || save.disabled)
+      throw new Error("Editable character profile controls are missing or disabled.");
+    const before = Number(numeric[1].value);
+    numeric[1].value = String(before + 1);
+    numeric[1].dispatchEvent(new Event("input", { bubbles: true }));
+    save.click();
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state", { cache: "no-store" })).json();
+      const character = current.characterCollection?.characters?.find(item => item.characterInstanceId === ${JSON.stringify(createdCharacter.id)});
+      if (character?.profile?.baseTick === before + 1) {
+        return { before, after: character.profile.baseTick, revision: current.preparation?.view?.revision };
+      }
+      await sleep(100);
+    }
+    throw new Error("Character BaseTick profile update was not persisted by the Host.");
+  })()`);
+  if (profileEdit.after !== profileEdit.before + 1)
+    throw new Error("Character intrinsic profile did not update: " + JSON.stringify(profileEdit));
+  await page.reload();
+  await page.waitForSelector("#prepRoot");
+  const profileAfterReload = await page.evaluate(async (id) => {
+    const current = await (await fetch("/api/state", { cache: "no-store" })).json();
+    const character = current.characterCollection?.characters?.find(item => item.characterInstanceId === id);
+    return character?.profile?.baseTick ?? null;
+  }, createdCharacter.id);
+  if (profileAfterReload !== profileEdit.after)
+    throw new Error("Character intrinsic profile did not survive browser reload: " + profileAfterReload + " vs " + profileEdit.after);
+  console.log("Character profile edit persisted: BaseTick " + profileEdit.before + " → " + profileEdit.after + ".");
+
   // ---- 3a. Transfer a second individual to the other seat without creating a replacement. ----
   const transferCandidateName = "browser transferred individual " + Date.now();
   const transferCandidate = await evaluate(`(async () => {
