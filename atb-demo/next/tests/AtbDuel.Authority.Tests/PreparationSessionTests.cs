@@ -860,8 +860,8 @@ public sealed class PreparationSessionTests
             CharacterInstanceId: "character-preview",
             CurrentWeaponInstanceId: "weapon-preview",
             ReserveWeaponInstanceId: "weapon-reserve",
-            CharacterSkillInstanceIds: [new SkillInstanceId(characterSkill.InstanceId)],
-            CurrentWeaponSkillInstanceIds: [new SkillInstanceId(weaponSkill.InstanceId)],
+            CharacterSkillInstanceIds: [characterSkill.InstanceId],
+            CurrentWeaponSkillInstanceIds: [weaponSkill.InstanceId],
             ArmorInstanceIds: ["armor-preview"]));
         Assert.True(saved.Accepted, saved.Reject.ToString());
 
