@@ -1649,7 +1649,7 @@ function prepWorkbenchWire(item) {
     liquidCapacity: item.liquidCapacity,
     mainShapes: (item.mainShapes ?? []).map(prepShapeValue).filter(Boolean),
     extraShapes: (item.extraShapes ?? []).map(prepShapeValue).filter(Boolean),
-    acceptedLiquids: [item.storedLiquidType ?? item.acceptedLiquids?.[0]],
+    acceptedLiquids: [...(item.acceptedLiquids ?? [])],
     storedLiquidType: item.storedLiquidType,
     storedLiquidCount: item.storedLiquidCount,
   };
@@ -1679,12 +1679,12 @@ async function savePrepSlot(slot, editor, view) {
   const producers = editor.producers.map((item) => ({
     key: item.key,
     enabled: item.enabled !== false,
-    definition: { ...prepProducerWire(item), liquid: item.outputKind === "EmptyJar" ? "Empty" : role.liquid },
+    definition: prepProducerWire(item),
   }));
   const workbenches = editor.workbenches.map((item) => ({
     key: item.key,
     enabled: item.enabled !== false,
-    definition: prepWorkbenchWire({ ...item, storedLiquidType: role.liquid }),
+    definition: prepWorkbenchWire(item),
   }));
   const selection = {
     characterInstanceId: editor.characterInstanceId,
@@ -1999,21 +1999,12 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
     wrap.appendChild(absentBox("请先选择角色个体；组成默认全部为空（徒手、空甲、无模块），可按需从库装配。"));
     return wrap;
   }
-  if (!role.world) {
-    // A role without a resource system only has equipment/skill configuration; resource
-    // management disappears because there is no domain to act on.
-    const skillOnly = prepSkillEquipmentEditor(prep, editor, role);
-    skillOnly.hidden = activeTab !== "skills";
-    wrap.appendChild(skillOnly);
-    const absent = el("section", "loadout-section");
-    absent.hidden = activeTab !== "resources";
-    absent.appendChild(absentBox("未启用资源域：该角色模板没有资源系统，不存在生产器与工作台，相关行动自然不出现。"));
-    wrap.appendChild(absent);
-    return wrap;
+  const world = role.world ?? null;
+  const liquid = role.liquid ?? world?.liquid ?? "Yin";
+  const roleShape = world?.shape ? prepShapeId(world.shape) : ((prep.shapes ?? [])[0]?.id ?? null);
+  if (!world) {
+    wrap.appendChild(el("div", "loadout-sub", "当前角色没有资源域。生产器和工作台配置仍可独立保存；是否能执行由运行阶段判断。"));
   }
-  const world = role.world;
-  const liquid = role.liquid;
-  const roleShape = prepShapeId(world.shape);
   const skillEquipment = prepSkillEquipmentEditor(prep, editor, role);
   skillEquipment.hidden = activeTab !== "skills";
   wrap.appendChild(skillEquipment);
