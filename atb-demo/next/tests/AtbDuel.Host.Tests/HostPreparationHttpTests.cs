@@ -711,7 +711,26 @@ public sealed class HostPreparationHttpTests
                 },
             });
             Assert.True(selected.Accepted, selected.Reject.ToString());
-            var profile = Assert.Single(selected.State.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
+            var configuredOrder = await PostPreparationAsync(firstClient, new
+            {
+                operation = "ConfigureSkillOrders",
+                revision = selected.State.Preparation!.View.Revision,
+                skillInstanceId = characterSkillId,
+                skillOrders = new[]
+                {
+                    new
+                    {
+                        id = "persisted-order",
+                        enabled = true,
+                        requirements = new[]
+                        {
+                            new { shape = prep.Shapes[0].Id, liquid = "Yin", count = 3 },
+                        },
+                    },
+                },
+            });
+            Assert.True(configuredOrder.Accepted, configuredOrder.Reject.ToString());
+            var profile = Assert.Single(configuredOrder.State.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
             Assert.NotNull(profile.Loadout);
             currentWeaponId = profile.Loadout!.CurrentWeaponId;
             characterSkillReferences = profile.Loadout.CharacterSkillInstanceIds?.ToArray() ?? [];
@@ -731,6 +750,11 @@ public sealed class HostPreparationHttpTests
                 .Single(item => item.CharacterInstanceId == characterInstanceId)
                 .Instances;
             Assert.Equal(skillInstanceIds, restoredLibrary.Select(skill => skill.InstanceId).ToArray());
+            var restoredCharacterSkill = restoredLibrary.Single(skill => skill.InstanceId == characterSkillId);
+            var persistedOrder = Assert.Single(restoredCharacterSkill.Orders);
+            Assert.Equal("persisted-order", persistedOrder.Id);
+            Assert.Equal(3, persistedOrder.TotalJars);
+            Assert.Equal(LiquidKind.Yin, persistedOrder.Requirements.Single().Liquid);
             var restoredSkillIds = restoredLibrary.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
             Assert.NotEmpty(characterSkillReferences);
             Assert.All(characterSkillReferences, skillId => Assert.Contains(skillId, restoredSkillIds));
