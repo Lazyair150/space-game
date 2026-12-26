@@ -34,6 +34,52 @@ public sealed class ArmorAuthorityTests
             new ArmorInstance(new ArmorInstanceId($"test/{id}"), definition));
     }
 
+
+    [Fact]
+    public void Armor_individual_profile_changes_only_its_own_defense_values()
+    {
+        var definition = new ArmorDefinition(
+            "armor-profile-template",
+            "Template cuirass",
+            5,
+            2,
+            [new ChannelResistance(DamageChannel.Strike, 1000)]);
+        var first = new ArmorInstance(new ArmorInstanceId("armor:profile:first"), definition);
+        var second = new ArmorInstance(new ArmorInstanceId("armor:profile:second"), definition);
+
+        first.UpdateProfile(first.Profile with
+        {
+            Name = "Reinforced cuirass",
+            PhysicalArmor = 11,
+            MagicArmor = 4,
+            ChannelResistances = [new ChannelResistance(DamageChannel.Strike, 2500)],
+        });
+
+        var totals = ArmorComposition.Evaluate([
+            new ArmorEquipment("armor-slot:1", first),
+            new ArmorEquipment("armor-slot:2", second),
+        ]);
+
+        Assert.Equal(16, totals.PhysicalArmor);
+        Assert.Equal(6, totals.MagicArmor);
+        Assert.Equal(13500, totals.ChannelResistanceBasisPoints[(int)DamageChannel.Strike]);
+        Assert.Equal("Reinforced cuirass", first.Profile.Name);
+        Assert.Equal("Template cuirass", second.Profile.Name);
+        Assert.Equal(5, definition.PhysicalArmor);
+        Assert.Equal(2, definition.MagicArmor);
+        Assert.Equal(1000, definition.BonusBasisPointsFor(DamageChannel.Strike));
+    }
+
+    [Fact]
+    public void Armor_individual_profile_rejects_invalid_defense_values()
+    {
+        var armor = new ArmorInstance(
+            new ArmorInstanceId("armor:profile:invalid"),
+            new ArmorDefinition("armor-profile-valid", "Valid", 5, 0));
+        Assert.Throws<ArgumentException>(() => armor.UpdateProfile(armor.Profile with { PhysicalArmor = -1 }));
+        Assert.Throws<ArgumentException>(() => armor.UpdateProfile(armor.Profile with { PhysicalArmor = 0, MagicArmor = 0 }));
+    }
+
     [Fact]
     public void Armor_pool_absorbs_weapon_damage_before_true_hp_using_channel_kc()
     {

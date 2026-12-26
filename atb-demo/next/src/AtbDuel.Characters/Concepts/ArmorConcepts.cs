@@ -15,7 +15,7 @@ public readonly record struct ArmorInstanceId(string Value) : IConceptIdentity
 /// </summary>
 public sealed class ArmorInstance
 {
-    public ArmorInstance(ArmorInstanceId id, ArmorDefinition definition)
+    public ArmorInstance(ArmorInstanceId id, ArmorDefinition definition, ArmorInstanceProfile? profile = null)
     {
         if (string.IsNullOrWhiteSpace(id.Value))
             throw new ArgumentException("Armor instance identity is required.", nameof(id));
@@ -23,11 +23,20 @@ public sealed class ArmorInstance
         if (string.IsNullOrWhiteSpace(definition.Id))
             throw new ArgumentException("Armor definition identity is required.", nameof(definition));
         Id = id;
+        Profile = profile is null ? ArmorInstanceProfile.FromDefinition(definition) : profile.Validate(definition);
     }
 
     public ArmorInstanceId Id { get; }
 
     public ArmorDefinition Definition { get; }
+
+    public ArmorInstanceProfile Profile { get; private set; }
+
+    public void UpdateProfile(ArmorInstanceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        Profile = profile.Validate(Definition);
+    }
 }
 
 /// <summary>
@@ -75,15 +84,15 @@ public static class ArmorComposition
                 if (item is null)
                     throw new ArgumentException("Armor composition contains a null relation.", nameof(equipped));
                 item.Validate();
-                var definition = item.Armor.Definition;
-                physical += definition.PhysicalArmor;
-                magic += definition.MagicArmor;
-                if (definition.ChannelResistances is null)
+                var profile = item.Armor.Profile;
+                physical += profile.PhysicalArmor;
+                magic += profile.MagicArmor;
+                if (profile.ChannelResistances is null)
                 {
                     continue;
                 }
 
-                foreach (var entry in definition.ChannelResistances)
+                foreach (var entry in profile.ChannelResistances)
                 {
                     resistances[(int)entry.Channel] += entry.BonusBasisPoints;
                 }
