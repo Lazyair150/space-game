@@ -39,6 +39,58 @@ public sealed class ArmorInstance
     }
 }
 
+
+/// <summary>
+/// Seat-owned collection of armor individuals. Armor definitions are shared creation templates;
+/// this library owns only stable ArmorInstance identities.
+/// </summary>
+public sealed class ArmorLibrary
+{
+    private readonly IReadOnlyDictionary<ArmorInstanceId, ArmorInstance> _instances;
+
+    public ArmorLibrary(IEnumerable<ArmorInstance>? instances = null)
+    {
+        var map = new Dictionary<ArmorInstanceId, ArmorInstance>();
+        foreach (var instance in instances ?? [])
+        {
+            if (instance is null)
+                throw new ArgumentException("Armor inventory cannot contain a null instance.", nameof(instances));
+            if (!map.TryAdd(instance.Id, instance))
+                throw new ArgumentException($"Duplicate armor instance id '{instance.Id}'.", nameof(instances));
+        }
+        _instances = map;
+    }
+
+    public IReadOnlyCollection<ArmorInstance> Instances =>
+        Array.AsReadOnly(_instances.Values.OrderBy(item => item.Id.Value, StringComparer.Ordinal).ToArray());
+
+    public bool TryGet(ArmorInstanceId id, out ArmorInstance instance)
+        => _instances.TryGetValue(id, out instance!);
+
+    public ArmorLibrary Add(ArmorInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        if (_instances.ContainsKey(instance.Id))
+            throw new InvalidOperationException($"Armor instance '{instance.Id}' already exists.");
+        return new ArmorLibrary(_instances.Values.Append(instance));
+    }
+
+    public ArmorLibrary Replace(ArmorInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        if (!_instances.ContainsKey(instance.Id))
+            throw new InvalidOperationException($"Armor instance '{instance.Id}' does not exist.");
+        return new ArmorLibrary(_instances.Values.Select(existing => existing.Id == instance.Id ? instance : existing));
+    }
+
+    public ArmorLibrary Remove(ArmorInstanceId id)
+        => !_instances.ContainsKey(id)
+            ? this
+            : new ArmorLibrary(_instances.Values.Where(instance => instance.Id != id));
+
+    public bool Contains(ArmorInstanceId id) => _instances.ContainsKey(id);
+}
+
 /// <summary>
 /// One worn-armor composition relation: a wearer wears an armor individual in a named
 /// equipment slot. The wearer side is implied by the composition owner; the member is a
