@@ -323,10 +323,9 @@ internal sealed class PlayerCharacterCollectionStore
     }
 
     /// <summary>
-    /// Ensures every character individual owns one concrete instance of every skill definition in
-    /// the current content pack. Existing owned instances (and their order configurations) are
-    /// kept; newly added definitions receive a fresh instance, so content upgrades never hide new
-    /// skills from a character.
+    /// Repairs identity/definition references in each saved inventory without treating the
+    /// definition catalog as an inventory template. New characters receive starter instances at
+    /// creation time; an intentionally empty or reduced inventory stays that way after reload.
     /// </summary>
     private void ReconcileSkillLibraries()
     {
@@ -334,10 +333,12 @@ internal sealed class PlayerCharacterCollectionStore
         foreach (var character in _characters.Values.OrderBy(item => item.CharacterInstanceId, StringComparer.Ordinal))
         {
             _skillLibraries.TryGetValue(character.CharacterInstanceId, out var existing);
-            var reconciled = CharacterSkillLibrary.Reconcile(
-                new CharacterInstanceId(character.CharacterInstanceId),
-                _skillDefinitions.Values,
-                existing ?? []).Instances.ToList();
+            var reconciled = (existing is null
+                ? CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(character.CharacterInstanceId), _skillDefinitions.Values)
+                : CharacterSkillLibrary.Reconcile(
+                    new CharacterInstanceId(character.CharacterInstanceId),
+                    _skillDefinitions.Values,
+                    existing)).Instances.ToList();
             if (existing is null || !SameInstances(existing, reconciled))
             {
                 _skillLibraries[character.CharacterInstanceId] = reconciled;
