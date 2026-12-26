@@ -156,6 +156,25 @@ public sealed class HostCharacterProfileUpdateRequest
     public CharacterInstanceProfile? Profile { get; init; }
 }
 
+public sealed class HostWeaponInstanceCreateRequest
+{
+    public long? Revision { get; init; }
+    public string DefinitionId { get; init; } = "";
+}
+
+public sealed class HostWeaponInstanceDeleteRequest
+{
+    public long? Revision { get; init; }
+    public string WeaponInstanceId { get; init; } = "";
+}
+
+public sealed record HostOwnedWeaponDto(
+    string InstanceId,
+    string DefinitionId,
+    string Name,
+    string Category,
+    int SkillSlotCapacity);
+
 public sealed class HostSkillInstanceCreateRequest
 {
     public long? Revision { get; init; }
@@ -195,7 +214,8 @@ public sealed record HostOwnedCharacterDto(
 
 public sealed record HostCharacterCollectionDto(
     PlayerSide Owner,
-    IReadOnlyList<HostOwnedCharacterDto> Characters);
+    IReadOnlyList<HostOwnedCharacterDto> Characters,
+    IReadOnlyList<HostOwnedWeaponDto>? Weapons = null);
 
 public sealed class HostPreparationRequest
 {
