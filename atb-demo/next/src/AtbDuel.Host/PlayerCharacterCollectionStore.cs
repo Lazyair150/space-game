@@ -368,21 +368,29 @@ internal sealed class PlayerCharacterCollectionStore
 
         var previousInventory = _skillInventories[owner];
         var previousCompositions = _compositions.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var previousWeapons = _weaponInventories[owner];
+        var previousRegistry = _weaponSkillRegistries[owner];
         _skillInventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
         foreach (var pair in _compositions.ToArray())
         {
             if (!_characters.TryGetValue(pair.Key, out var host) || host.Owner != owner)
                 continue;
             var composition = pair.Value;
-            static IReadOnlyList<string> Without(IReadOnlyList<string>? ids, string removed)
-                => (ids ?? []).Where(id => !string.Equals(id, removed, StringComparison.Ordinal)).ToArray();
-            _compositions[pair.Key] = composition with
-            {
-                CharacterSkillInstanceIds = Without(composition.CharacterSkillInstanceIds, skillInstanceId.Value),
-                CurrentWeaponSkillInstanceIds = Without(composition.CurrentWeaponSkillInstanceIds, skillInstanceId.Value),
-                ReserveWeaponSkillInstanceIds = Without(composition.ReserveWeaponSkillInstanceIds, skillInstanceId.Value),
-            };
+            var characterSkillIds = (composition.CharacterSkillInstanceIds ?? [])
+                .Where(id => !string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal))
+                .ToArray();
+            _compositions[pair.Key] = composition with { CharacterSkillInstanceIds = characterSkillIds };
         }
+
+        var weaponSeeds = _weaponInventories[owner].Instances.Select(instance =>
+            new WeaponInstanceSeed(
+                instance.Id,
+                instance.Definition,
+                GetWeaponSkillIds(instance)
+                    .Where(id => !string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal))
+                    .Select(id => (string?)id)
+                    .ToArray()));
+        RebuildWeaponInventory(owner, weaponSeeds);
         try
         {
             Save();
@@ -390,6 +398,8 @@ internal sealed class PlayerCharacterCollectionStore
         catch
         {
             _skillInventories[owner] = previousInventory;
+            _weaponInventories[owner] = previousWeapons;
+            _weaponSkillRegistries[owner] = previousRegistry;
             _compositions.Clear();
             foreach (var pair in previousCompositions)
                 _compositions[pair.Key] = pair.Value;
