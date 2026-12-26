@@ -38,14 +38,25 @@ public sealed class HostPreparationHttpTests
                 characterInstanceId = character.CharacterInstanceId;
                 var originalProfile = Assert.IsType<CharacterInstanceProfile>(character.Profile);
                 var originalRole = Assert.Single(initial.Preparation!.Roles, role => role.Id == character.RoleId);
-                expectedBaseTick = originalProfile.BaseTick + 1;
                 originalTemplateBaseTick = originalRole.BaseTick;
+
+                using var createSibling = await host.Client.PostAsJsonAsync(
+                    "/api/collection/create",
+                    new HostCharacterCreateRequest { RoleId = character.RoleId, Name = "Profile sibling" },
+                    JsonOptions,
+                    TestContext.Current.CancellationToken);
+                createSibling.EnsureSuccessStatusCode();
+                var withSibling = await createSibling.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
+                var sibling = withSibling!.CharacterCollection!.Characters
+                    .Single(item => item.CharacterInstanceId != characterInstanceId && item.RoleId == character.RoleId);
+                var siblingBaseTick = sibling.Profile!.BaseTick;
+                expectedBaseTick = originalProfile.BaseTick + 1;
 
                 using var response = await host.Client.PostAsJsonAsync(
                     "/api/collection/profile",
                     new HostCharacterProfileUpdateRequest
                     {
-                        Revision = initial.Preparation.View!.Revision,
+                        Revision = withSibling.Preparation!.View!.Revision,
                         CharacterInstanceId = character.CharacterInstanceId,
                         Profile = originalProfile with { BaseTick = originalProfile.BaseTick + 1 },
                     },
@@ -56,6 +67,8 @@ public sealed class HostPreparationHttpTests
                 var updatedCharacter = updated!.CharacterCollection!.Characters
                     .Single(item => item.CharacterInstanceId == character.CharacterInstanceId);
                 Assert.Equal(expectedBaseTick, updatedCharacter.Profile!.BaseTick);
+                Assert.Equal(siblingBaseTick, updated.CharacterCollection.Characters
+                    .Single(item => item.CharacterInstanceId == sibling.CharacterInstanceId).Profile!.BaseTick);
                 Assert.Equal(originalRole.BaseTick, Assert.Single(updated.Preparation!.Roles, role => role.Id == character.RoleId).BaseTick);
 
                 var transcript = await GetAsync<HostTranscriptDto>(host.Client, "/api/session/export");
