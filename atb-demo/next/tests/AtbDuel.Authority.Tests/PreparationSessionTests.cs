@@ -514,6 +514,37 @@ public sealed class PreparationSessionTests
         Assert.Equal(LiquidKind.Yang, transferredRequirement.Liquid);
         Assert.Equal(4, transferredRequirement.Count);
         Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
+
+        // The recipient may explicitly install the transferred scroll. Its original order must
+        // compile under the same SkillInstanceId + OrderId, not under the shared definition.
+        var targetSelection = selection with
+        {
+            CharacterInstanceId = targetCharacterId,
+            CurrentWeaponInstanceId = "weapon-scroll-target",
+            CharacterSkillInstanceIds = [scroll.Id.Value],
+        };
+        var installedOnTarget = session.SetSlot(PlayerSide.Player0, session.Revision, 0, targetSelection);
+        Assert.True(installedOnTarget.Accepted, installedOnTarget.Reject.ToString());
+        Assert.Equal(targetCharacterId, session.GetSelection(PlayerSide.Player0, 0).CharacterInstanceId);
+        Assert.Contains(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+
+        var otherRole = pack.Roles.First(item => !string.Equals(item.Id, role.Id, StringComparison.Ordinal));
+        var otherWeapon = pack.Weapons.First(item => otherRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        Assert.True(session.SetSlot(PlayerSide.Player1, session.Revision, 0, new PreparationSlotSelection(
+            otherRole.Id, 0, otherWeapon.Id, otherWeapon.Id,
+            CharacterInstanceId: "char-scroll-player1",
+            CurrentWeaponInstanceId: "weapon-scroll-player1",
+            ReserveWeaponInstanceId: "weapon-scroll-player1-reserve")).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player1, session.Revision, 0, 4).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compile = session.Compile();
+        Assert.True(compile.Accepted, compile.Reject.ToString());
+        using var compiled = compile.Session!;
+        var targetUnit = compiled.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        var expectedOrderModule = $"{scroll.Id.Value}/order:{order.Id}";
+        Assert.Contains(targetUnit.Domain!.Modules, module => module.DefinitionId == expectedOrderModule && module.Enabled);
     }
 
     [Fact]
