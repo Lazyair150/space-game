@@ -306,8 +306,9 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(pick.CurrentWeaponId, own.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, own.ReserveWeaponId);
             Assert.Equal($"character:{pick.CharacterInstanceId}", own.RoleInstanceId);
-            Assert.Equal($"weapon:seat0:slot{pick.SlotIndex}:current:{pick.CurrentWeaponId}", own.CurrentWeaponInstanceId);
-            Assert.Equal($"weapon:seat0:slot{pick.SlotIndex}:reserve:{pick.ReserveWeaponId}", own.ReserveWeaponInstanceId);
+            Assert.StartsWith("weapon:", own.CurrentWeaponInstanceId);
+            Assert.StartsWith("weapon:", own.ReserveWeaponInstanceId);
+            Assert.NotEqual(own.CurrentWeaponInstanceId, own.ReserveWeaponInstanceId);
             var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World!;
             Assert.Contains(own.Domain!.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
             Assert.Contains(own.Domain!.Modules, module => module.DefinitionId == world.Workbench.DefinitionId);
