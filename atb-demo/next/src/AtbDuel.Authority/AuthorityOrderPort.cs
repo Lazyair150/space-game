@@ -42,7 +42,10 @@ internal sealed class AuthorityOrderPort(
         var domains = forks.ActiveDomains;
         if (!domains.TryGetValue(request.Actor, out var domain))
         {
-            return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0);
+            return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0)
+            {
+                FailureReason = "CharacterDomainUnavailable",
+            };
         }
 
         var skill = AuthoritySkillCatalog.ResolveOrderSkill(
@@ -54,7 +57,10 @@ internal sealed class AuthorityOrderPort(
             request.CauseEventId);
         if (result.Execution is not { } execution)
         {
-            return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0);
+            return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0)
+            {
+                FailureReason = result.Readiness.ToString(),
+            };
         }
 
         return new OrderActionExecution(
@@ -66,6 +72,9 @@ internal sealed class AuthorityOrderPort(
         {
             Skill = skill,
             Stages = execution.Stages.Select(MapStage).ToArray(),
+            FailureReason = execution.Outcome == OrderMacroOutcome.Delivered
+                ? null
+                : execution.ErrorCode ?? execution.Outcome.ToString(),
         };
     }
 
