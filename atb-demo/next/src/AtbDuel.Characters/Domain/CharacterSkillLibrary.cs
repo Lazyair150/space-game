@@ -34,8 +34,8 @@ public static class CharacterSkillLibrary
 
     /// <summary>
     /// Keeps every valid owned instance (including multiple instances of the same definition and
-    /// their independent orders), adds one starter instance only for definitions with no instance,
-    /// and drops foreign or unknown instances. Existing instance identities are never collapsed.
+    /// their independent orders), and drops foreign or unknown instances. Missing definitions are
+    /// not silently recreated: inventory membership is player-owned state, not a mirror of catalog.
     /// </summary>
     public static SkillLibrary Reconcile(
         CharacterInstanceId characterId,
@@ -58,14 +58,7 @@ public static class CharacterSkillLibrary
             kept.TryAdd(instance.Id, instance.Validate());
         }
 
-        var instances = kept.Values.ToList();
-        foreach (var definition in byDefinitionId.Values.OrderBy(item => item.Id, StringComparer.Ordinal))
-        {
-            if (!instances.Any(instance => string.Equals(instance.DefinitionId, definition.Id, StringComparison.Ordinal)))
-                instances.Add(BuildInstance(characterId, definition));
-        }
-
-        return new SkillLibrary(instances);
+        return new SkillLibrary(kept.Values);
     }
 
     /// <summary>Creates another independent scroll for a definition already present in a library.</summary>
