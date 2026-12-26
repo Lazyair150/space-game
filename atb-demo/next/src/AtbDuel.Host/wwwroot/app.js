@@ -205,6 +205,12 @@ function renderConceptPanel(view, preparing) {
     card.appendChild(head);
     const descriptor = conceptDescriptor(slot.id, currentId);
     card.appendChild(el("div", "loadout-sub", descriptor?.description ?? "当前概念由对局配置注入。"));
+    const capabilities = descriptor?.capabilities ?? [];
+    if (capabilities.length) {
+      const capabilityList = el("ul", "concept-capabilities");
+      for (const capability of capabilities) capabilityList.appendChild(el("li", "", capability));
+      card.appendChild(capabilityList);
+    }
     if (preparing) {
       const options = conceptOptions(slot.id);
       if (options.length > 1) {
@@ -250,7 +256,9 @@ function renderPrototypeCatalog(prep) {
   group("武器面板", prep.weapons ?? [], (weapon) => `${weapon.name} · ${weapon.category} · 面板 ${(weapon.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ")}`);
   group("防具定义", prep.armors ?? [], (armor) => `${armor.name} · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor}`);
   group("技能定义", prep.skills ?? [], (skill) => `${skill.name} · ${skill.category} · ${prepSkillLevelsText(skill)}`);
-  group("订单 A/B 预设", prep.orders ?? [], (order) => `${order.id} · ${order.type ?? "A"}`);
+  group("生产器模板", prep.producers ?? [], (producer) => `周期 ${producer.intervalTicks} tick · 产量 ${producer.amountPerCycle} · 缓冲 ${producer.bufferCapacity} · ${producerOutputLabel(producer.outputKind)} · 形状 ${prepShapeName(prep, producer.shape)} · 液性 ${prepLiquidName(producer.liquid)}`);
+  group("工作台模板", prep.workbenches ?? [], (bench) => `槽位 ${bench.slot} · 罐容量 ${bench.jarCapacity} · 液容量 ${bench.liquidCapacity} · 主形状 [${(bench.mainShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 额外形状 [${(bench.extraShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 可接受液 [${(bench.acceptedLiquids ?? []).map(prepLiquidName).join(", ")}]`);
+  group("订单 A/B 预设", prep.orders ?? [], (order) => `${order.id} · ${order.type === 0 || order.type === "A" ? "A" : "B"}`);
   return box;
 }
 
@@ -809,7 +817,7 @@ function describeWeapon(weapon) {
     : weapon.targetMode === "Random"
       ? `随机 ${weapon.maxTargets} 个目标`
       : "单个目标";
-  return `${weapon.id} · 类别 ${weapon.categoryId} · 伤害 ${weapon.damagePerHit}×${weapon.hitCount} · 射速修正 ${weapon.tickModifier} · 射程 ${weapon.range} · ${mode}`;
+  return `${weapon.id} · 类别 ${weapon.categoryId} · 伤害 ${weapon.damagePerHit}×${weapon.hitCount} · 物理系数 ${weapon.physicalCoefficientBasisPoints ?? 0}bp · 魔法系数 ${weapon.magicCoefficientBasisPoints ?? 0}bp · 射速修正 ${weapon.tickModifier} · 射程 ${weapon.range} · ${mode}`;
 }
 
 function describeModuleParameters(module) {
@@ -2710,6 +2718,44 @@ function appendReplayView(root, view, title) {
   root.appendChild(section);
 }
 
+function appendReplayContext(root, context) {
+  if (!context) return;
+  const section = el("section", "replay-section replay-context");
+  section.appendChild(el("h3", "", "配置摘要与概念签名"));
+  const digestRow = el("div", "replay-context-row");
+  digestRow.appendChild(el("strong", "", "KernelCanonical 配置摘要 v6"));
+  digestRow.appendChild(el("code", "", context.configurationDigest ?? "—"));
+  section.appendChild(digestRow);
+  const concepts = context.concepts ?? {};
+  const ids = concepts.ids ?? {};
+  const signatures = concepts.signatures ?? {};
+  for (const slot of CONCEPT_SLOTS) {
+    const row = el("div", "replay-context-row");
+    const descriptor = (context.conceptCatalog ?? []).find(item => item.slot === slot.id && item.id === ids[slot.id]);
+    row.appendChild(el("strong", "", `${slot.label} · ${descriptor?.name ?? ids[slot.id] ?? "—"}（${ids[slot.id] ?? "—"}）`));
+    row.appendChild(el("code", "", signatures[slot.id] ?? "—"));
+    for (const capability of descriptor?.capabilities ?? []) row.appendChild(el("div", "loadout-sub", capability));
+    section.appendChild(row);
+  }
+  const phaseDetails = el("details", "detail-disclosure");
+  phaseDetails.appendChild(el("summary", "", `阶段图 ${context.phaseGraphId} · ${context.phaseNodes?.length ?? 0} 个节点 · ${context.phaseTransitions?.length ?? 0} 条迁移`));
+  const phaseBody = el("div", "detail-body");
+  phaseBody.appendChild(el("div", "detail-line", `实际阶段轨迹：${(context.phaseTrace ?? []).join(" → ") || "—"}`));
+  for (const node of context.phaseNodes ?? []) phaseBody.appendChild(el("div", "detail-line", `${node.name ?? node.id} · ${node.id} · 能力 ${(node.capabilities ?? []).join("、") || "无"}`));
+  for (const edge of context.phaseTransitions ?? []) phaseBody.appendChild(el("div", "detail-line", `${edge.fromPhaseId} —${edge.trigger}→ ${edge.toPhaseId}`));
+  phaseDetails.appendChild(phaseBody);
+  section.appendChild(phaseDetails);
+  const protocolDetails = el("details", "detail-disclosure");
+  protocolDetails.appendChild(el("summary", "", `准备协议 ${context.preparationProtocolId} · ${context.preparationNodes?.length ?? 0} 个节点 · ${context.preparationTransitions?.length ?? 0} 条迁移`));
+  const protocolBody = el("div", "detail-body");
+  protocolBody.appendChild(el("div", "detail-line", `实际准备轨迹：${(context.preparationTrace ?? []).join(" → ") || "—"}`));
+  for (const node of context.preparationNodes ?? []) protocolBody.appendChild(el("div", "detail-line", `${node.id} · 能力 ${(node.capabilities ?? []).join("、") || "无"}`));
+  for (const edge of context.preparationTransitions ?? []) protocolBody.appendChild(el("div", "detail-line", `${edge.from} —${edge.trigger}→ ${edge.to}`));
+  protocolDetails.appendChild(protocolBody);
+  section.appendChild(protocolDetails);
+  root.appendChild(section);
+}
+
 function renderReplayDialog() {
   const body = $("replayBody");
   const meta = $("replayMeta");
@@ -2719,6 +2765,7 @@ function renderReplayDialog() {
   meta.textContent = `只读 · 格式 ${replayDocument.format} · API ${replayDocument.apiVersion} · 内容 ${replayDocument.contentVersion} · 视角 ${replay.viewer}`;
   const warning = el("div", "replay-warning", "以下是导出瞬间的静态快照，不会随实时对局更新；包含初始配置与导出时的当前投影，不提供导入、恢复或继续行动。");
   body.appendChild(warning);
+  appendReplayContext(body, replayDocument.context);
   appendReplayView(body, replay.initialView, "初始配置（开战前；含己方私有资源世界）");
   const finalWrap = el("section", "replay-section");
   finalWrap.appendChild(el("h3", "", "导出时的当前投影"));

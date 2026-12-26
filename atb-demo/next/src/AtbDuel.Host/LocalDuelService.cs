@@ -202,8 +202,31 @@ public sealed class LocalDuelService : IDisposable
             var viewer = HostStateSnapshotter.ResolveReplayViewer(CurrentState());
             var phaseGraph = _concepts.PhaseGraph;
             var protocol = _concepts.Protocol;
+            var phaseTrace = new List<string> { phaseGraph.InitialPhaseId };
+            var beginTransition = phaseGraph.Transitions.FirstOrDefault(edge => edge.FromPhaseId == phaseGraph.InitialPhaseId && edge.Trigger == PhaseTrigger.BeginBattle);
+            if (beginTransition is not null) phaseTrace.Add(beginTransition.ToPhaseId);
+            var finalPhase = session.GetView(viewer).Battle.Phase;
+            if (!string.Equals(phaseTrace[^1], finalPhase, StringComparison.Ordinal)) phaseTrace.Add(finalPhase);
+            var preparationTrace = new List<string> { protocol.Initial.ToString() };
+            var preparationNode = protocol.Initial;
+            foreach (var _ in _transcript.Operations.Where(operation => operation.Op == "prep.lock"))
+            {
+                var trigger = preparationNode == PreparationNode.PreparingPlayer0
+                    ? PreparationTrigger.LockPlayer0
+                    : PreparationTrigger.LockPlayer1;
+                if (protocol.TryNext(preparationNode, trigger, out var nextNode))
+                {
+                    preparationNode = nextNode;
+                    preparationTrace.Add(preparationNode.ToString());
+                }
+            }
+            if (protocol.TryNext(preparationNode, PreparationTrigger.Compile, out var consumedNode))
+                preparationTrace.Add(consumedNode.ToString());
             var context = new HostReplayContextDto(
                 HostConceptCatalog.StateOf(_concepts),
+                session.ExportReplayConfigurationDigest(),
+                phaseTrace,
+                preparationTrace,
                 HostConceptCatalog.Descriptors,
                 phaseGraph.Id,
                 phaseGraph.Phases.Select(node => new HostReplayPhaseNodeDto(

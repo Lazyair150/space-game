@@ -515,6 +515,8 @@ public sealed partial class AuthoritySession : IDisposable
     /// <summary>Deterministic digest of the authoritative internal replay log (diagnostics/host only).</summary>
     public string ExportReplayDigest() => _match.ExportReplay().FinalDigest;
 
+    public string ExportReplayConfigurationDigest() => _match.ExportReplay().ConfigurationDigest;
+
     // ---- Host-level composition/configuration operations --------------------------------
 
     public ProducerModuleInstance CreateProducer(int unitId, ProducerModuleDefinition definition)

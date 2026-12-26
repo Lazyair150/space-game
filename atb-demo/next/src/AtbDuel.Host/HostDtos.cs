@@ -83,6 +83,9 @@ public sealed record HostReplayExportDto(
 /// <summary>Viewer-safe concept signatures and graph declarations that explain a projected replay.</summary>
 public sealed record HostReplayContextDto(
     HostConceptStateDto Concepts,
+    string ConfigurationDigest,
+    IReadOnlyList<string> PhaseTrace,
+    IReadOnlyList<string> PreparationTrace,
     IReadOnlyList<HostConceptDescriptor> ConceptCatalog,
     string PhaseGraphId,
     IReadOnlyList<HostReplayPhaseNodeDto> PhaseNodes,

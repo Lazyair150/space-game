@@ -214,7 +214,12 @@ try {
       !replayExport.replay?.initialView || !replayExport.replay?.finalView || !Array.isArray(replayExport.replay?.events)) {
     throw new Error("Read-only replay endpoint returned an incomplete or importable document: " + JSON.stringify(replayExport));
   }
-  if (!replayExport.context?.concepts?.signatures?.phaseGraph ||
+  if (!replayExport.context?.configurationDigest ||
+      !replayExport.context.phaseTrace?.length ||
+      !replayExport.context.preparationTrace?.includes("PreparingPlayer0") ||
+      !replayExport.context.preparationTrace?.includes("PreparingPlayer1") ||
+      !replayExport.context.preparationTrace?.includes("Revealed") ||
+      !replayExport.context?.concepts?.signatures?.phaseGraph ||
       !replayExport.context.phaseGraphId ||
       !replayExport.context.phaseNodes?.length ||
       !replayExport.context.preparationProtocolId ||
