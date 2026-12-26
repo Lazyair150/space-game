@@ -96,7 +96,7 @@ internal sealed class HostTranscript
                 "collection.skill.create",
                 SkillInstanceId: instance.Id.Value,
                 SkillInstance: instance,
-                SkillInventoryOwner: owner));
+                Seat: owner));
         }
     }
 
