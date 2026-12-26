@@ -553,7 +553,7 @@ try {
           cell: slot.cell,
           currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
           characterSkillInstanceIds: slot.characterSkillInstanceIds ?? [],
-          libraryCount: (current.preparation?.view?.characterSkillLibraries ?? []).find(entry => entry.characterInstanceId === slot.characterInstanceId)?.instances?.length ?? 0,
+          libraryCount: current.preparation?.view?.skillInventory?.instances?.length ?? 0,
           savedLoadout: current.characterCollection?.characters?.find(item => item.characterInstanceId === slot.characterInstanceId)?.loadout ?? null,
           revision: current.preparation.view.revision
         };
@@ -566,8 +566,8 @@ try {
   if (saved.characterInstanceId !== createdCharacter.id || saved.roleId !== createdCharacter.roleId) throw new Error("Saved slot lost the character individual identity: " + JSON.stringify(saved));
   if (saved.currentWeaponId !== weapons.current || saved.reserveWeaponId !== weapons.reserve || saved.currentWeaponId === saved.reserveWeaponId) throw new Error("Saved slot did not keep the chosen weapon individuals: " + JSON.stringify({ saved, weapons }));
   if (saved.savedLoadout?.characterInstanceId !== createdCharacter.id || saved.savedLoadout?.currentWeaponId !== weapons.current) throw new Error("Composition did not write back to the owned character individual: " + JSON.stringify(saved));
-  if (!saved.libraryCount) throw new Error("Deployed character individual exposes no skill instance library: " + JSON.stringify(saved));
-  console.log("Slot persisted: character " + saved.characterInstanceId + ", weapons " + saved.currentWeaponId + "/" + saved.reserveWeaponId + ", " + saved.libraryCount + " skill instances owned by the individual.");
+  if (!saved.libraryCount) throw new Error("Active player seat exposes no independent skill inventory: " + JSON.stringify(saved));
+  console.log("Slot persisted: character " + saved.characterInstanceId + ", weapons " + saved.currentWeaponId + "/" + saved.reserveWeaponId + ", " + saved.libraryCount + " skill instances owned by the active seat.");
 
   // ---- 8. Skill instances and their automatic Jar tiers live in their own sub-panel. ----
   const skills = await evaluate(`(async () => {
@@ -611,7 +611,7 @@ try {
   if (!skills.tierThresholdsVisible) throw new Error("Skill tier archive does not expose automatic Jar thresholds: " + JSON.stringify(skills));
   if (!skills.emptyOrderState) throw new Error("An empty skill order collection is not rendered as an explicit absence state: " + JSON.stringify(skills));
   if (skills.manualLevelControl || skills.manualEffectProfileEditor) throw new Error("Skill levels must be derived from delivered Jars, not edited by hand: " + JSON.stringify(skills));
-  console.log("Skill instance archive verified: " + skills.skillCardCount + " instances owned by the individual, tiers derived from Jar totals (" + skills.groups.join(", ") + ").");
+  console.log("Skill instance archive verified: " + skills.skillCardCount + " seat-owned instances, tiers derived from Jar totals (" + skills.groups.join(", ") + ").");
 
   // ---- 9. Install the skill and confirm it round-trips through the Host. ----
   const installed = await evaluate(`(async () => {
@@ -1293,45 +1293,25 @@ try {
       throw new Error("An owned skill instance with no orders is not shown as a legal empty order slot.");
     }
     current = await (await fetch("/api/state")).json();
-    const p0Library = current.preparation?.view?.characterSkillLibraries?.find(item => item.characterInstanceId === p0FirstCharacterId);
-    const persistedEmptyOrderSkill = p0Library?.instances?.find(item => item.instanceId === emptyOrderSkillId);
+    const seatInventory = current.preparation?.view?.skillInventory;
+    const persistedEmptyOrderSkill = seatInventory?.instances?.find(item => item.instanceId === emptyOrderSkillId);
     if (!persistedEmptyOrderSkill || (persistedEmptyOrderSkill.orders ?? []).length !== 0) {
       throw new Error("Empty order configuration did not persist in the owned skill library: " + JSON.stringify(persistedEmptyOrderSkill));
     }
     console.log("Empty order slot verified: the skill instance remains owned and visible while its order list is genuinely empty.");
 
-    // A scroll transfer moves the concrete instance and its order list between character
-    // inventories; the definition catalog remains shared and is not mutated.
-    const transferTargetId = current.characterCollection?.characters
-      ?.find(character => character.characterInstanceId !== p0FirstCharacterId)?.characterInstanceId;
-    if (!transferTargetId) throw new Error("No second character individual is available to receive a skill scroll.");
-    const transferSelect = emptyOrderSkill.querySelector('select[aria-label^="将"]');
-    const transferButton = [...emptyOrderSkill.querySelectorAll("button")]
-      .find(node => node.textContent.trim() === "转移卷轴");
-    if (!transferSelect || ![...transferSelect.options].some(option => option.value === transferTargetId) || !transferButton) {
-      throw new Error("Skill instance card does not expose the explicit character-to-character transfer control.");
-    }
-    transferSelect.value = transferTargetId;
-    transferButton.click();
-    deadline = Date.now() + 15000;
-    let scrollTransferState = null;
-    while (Date.now() < deadline) {
-      scrollTransferState = await (await fetch("/api/state", { cache: "no-store" })).json();
-      const sourceLibrary = scrollTransferState.preparation?.view?.characterSkillLibraries
-        ?.find(item => item.characterInstanceId === p0FirstCharacterId);
-      const targetLibrary = scrollTransferState.preparation?.view?.characterSkillLibraries
-        ?.find(item => item.characterInstanceId === transferTargetId);
-      if (!sourceLibrary?.instances?.some(item => item.instanceId === emptyOrderSkillId)
-          && targetLibrary?.instances?.some(item => item.instanceId === emptyOrderSkillId)) break;
-      await sleep(100);
-    }
-    const transferredEmptyOrderSkill = scrollTransferState?.preparation?.view?.characterSkillLibraries
-      ?.find(item => item.characterInstanceId === transferTargetId)?.instances
+    // Skill ownership is seat-wide. The same instance remains in the inventory while its
+    // composition installation is independently managed by character/weapon slots.
+    const transferControls = [...emptyOrderSkill.querySelectorAll("button")]
+      .filter(node => node.textContent.trim() === "转移卷轴");
+    if (transferControls.length) throw new Error("Seat-owned skill inventory must not expose obsolete character-to-character transfer controls.");
+    current = await (await fetch("/api/state", { cache: "no-store" })).json();
+    const seatOwnedScroll = current.preparation?.view?.skillInventory?.instances
       ?.find(item => item.instanceId === emptyOrderSkillId);
-    if (!transferredEmptyOrderSkill || (transferredEmptyOrderSkill.orders ?? []).length !== 0) {
-      throw new Error("Web scroll transfer did not preserve the same empty-order instance in the target inventory: " + JSON.stringify(transferredEmptyOrderSkill));
+    if (!seatOwnedScroll || (seatOwnedScroll.orders ?? []).length !== 0) {
+      throw new Error("Seat-owned skill inventory did not preserve the same empty-order instance: " + JSON.stringify(seatOwnedScroll));
     }
-    console.log("Web skill-scroll transfer verified: the same instance ID moved to another character without inventing or sharing orders.");
+    console.log("Seat-owned skill inventory verified: skill identity and orders are independent of the character composition host.");
 
     // The newly created individual is unarmed and is deliberately assigned to P0 slot 0.
     // Switch to the no-unarmed ruleset so the first pending actor has no attack candidate.
