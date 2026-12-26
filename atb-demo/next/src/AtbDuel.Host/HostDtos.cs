@@ -147,6 +147,13 @@ public sealed class HostCharacterTransferRequest
     public string CharacterInstanceId { get; init; } = "";
 }
 
+public sealed class HostCharacterProfileUpdateRequest
+{
+    public long? Revision { get; init; }
+    public string CharacterInstanceId { get; init; } = "";
+    public CharacterInstanceProfile? Profile { get; init; }
+}
+
 public sealed class HostSkillInstanceCreateRequest
 {
     public long? Revision { get; init; }
@@ -179,7 +186,8 @@ public sealed record HostOwnedCharacterDto(
     string Name,
     string RoleId,
     string RoleName,
-    PreparationSlotSelection? Loadout);
+    PreparationSlotSelection? Loadout,
+    CharacterInstanceProfile? Profile = null);
 
 public sealed record HostCharacterCollectionDto(
     PlayerSide Owner,
