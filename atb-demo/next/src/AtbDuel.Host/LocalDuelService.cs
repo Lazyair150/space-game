@@ -820,7 +820,10 @@ public sealed class LocalDuelService : IDisposable
 
             if (result.Accepted)
             {
-                _transcript.RecordPrep(operation, request);
+                var normalizedSelection = operation == HostPreparationOperation.SetSlot && request.SlotIndex is { } recordedSlot
+                    ? _preparation?.GetSelection(seat, recordedSlot)
+                    : null;
+                _transcript.RecordPrep(operation, request, normalizedSelection);
             }
 
             return new HostPreparationResponse(operation, result.Accepted, result.Reject, null, Snapshot());
