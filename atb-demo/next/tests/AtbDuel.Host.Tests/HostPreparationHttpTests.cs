@@ -52,7 +52,7 @@ public sealed class HostPreparationHttpTests
             Assert.All(instanceIds, id => Assert.StartsWith($"character:{library.CharacterInstanceId}/skill:", id, StringComparison.Ordinal));
         });
         var initialSkillInstanceIds = initialSkillLibraries[0].Instances.Select(skill => skill.InstanceId).ToArray();
-        Assert.Equal(10, preparation.Roles.Count);
+        Assert.Equal(11, preparation.Roles.Count);
         Assert.Equal(22, preparation.Weapons.Count);
         Assert.NotEmpty(preparation.WeaponCategories);
         Assert.All(content.Document.Roles, role => Assert.NotNull(role.World));
