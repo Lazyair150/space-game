@@ -399,6 +399,53 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Worldless_role_keeps_configured_resource_modules_without_failing_match_compile()
+    {
+        var pack = Pack.Value;
+        var worldlessRole = pack.Roles.First(item => item.World is null);
+        var resourceRole = pack.Roles.First(item => item.World is not null);
+        var worldlessWeapon = pack.Weapons.First(item => worldlessRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var resourceWeapon = pack.Weapons.First(item => resourceRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var producer = pack.ProducerLibrary!.First(item => item.OutputKind == ProducerOutputKind.Liquid);
+        var workbench = pack.WorkbenchLibrary!.First();
+
+        var session = PreparationSession.Create(pack, 41UL);
+        var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
+            worldlessRole.Id,
+            0,
+            worldlessWeapon.Id,
+            null,
+            CharacterInstanceId: "char-worldless-modules",
+            CurrentWeaponInstanceId: "weapon-worldless-modules",
+            Producers: [new PreparationProducerSelection("producer-kept", producer, true)],
+            Workbenches: [new PreparationWorkbenchSelection("workbench-kept", workbench, true)],
+            ArmorIds: []));
+        Assert.True(saved.Accepted, saved.Reject.ToString());
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+
+        Assert.True(session.SetSlot(PlayerSide.Player1, session.Revision, 0, new PreparationSlotSelection(
+            resourceRole.Id,
+            0,
+            resourceWeapon.Id,
+            null,
+            CharacterInstanceId: "char-resource-role",
+            CurrentWeaponInstanceId: "weapon-resource-role")).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player1, session.Revision, 0, 4).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compiled = session.Compile();
+        Assert.True(compiled.Accepted, compiled.Reject.ToString());
+        using var authority = compiled.Session!;
+        var worldlessUnit = authority.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        Assert.Null(worldlessUnit.Domain);
+
+        var retained = session.GetSelection(PlayerSide.Player0, 0);
+        Assert.Equal("producer-kept", Assert.Single(retained.Producers!).Key);
+        Assert.Equal("workbench-kept", Assert.Single(retained.Workbenches!).Key);
+    }
+
+    [Fact]
     public void Compile_creates_order_modules_for_installed_skill_order_instances_only()
     {
         var pack = Pack.Value;
