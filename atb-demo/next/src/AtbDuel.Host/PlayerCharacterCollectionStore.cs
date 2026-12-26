@@ -29,7 +29,7 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
-    private const int CurrentSchemaVersion = 8;
+    private const int CurrentSchemaVersion = 9;
 
     private sealed record PersistedDocument(
         int SchemaVersion,
@@ -42,7 +42,10 @@ internal sealed class PlayerCharacterCollectionStore
     private sealed record PersistedCharacterSkillLibrary(string CharacterInstanceId, List<SkillInstance> Instances);
     private sealed record PersistedSeatSkillInventory(PlayerSide Owner, List<SkillInstance> Instances);
     private sealed record PersistedCharacterComposition(string CharacterInstanceId, PreparationSlotSelection Selection);
-    private sealed record PersistedWeaponInstance(string InstanceId, string DefinitionId);
+    private sealed record PersistedWeaponInstance(
+        string InstanceId,
+        string DefinitionId,
+        List<string?>? SkillSlotInstanceIds = null);
     private sealed record PersistedSeatWeaponInventory(PlayerSide Owner, List<PersistedWeaponInstance> Instances);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
@@ -271,7 +274,8 @@ internal sealed class PlayerCharacterCollectionStore
                 instance.Definition.Id,
                 instance.Definition.Name,
                 instance.Definition.Category,
-                instance.Definition.SkillSlotCapacity))
+                instance.Definition.SkillSlotCapacity,
+                GetWeaponSkillIds(instance)))
             .ToArray();
 
     public WeaponInstance CreateWeaponInstance(PlayerSide owner, string definitionId, string? instanceId = null)
@@ -484,7 +488,7 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
             return;
         }
-        if (document.SchemaVersion is not (4 or 5 or 6 or 7 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (4 or 5 or 6 or 7 or 8 or CurrentSchemaVersion))
         {
             PreserveArchive($"archive.schema.unsupported:{document.SchemaVersion}");
             SeedStarterCharacters();
@@ -493,7 +497,8 @@ internal sealed class PlayerCharacterCollectionStore
         var migratedProfileSchema = document.SchemaVersion == 4;
         var migratedSkillInventorySchema = document.SchemaVersion < 6;
         var migratedCompositionSchema = document.SchemaVersion < 7;
-        var migratedWeaponInventorySchema = document.SchemaVersion < CurrentSchemaVersion;
+        var migratedWeaponInventorySchema = document.SchemaVersion < 8;
+        var migratedWeaponSkillSchema = document.SchemaVersion < CurrentSchemaVersion;
 
         foreach (var character in document.Characters)
         {
@@ -908,7 +913,10 @@ internal sealed class PlayerCharacterCollectionStore
                 .ToList(),
             SeatWeaponInventories: _weaponInventories.OrderBy(pair => pair.Key)
                 .Select(pair => new PersistedSeatWeaponInventory(pair.Key, pair.Value.Instances
-                    .Select(instance => new PersistedWeaponInstance(instance.Id.Value, instance.Definition.Id))
+                    .Select(instance => new PersistedWeaponInstance(
+                        instance.Id.Value,
+                        instance.Definition.Id,
+                        instance.Skills.Slots.Select(slot => slot.InstalledSkillId?.Value).ToList()))
                     .ToList()))
                 .ToList());
         var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
