@@ -489,3 +489,47 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 - 对当前角色模板所有字段做最后一次“本体属性 vs 原型说明/默认装配”的逐字段判定。
 
 因此，阶段 0 已足以确认统一库存迁移的技术缺口与主要接入点，但以上未决领域语义必须作为 schema 6 设计约束显式保留，不能由实现者臆断。
+
+
+---
+
+## 8.11 第一阶段代码落地：席位级技能库存（2026-12-26）
+
+本节覆盖此前“Host 仍按 CharacterInstanceId 保存技能库”的状态描述；以当前分支实现为准。
+
+### 持久化与迁移
+
+- 当前存档版本升级为 **schema 6**。
+- `PersistedDocument.SeatSkillInventories` 保存 `PlayerSide -> SkillInstance[]`，每个席位恰有一份库存记录；技能实例 ID 与 Orders 仍保存在 SkillInstance 内。
+- schema 4/5 的 `CharacterSkillLibraries` 会按所属角色的 Owner 合并到对应席位库存。合并保留原 SkillInstanceId 和 Orders，不按 Definition 去重，不把多个同定义实例合并成一个。
+- 迁移时对跨席位/重复实例 ID、未知定义、非法库存记录进入 archive preservation；原档不会被静默覆盖。旧档缺少席位库存记录时才为该席位生成 starter inventory；schema 6 中显式保存的空库存会保持为空。
+- 新建角色不再自动复制整套技能实例。新存档初始化时每个席位各获得一套 starter scroll；之后新角色与现有角色共享同一席位库存。
+
+### Authority / Host 行为
+
+- `PreparationSession` 的库存状态已改为按 PlayerSide 持有 SkillLibrary；旧 `GetSkillInventory(seat, characterId)` 等入口仅作为兼容适配器，实际返回同一席位库存。
+- 新 `PreparationView.SkillInventory` 向当前准备席位提供库存；旧 `CharacterSkillLibraries` 投影保留空集合兼容，不再表达真实所有权。
+- 创建与删除技能卷轴的 API 不再要求 CharacterInstanceId；所有权由当前准备席位决定。技能订单配置直接修改席位库存中的实例。
+- 角色技能槽与武器技能槽都从同一席位库存解析实例；Authority 阻止同一 SkillInstanceId 同时安装到同一席位的多个角色/武器宿主。
+- 删除技能实例会从席位库存移除，并清理该席位所有角色/武器组合中的对应安装引用，以及持久化 Loadout 中的引用。
+- 旧的角色间技能卷轴转移操作已退役。旧转录中的 `collection.skill.transfer` 在 schema 6 合并库存语义下作为历史所有权键变更回放，不会复制或移动实例。
+- 新的技能创建/删除转录操作用现有 `Seat` 字段记录库存 Owner，回放按席位库存重建，不再伪装成角色所有权。
+- 角色跨席位转移不会把源席位的整份技能库存转给目标席位；当前 Store 会清除被转移角色 Loadout 中的技能安装引用，技能实例与 Orders 留在原席位库存。
+
+### Web 与验证
+
+- Web 技能面板读取 `view.skillInventory`，创建/删除请求不发送角色 ID；已移除角色间“转移卷轴”按钮。
+- Authority 测试覆盖同一实例不能重复安装、清除原安装后可在另一宿主重新安装、同定义实例订单互不覆盖。
+- Host 测试覆盖席位库存创建/删除、持久化、重启、跨角色安装关系、角色转移不转移席位库存。
+- Archive 测试覆盖 schema 5 角色技能库合并迁移到 schema 6 并保留实例 ID。
+- 完整 CI：`6dd3f879ecc704cda1d0aefab46302541ed6066f` 已通过（Debug/Release、Host 浏览器 E2E、准备工作台 E2E、全量 ATB 测试、独立性能预算、Windows Launcher Smoke）。
+
+### 仍未完成（不得误报为完整独立个体体系）
+
+1. 技能安装关系目前仍通过角色 Loadout 和 PreparationSession 的 Composition 保存；尚未迁移为独立持久化 Composition 表。
+2. Web 库存操作仍出现在准备阶段的技能面板中；尚未建立不依赖角色编辑上下文的独立技能库工作区。
+3. WeaponInstance 与 ArmorInstance 仍未进入席位级独立库存；武器候选仍来自 WeaponDefinition，防具仍以 ArmorDefinition ID 为主。
+4. 武器/防具个体 Profile、组合来源明细、有效属性预览和完整战斗快照仍待实现。
+5. 五种 JAR 的库存/配比目标语义仍未确定；当前单一 Shape/Liquid/Capacity 字段不得扩展成未经定义的五行数值机制。
+
+下一步：将 Character Loadout 中的安装关系抽离为独立 Composition 持久化记录，再把 WeaponInstance / ArmorInstance 迁移为席位级独立库存，组合只引用实例 ID。
