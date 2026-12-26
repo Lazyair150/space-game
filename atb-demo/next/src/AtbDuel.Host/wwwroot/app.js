@@ -3204,16 +3204,12 @@ function buildCharacterCollectionPanel(prep) {
   armorCreateRow.appendChild(createArmorButton);
   armorBox.appendChild(armorCreateRow);
   if (!armors.length) armorBox.appendChild(absentBox("防具库存为空。选择一个模板创建第一个防具个体。"));
-  const armorChannels = ["Strike", "Slash", "Wood", "Fire", "Earth", "Metal", "Water"];
   for (const armor of armors) {
     const item = el("div", "loadout-item");
     const detail = el("div", "loadout-item-main");
     const profile = {
       ...(armor.profile ?? {}),
-      channelResistances: armorChannels.map(channel => ({
-        channel,
-        bonusBasisPoints: (armor.profile?.channelResistances ?? []).find(entry => entry.channel === channel)?.bonusBasisPoints ?? 0,
-      })),
+      channelResistances: (armor.profile?.channelResistances ?? []).map(entry => ({ ...entry })),
     };
     detail.appendChild(el("strong", "", profile.name ?? armor.name));
     detail.appendChild(el("div", "loadout-sub", `模板 ${armor.definitionId} · 物理甲 ${profile.physicalArmor ?? 0} · 魔法甲 ${profile.magicArmor ?? 0}`));
@@ -3235,7 +3231,7 @@ function buildCharacterCollectionPanel(prep) {
     fields.appendChild(prepNumber("法术防御", profile.magicArmor ?? 0, value => { profile.magicArmor = value; }, 0));
     for (const resistance of profile.channelResistances) {
       fields.appendChild(prepNumber(`${prepChannelName(resistance.channel)} 抗性（基点）`, resistance.bonusBasisPoints,
-        value => { resistance.bonusBasisPoints = value; }, -10000));
+        value => { resistance.bonusBasisPoints = value; }, 1));
     }
     editor.appendChild(fields);
     const saveArmorProfile = button("保存防具个体属性", async () => {
