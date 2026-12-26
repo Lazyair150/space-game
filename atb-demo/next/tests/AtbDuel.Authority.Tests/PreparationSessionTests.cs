@@ -523,6 +523,8 @@ public sealed class PreparationSessionTests
 
         // The recipient may explicitly install the transferred scroll. Its original order must
         // compile under the same SkillInstanceId + OrderId, not under the shared definition.
+        var clearedSourceSlot = session.ClearSlot(PlayerSide.Player0, session.Revision, 0);
+        Assert.True(clearedSourceSlot.Accepted, clearedSourceSlot.Reject.ToString());
         var targetSelection = selection with
         {
             CharacterInstanceId = targetCharacterId,
