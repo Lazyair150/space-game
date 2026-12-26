@@ -110,12 +110,14 @@ public sealed record PreparationWeaponProfileSourceView(
     string InstanceId,
     bool IsCurrent,
     WeaponDefinition TemplateDefaults,
-    WeaponInstanceProfile IndividualValues);
+    WeaponInstanceProfile IndividualValues,
+    WeaponDefinition EffectiveValues);
 
 public sealed record PreparationArmorProfileSourceView(
     string InstanceId,
     ArmorDefinition TemplateDefaults,
-    ArmorInstanceProfile IndividualValues);
+    ArmorInstanceProfile IndividualValues,
+    ArmorInstanceProfile EffectiveValues);
 
 public sealed record PreparationInstalledSkillSourceView(
     string Slot,

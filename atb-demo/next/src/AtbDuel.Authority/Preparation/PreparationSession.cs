@@ -1202,7 +1202,7 @@ public sealed class PreparationSession
                 ?? WeaponInstanceProfile.FromDefinition(weaponDefinition);
             var effectiveWeapon = weaponProfile.ApplyTo(weaponDefinition);
             weaponProfileSources.Add(new PreparationWeaponProfileSourceView(
-                "当前武器", weaponInstanceId, true, weaponDefinition, weaponProfile));
+                "当前武器", weaponInstanceId, true, weaponDefinition, weaponProfile, effectiveWeapon));
             weaponTickModifier = effectiveWeapon.TickModifier;
             currentWeaponView = new PreparationWeaponAttributeSourceView(
                 weaponInstanceId,
@@ -1221,7 +1221,8 @@ public sealed class PreparationSession
             var reserveWeaponProfile = FindWeaponProfile(seatIndex, selection.ReserveWeaponInstanceId)
                 ?? WeaponInstanceProfile.FromDefinition(reserveWeaponDefinition);
             weaponProfileSources.Add(new PreparationWeaponProfileSourceView(
-                "备用武器", reserveWeaponInstanceId, false, reserveWeaponDefinition, reserveWeaponProfile));
+                "备用武器", reserveWeaponInstanceId, false, reserveWeaponDefinition, reserveWeaponProfile,
+                reserveWeaponProfile.ApplyTo(reserveWeaponDefinition)));
         }
 
         var equipped = new List<ArmorEquipment>();
@@ -1236,7 +1237,7 @@ public sealed class PreparationSession
                 var instance = new ArmorInstance(new ArmorInstanceId(armorInstanceId), registration.Definition, registration.Profile);
                 equipped.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equipped.Count + 1), instance));
                 armorProfileSources.Add(new PreparationArmorProfileSourceView(
-                    armorInstanceId, registration.Definition, registration.Profile));
+                    armorInstanceId, registration.Definition, registration.Profile, registration.Profile));
                 armorSources.Add(new PreparationArmorAttributeSourceView(
                     armorInstanceId,
                     registration.Profile.Name,
@@ -1254,7 +1255,7 @@ public sealed class PreparationSession
                 var instance = new ArmorInstance(new ArmorInstanceId(instanceId), definition);
                 equipped.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equipped.Count + 1), instance));
                 armorProfileSources.Add(new PreparationArmorProfileSourceView(
-                    instanceId, definition, instance.Profile));
+                    instanceId, definition, instance.Profile, instance.Profile));
                 armorSources.Add(new PreparationArmorAttributeSourceView(
                     instanceId, instance.Profile.Name, instance.Profile.PhysicalArmor, instance.Profile.MagicArmor));
             }

@@ -2352,6 +2352,16 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
           `角色模板：${characterTemplate.name} · HP ${characterTemplate.maxHp} · 节拍 ${characterTemplate.baseTick} · 物攻 ${characterTemplate.physicalAttack} · 法攻 ${characterTemplate.magicAttack} · 技能槽 ${characterTemplate.skillSlotCapacity} · 武器类别 ${(characterTemplate.weaponCategories ?? []).join("、")}`));
         sourceDetails.appendChild(el("div", "loadout-detail",
           `角色个体：HP ${characterIndividual.maxHp} · 节拍 ${characterIndividual.baseTick} · 物攻 ${characterIndividual.physicalAttack} · 法攻 ${characterIndividual.magicAttack} · 技能槽 ${characterIndividual.skillSlotCapacity} · 武器类别 ${(characterIndividual.weaponCategories ?? []).join("、")}`));
+        const templateWorld = characterTemplate.world;
+        const individualWorld = characterIndividual.resourceWorld;
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `角色资源模板：${templateWorld ? prepShapeName(prep, templateWorld.shape.value ?? templateWorld.shape) + " · " + templateWorld.liquid + " · 容量 " + templateWorld.resourceZoneInitialCapacity : "无资源域"}`));
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `角色资源个体：${individualWorld ? prepShapeName(prep, individualWorld.shapeId) + " · " + individualWorld.liquid + " · 容量 " + individualWorld.resourceZoneInitialCapacity : "无资源域"}`));
+        for (const stock of individualWorld?.jarStocks ?? []) {
+          sourceDetails.appendChild(el("div", "loadout-detail",
+            `角色个体库存：${prepShapeName(prep, stock.shapeId)} · ${stock.liquid} × ${stock.count}`));
+        }
       }
 
       const formatWeaponPanel = panel => (panel ?? [])
@@ -2363,10 +2373,13 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
       for (const source of effective.weaponProfileSources ?? []) {
         const template = source.templateDefaults;
         const individual = source.individualValues;
+        const effectiveWeapon = source.effectiveValues;
         sourceDetails.appendChild(el("div", "loadout-detail",
-          `${source.slot}（${source.instanceId}）模板：${template.name} · ${template.hitCount} 段 · 射程 ${template.range} · Tick ${template.tickModifier} · ${template.attackKind} · 物/法系数 ${template.physicalCoefficientBasisPoints}/${template.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(template.damagePanel)} · 段倍率 ${formatSegmentMultipliers(template.segmentMultipliersBasisPoints)}`));
+          `${source.slot}（${source.instanceId}）模板：${template.name} · 类别 ${template.category} · 技能槽 ${template.skillSlotCapacity} · ${template.hitCount} 段 · 射程 ${template.range} · Tick ${template.tickModifier} · ${template.attackKind} · 物/法系数 ${template.physicalCoefficientBasisPoints}/${template.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(template.damagePanel)} · 段倍率 ${formatSegmentMultipliers(template.segmentMultipliersBasisPoints)}`));
         sourceDetails.appendChild(el("div", "loadout-detail",
-          `${source.slot}个体：${individual.name} · ${individual.hitCount} 段 · 射程 ${individual.range} · Tick ${individual.tickModifier} · ${individual.attackKind} · 物/法系数 ${individual.physicalCoefficientBasisPoints}/${individual.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(individual.damagePanel)} · 段倍率 ${formatSegmentMultipliers(individual.segmentMultipliersBasisPoints)}`));
+          `${source.slot}个体：${individual.name} · 技能槽 ${individual.skillSlotCapacity} · ${individual.hitCount} 段 · 射程 ${individual.range} · Tick ${individual.tickModifier} · ${individual.attackKind} · 物/法系数 ${individual.physicalCoefficientBasisPoints}/${individual.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(individual.damagePanel)} · 段倍率 ${formatSegmentMultipliers(individual.segmentMultipliersBasisPoints)}`));
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `${source.slot}最终生效：${effectiveWeapon.name} · 类别 ${effectiveWeapon.category} · ${effectiveWeapon.hitCount} 段 · 射程 ${effectiveWeapon.range} · Tick ${effectiveWeapon.tickModifier} · ${effectiveWeapon.attackKind} · 面板 ${formatWeaponPanel(effectiveWeapon.damagePanel)} · 段倍率 ${formatSegmentMultipliers(effectiveWeapon.segmentMultipliersBasisPoints)}`));
       }
 
       const formatArmorResistances = values => (values ?? [])
@@ -2379,6 +2392,8 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
           `防具模板（${source.instanceId}）：${template.name} · 物防 ${template.physicalArmor} · 法防 ${template.magicArmor} · 通道 ${formatArmorResistances(template.channelResistances)}`));
         sourceDetails.appendChild(el("div", "loadout-detail",
           `防具个体（${source.instanceId}）：${individual.name} · 物防 ${individual.physicalArmor} · 法防 ${individual.magicArmor} · 通道 ${formatArmorResistances(individual.channelResistances)}`));
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `防具最终生效（${source.instanceId}）：物防 ${source.effectiveValues.physicalArmor} · 法防 ${source.effectiveValues.magicArmor} · 通道 ${formatArmorResistances(source.effectiveValues.channelResistances)}`));
       }
 
       for (const source of effective.installedSkillSources ?? []) {
