@@ -216,8 +216,7 @@ public sealed class PreparationSessionTests
         var otherFloor = (int)pack.Skills.Single(item => item.Id == other.DefinitionId).PowerTiers!.Min(tier => tier.MinimumTotalJars);
         Assert.True(session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, other.Id.Value,
             [new SkillOrderInstance("o-other", [new OrderRequirement(Wood, LiquidKind.Yin, otherFloor)])]).Accepted);
-        Assert.Equal(3, session.GetCurrentView().CharacterSkillLibraries!
-            .Single(item => item.CharacterInstanceId == "char-1")
+        Assert.Equal(3, session.GetCurrentView().SkillInventory!
             .Instances.Single(item => item.InstanceId == skill.Id.Value).Orders.Count);
 
         var otherLiquid = Pack.Value.Roles[0].World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
