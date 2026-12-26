@@ -134,6 +134,16 @@ public sealed class HostPreparationHttpTests
                 Assert.Equal(expectedRange, updatedWeapon.Profile!.Range);
                 Assert.Equal(originalProfile.TickModifier - 1, updatedWeapon.Profile.TickModifier);
                 Assert.Equal(definition.Name, Assert.Single(updated.Preparation!.Weapons, item => item.Id == definitionId).Name);
+
+                var sibling = await PostAsync<HostStateDto>(host.Client, "/api/collection/weapon/create", new
+                {
+                    revision = updated.Preparation!.View.Revision,
+                    definitionId,
+                });
+                var retainedAfterInventoryRebuild = Assert.Single(sibling.CharacterCollection!.Weapons!,
+                    item => item.InstanceId == weaponInstanceId);
+                Assert.Equal(expectedName, retainedAfterInventoryRebuild.Profile!.Name);
+                Assert.Equal(expectedRange, retainedAfterInventoryRebuild.Profile.Range);
             }
 
             using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
@@ -932,13 +942,23 @@ public sealed class HostPreparationHttpTests
                     item.DefinitionId == definition.Id && item.InstanceId != deletedWeaponId);
                 retainedWeaponId = secondWeapon.InstanceId;
                 Assert.NotEqual(deletedWeaponId, retainedWeaponId);
-                weaponSkillId = second.Preparation!.View.SkillInventory!.Instances
+                var profiledSecond = await PostAsync<HostStateDto>(client, "/api/collection/weapon/profile", new
+                {
+                    revision = second.Preparation!.View.Revision,
+                    weaponInstanceId = retainedWeaponId,
+                    profile = secondWeapon.Profile! with
+                    {
+                        Name = "Inventory stable profile",
+                        Range = secondWeapon.Profile.Range + 1,
+                    },
+                });
+                weaponSkillId = profiledSecond.Preparation!.View.SkillInventory!.Instances
                     .First(item => item.Kind == SkillKind.Weapon).InstanceId;
 
                 var installed = await PostPreparationAsync(client, new
                 {
                     operation = "SetSlot",
-                    revision = second.Preparation!.View.Revision,
+                    revision = profiledSecond.Preparation!.View.Revision,
                     slotIndex = 0,
                     selection = new
                     {
@@ -955,6 +975,7 @@ public sealed class HostPreparationHttpTests
                 var equippedWeapon = Assert.Single(installed.State.CharacterCollection!.Weapons!,
                     item => item.InstanceId == retainedWeaponId);
                 Assert.Equal([weaponSkillId], equippedWeapon.SkillInstanceIds);
+                Assert.Equal("Inventory stable profile", equippedWeapon.Profile!.Name);
 
                 var blockedDelete = await PostRawAsync(client, "/api/collection/weapon/delete", new
                 {
@@ -973,6 +994,7 @@ public sealed class HostPreparationHttpTests
                 var retainedAfterUninstall = Assert.Single(cleared.State.CharacterCollection!.Weapons!,
                     item => item.InstanceId == retainedWeaponId);
                 Assert.Equal([weaponSkillId], retainedAfterUninstall.SkillInstanceIds);
+                Assert.Equal("Inventory stable profile", retainedAfterUninstall.Profile!.Name);
 
                 var deleted = await PostAsync<HostStateDto>(client, "/api/collection/weapon/delete", new
                 {
@@ -987,6 +1009,7 @@ public sealed class HostPreparationHttpTests
             var restored = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
             var restoredWeapon = Assert.Single(restored.CharacterCollection!.Weapons!, item => item.InstanceId == retainedWeaponId);
             Assert.Equal([weaponSkillId], restoredWeapon.SkillInstanceIds);
+            Assert.Equal("Inventory stable profile", restoredWeapon.Profile!.Name);
             Assert.DoesNotContain(restored.CharacterCollection.Weapons!, item => item.InstanceId == deletedWeaponId);
 
             var deleteSkill = await PostAsync<HostStateDto>(restarted.Client, "/api/collection/skill/delete", new
@@ -997,6 +1020,7 @@ public sealed class HostPreparationHttpTests
             var weaponAfterSkillDelete = Assert.Single(deleteSkill.CharacterCollection!.Weapons!,
                 item => item.InstanceId == retainedWeaponId);
             Assert.Empty(weaponAfterSkillDelete.SkillInstanceIds);
+            Assert.Equal("Inventory stable profile", weaponAfterSkillDelete.Profile!.Name);
         }
         finally
         {
