@@ -1767,7 +1767,6 @@ async function deleteSkillInstance(characterInstanceId, skillInstanceId) {
 async function transferSkillInstance(sourceCharacterInstanceId, targetCharacterInstanceId, skillInstanceId) {
   const view = state.preparation?.view;
   if (!view || busy || !targetCharacterInstanceId) return;
-  if (!window.confirm("将这份技能卷轴转移给目标角色？卷轴 ID 和全部订单会保持不变；源角色已安装槽位会卸下，未保存的槽位编辑会关闭。")) return;
   busy = true;
   try {
     state = await requestJson(API.transferSkillInstance, {
