@@ -1371,20 +1371,23 @@ public sealed class LocalDuelService : IDisposable
         return state;
     }
 
-    private void RestoreSkillInventories() => RestoreSkillInventories(_preparation);
+    private void RestoreSkillInventories() => RestoreSkillInventories(_preparation, _characterCollection);
 
     private void RestoreSkillInventories(PreparationSession? preparation)
+        => RestoreSkillInventories(preparation, _characterCollection);
+
+    private static void RestoreSkillInventories(
+        PreparationSession? preparation,
+        PlayerCharacterCollectionStore collection)
     {
         if (preparation is null)
             return;
 
         foreach (var seat in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            var libraries = _characterCollection.GetSkillLibraries(seat);
+            var libraries = collection.GetSkillLibraries(seat);
             if (libraries.Count > 0)
-            {
                 preparation.RestoreSkillLibraries(seat, libraries);
-            }
         }
     }
 
