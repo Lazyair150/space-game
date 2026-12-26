@@ -341,6 +341,64 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Compile_preserves_module_configuration_that_does_not_match_the_role_resource_domain()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.First(item => item.World is not null);
+        var otherRole = pack.Roles.First(item => item.Id != role.Id && item.World is not null);
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var otherWeapon = pack.Weapons.First(item => otherRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var otherLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
+        var producer = pack.ProducerLibrary!.First(item => item.OutputKind == ProducerOutputKind.Liquid)
+            with { Liquid = otherLiquid };
+        var shape = pack.Shapes.First(item => item.Id != role.World.Shape);
+        var workbench = pack.WorkbenchLibrary!.First() with
+        {
+            Slot = WorkbenchSlot.Main,
+            MainShapes = [shape.Id],
+            ExtraShapes = [],
+            AcceptedLiquids = [otherLiquid],
+            StoredLiquidType = otherLiquid,
+        };
+
+        var session = PreparationSession.Create(pack, 37UL);
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
+            role.Id,
+            0,
+            weapon.Id,
+            null,
+            CharacterInstanceId: "char-domain-independent",
+            CurrentWeaponInstanceId: "weapon-domain-independent",
+            Producers: [new PreparationProducerSelection("producer-independent", producer, true)],
+            Workbenches: [new PreparationWorkbenchSelection("workbench-independent", workbench, true)],
+            ArmorIds: [])).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+
+        Assert.True(session.SetSlot(PlayerSide.Player1, session.Revision, 0, new PreparationSlotSelection(
+            otherRole.Id,
+            0,
+            otherWeapon.Id,
+            null,
+            CharacterInstanceId: "char-other-domain",
+            CurrentWeaponInstanceId: "weapon-other-domain")).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player1, session.Revision, 0, 4).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compiled = session.Compile();
+        Assert.True(compiled.Accepted, compiled.Reject.ToString());
+        using var authority = compiled.Session!;
+        var own = authority.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        var producerInstance = Assert.IsType<ProducerModuleInstance>(own.Domain!.Modules.Single(item => item.Kind == ModuleKind.Producer));
+        var workbenchInstance = Assert.IsType<WorkbenchModuleInstance>(own.Domain.Modules.Single(item => item.Kind == ModuleKind.Workbench));
+
+        Assert.Equal(otherLiquid, producerInstance.Definition.Liquid);
+        Assert.Equal([shape.Id], workbenchInstance.Definition.MainShapes);
+        Assert.Equal([otherLiquid], workbenchInstance.Definition.AcceptedLiquids);
+        Assert.Equal(otherLiquid, workbenchInstance.Definition.StoredLiquidType);
+    }
+
+    [Fact]
     public void Compile_creates_order_modules_for_installed_skill_order_instances_only()
     {
         var pack = Pack.Value;
