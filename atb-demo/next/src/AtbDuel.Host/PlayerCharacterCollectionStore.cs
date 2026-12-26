@@ -350,14 +350,24 @@ internal sealed class PlayerCharacterCollectionStore
         CharacterInstanceProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        if (_archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; profile edits are disabled until it is repaired.");
         if (!TryGet(owner, characterInstanceId, out var character))
             throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
         var normalized = profile.Validate(_roles[character.RoleId], _shapes, _weaponCategoryIds);
         var updated = character with { Profile = normalized };
         _ = updated.Instance;
         _characters[characterInstanceId] = updated;
-        Save();
-        return updated;
+        try
+        {
+            Save();
+            return updated;
+        }
+        catch
+        {
+            _characters[characterInstanceId] = character;
+            throw;
+        }
     }
 
     private void Load()
