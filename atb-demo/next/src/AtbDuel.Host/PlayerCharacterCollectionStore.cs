@@ -29,14 +29,16 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
-    private const int CurrentSchemaVersion = 5;
+    private const int CurrentSchemaVersion = 6;
 
     private sealed record PersistedDocument(
         int SchemaVersion,
         List<PlayerOwnedCharacterProfile> Characters,
-        List<PersistedCharacterSkillLibrary>? CharacterSkillLibraries = null);
+        List<PersistedCharacterSkillLibrary>? CharacterSkillLibraries = null,
+        List<PersistedSeatSkillInventory>? SeatSkillInventories = null);
 
     private sealed record PersistedCharacterSkillLibrary(string CharacterInstanceId, List<SkillInstance> Instances);
+    private sealed record PersistedSeatSkillInventory(PlayerSide Owner, List<SkillInstance> Instances);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -49,8 +51,12 @@ internal sealed class PlayerCharacterCollectionStore
     private readonly IReadOnlyDictionary<string, SkillDefinition> _skillDefinitions;
     private readonly IReadOnlyCollection<string> _weaponCategoryIds;
     private readonly ShapeCatalog _shapes;
-    // Skill individuals belong to character individuals; the library is keyed by character instance id.
-    private readonly Dictionary<string, List<SkillInstance>> _skillLibraries = new(StringComparer.Ordinal);
+    // Skill individuals belong to the player seat. Character/weapon compositions store references only.
+    private readonly Dictionary<PlayerSide, List<SkillInstance>> _skillInventories = new()
+    {
+        [PlayerSide.Player0] = [],
+        [PlayerSide.Player1] = [],
+    };
     private readonly string? _path;
     private bool _archivePreserved;
     private bool _suppressWrites;
@@ -123,11 +129,10 @@ internal sealed class PlayerCharacterCollectionStore
         ArgumentNullException.ThrowIfNull(content);
         var copy = new PlayerCharacterCollectionStore(content, persistent: false, suppressWrites: true);
         copy._characters.Clear();
-        copy._skillLibraries.Clear();
         foreach (var pair in _characters)
             copy._characters.Add(pair.Key, pair.Value);
-        foreach (var pair in _skillLibraries)
-            copy._skillLibraries.Add(pair.Key, pair.Value.ToList());
+        foreach (var pair in _skillInventories)
+            copy._skillInventories[pair.Key] = pair.Value.ToList();
         copy._archivePreserved = _archivePreserved;
         copy.LoadWarning = LoadWarning;
         return copy;
@@ -156,57 +161,78 @@ internal sealed class PlayerCharacterCollectionStore
         if (character.Owner != from)
             throw new InvalidOperationException($"Character '{characterInstanceId}' is not owned by {from}.");
 
-        var transferred = character with { Owner = to };
+        // Seat-owned skill scrolls do not follow a character transfer. Detach the old seat's
+        // installation references while preserving the scroll instances in the source inventory.
+        var loadout = character.Loadout is null ? null : character.Loadout with
+        {
+            CharacterSkillInstanceIds = [],
+            CurrentWeaponSkillInstanceIds = [],
+            ReserveWeaponSkillInstanceIds = [],
+        };
+        var transferred = character with { Owner = to, Loadout = loadout };
         _characters[characterInstanceId] = transferred;
         Save();
         return transferred;
     }
 
-    /// <summary>Per-character skill libraries owned by one seat, keyed by character instance id.</summary>
-    public IReadOnlyDictionary<string, SkillLibrary> GetSkillLibraries(PlayerSide owner)
-    {
-        var result = new Dictionary<string, SkillLibrary>(StringComparer.Ordinal);
-        foreach (var character in _characters.Values.Where(character => character.Owner == owner))
-        {
-            if (_skillLibraries.TryGetValue(character.CharacterInstanceId, out var instances))
-            {
-                result[character.CharacterInstanceId] = new SkillLibrary(instances);
-            }
-        }
+    /// <summary>Returns the one skill inventory owned by a player seat.</summary>
+    public SkillLibrary GetSkillInventory(PlayerSide owner)
+        => new(_skillInventories[owner]);
 
-        return result;
+    public IReadOnlyDictionary<string, SkillLibrary> GetSkillLibraries(PlayerSide owner)
+        => new Dictionary<string, SkillLibrary>(StringComparer.Ordinal)
+        {
+            [$"seat:{owner}"] = GetSkillInventory(owner),
+        };
+
+    public bool TryGetSkillInventory(PlayerSide owner, out SkillLibrary library)
+    {
+        library = GetSkillInventory(owner);
+        return true;
     }
 
-    public bool TryGetCharacterSkillLibrary(string characterInstanceId, out SkillLibrary library)
+    public void SaveSkillInventory(PlayerSide owner, SkillLibrary library)
     {
-        if (_characters.ContainsKey(characterInstanceId)
-            && _skillLibraries.TryGetValue(characterInstanceId, out var instances))
+        ArgumentNullException.ThrowIfNull(library);
+        if (_archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; skill inventory edits are disabled until it is repaired.");
+        var instances = library.Instances.Select(instance => instance.Validate()).ToList();
+        var otherSeat = owner == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
+        var otherIds = _skillInventories[otherSeat].Select(instance => instance.Id).ToHashSet();
+        var seen = new HashSet<SkillInstanceId>();
+        foreach (var instance in instances)
         {
-            library = new SkillLibrary(instances);
-            return true;
+            if (!_skillDefinitions.TryGetValue(instance.DefinitionId, out var definition)
+                || definition.Kind != instance.Kind)
+                throw new InvalidOperationException($"Skill instance '{instance.Id}' references an unknown or incompatible skill definition.");
+            if (!seen.Add(instance.Id) || otherIds.Contains(instance.Id))
+                throw new InvalidOperationException($"Skill instance '{instance.Id}' is already owned by another inventory.");
         }
 
+        var previous = _skillInventories[owner];
+        _skillInventories[owner] = instances;
+        try { Save(); }
+        catch { _skillInventories[owner] = previous; throw; }
+    }
+
+    // Compatibility adapter for older Host routes: the character ID identifies the seat only;
+    // it does not own or partition the returned inventory.
+    public bool TryGetCharacterSkillLibrary(string characterInstanceId, out SkillLibrary library)
+    {
+        if (_characters.TryGetValue(characterInstanceId, out var character))
+        {
+            library = GetSkillInventory(character.Owner);
+            return true;
+        }
         library = null!;
         return false;
     }
 
     public void SaveCharacterSkillLibrary(string characterInstanceId, SkillLibrary library)
     {
-        ArgumentNullException.ThrowIfNull(library);
-        if (!_characters.ContainsKey(characterInstanceId))
+        if (!_characters.TryGetValue(characterInstanceId, out var character))
             throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist in the collection.");
-        var instances = library.Instances.ToList();
-        foreach (var instance in instances)
-        {
-            if (!_skillDefinitions.ContainsKey(instance.DefinitionId))
-                throw new InvalidOperationException($"Skill instance '{instance.Id}' references an unknown skill definition.");
-            if (_skillLibraries.Any(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
-                && pair.Value.Any(existing => existing.Id == instance.Id)))
-                throw new InvalidOperationException($"Skill instance '{instance.Id}' is already owned by another character.");
-        }
-
-        _skillLibraries[characterInstanceId] = instances;
-        Save();
+        SaveSkillInventory(character.Owner, library);
     }
 
     /// <summary>
@@ -215,77 +241,31 @@ internal sealed class PlayerCharacterCollectionStore
     /// </summary>
     public bool IsSkillInstanceUniquelyHeldBy(string characterInstanceId, SkillInstanceId skillInstanceId)
     {
-        var holders = _skillLibraries
-            .Where(pair => pair.Value.Any(instance => instance.Id == skillInstanceId))
-            .Select(pair => pair.Key)
-            .ToArray();
-        return holders.Length == 1
-            && string.Equals(holders[0], characterInstanceId, StringComparison.Ordinal);
+        return _characters.TryGetValue(characterInstanceId, out var character)
+            && _skillInventories[character.Owner].Count(instance => instance.Id == skillInstanceId) == 1;
     }
 
+    [Obsolete("Skill instances are seat-owned; they cannot be transferred between character inventories.")]
     public void TransferSkillInstance(string sourceCharacterInstanceId, string targetCharacterInstanceId, SkillInstanceId skillInstanceId)
-    {
-        if (string.IsNullOrWhiteSpace(sourceCharacterInstanceId)
-            || string.IsNullOrWhiteSpace(targetCharacterInstanceId)
-            || string.Equals(sourceCharacterInstanceId, targetCharacterInstanceId, StringComparison.Ordinal))
-            throw new ArgumentException("A scroll transfer requires two different character individuals.");
-        if (!_characters.TryGetValue(sourceCharacterInstanceId, out var sourceCharacter)
-            || !_characters.ContainsKey(targetCharacterInstanceId))
-            throw new InvalidOperationException("Both source and target characters must belong to the active collection.");
-        if (!_skillLibraries.TryGetValue(sourceCharacterInstanceId, out var sourceInstances)
-            || !_skillLibraries.TryGetValue(targetCharacterInstanceId, out var targetInstances))
-            throw new InvalidOperationException("Both characters must have a skill inventory.");
-
-        var source = new SkillLibrary(sourceInstances);
-        var target = new SkillLibrary(targetInstances);
-        if (!source.TryGet(skillInstanceId, out var instance))
-            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not held by the source character.");
-        if (target.Contains(skillInstanceId)
-            || _skillLibraries.Any(pair => !string.Equals(pair.Key, sourceCharacterInstanceId, StringComparison.Ordinal)
-                && !string.Equals(pair.Key, targetCharacterInstanceId, StringComparison.Ordinal)
-                && pair.Value.Any(existing => existing.Id == skillInstanceId)))
-            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is already held by another inventory.");
-
-        _skillLibraries[sourceCharacterInstanceId] = source.Remove(skillInstanceId).Instances.ToList();
-        _skillLibraries[targetCharacterInstanceId] = target.Add(instance).Instances.ToList();
-        if (sourceCharacter.Loadout is { } loadout)
-        {
-            static IReadOnlyList<string> Without(IReadOnlyList<string>? ids, string removed)
-                => (ids ?? []).Where(id => !string.Equals(id, removed, StringComparison.Ordinal)).ToArray();
-
-            _characters[sourceCharacterInstanceId] = sourceCharacter with
-            {
-                Loadout = loadout with
-                {
-                    CharacterSkillInstanceIds = Without(loadout.CharacterSkillInstanceIds, skillInstanceId.Value),
-                    CurrentWeaponSkillInstanceIds = Without(loadout.CurrentWeaponSkillInstanceIds, skillInstanceId.Value),
-                    ReserveWeaponSkillInstanceIds = Without(loadout.ReserveWeaponSkillInstanceIds, skillInstanceId.Value),
-                },
-            };
-        }
-
-        Save();
-    }
+        => throw new InvalidOperationException("Skill instances belong to the player seat inventory. Install or uninstall the instance instead of transferring it between characters.");
 
     public void RemoveSkillInstance(string characterInstanceId, SkillInstanceId skillInstanceId)
     {
         if (string.IsNullOrWhiteSpace(characterInstanceId)
             || !_characters.TryGetValue(characterInstanceId, out var character))
             throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist in the collection.");
-        if (!_skillLibraries.TryGetValue(characterInstanceId, out var instances))
-            throw new InvalidOperationException($"Character '{characterInstanceId}' has no skill inventory.");
-
-        var library = new SkillLibrary(instances);
+        var library = GetSkillInventory(character.Owner);
         if (!library.Contains(skillInstanceId))
-            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' does not belong to character '{characterInstanceId}'.");
+            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not in the owning seat inventory.");
 
-        _skillLibraries[characterInstanceId] = library.Remove(skillInstanceId).Instances.ToList();
-        if (character.Loadout is { } loadout)
+        SaveSkillInventory(character.Owner, library.Remove(skillInstanceId));
+        foreach (var owned in _characters.Values.Where(item => item.Owner == character.Owner).ToArray())
         {
+            if (owned.Loadout is not { } loadout)
+                continue;
             static IReadOnlyList<string> Without(IReadOnlyList<string>? ids, string removed)
                 => (ids ?? []).Where(id => !string.Equals(id, removed, StringComparison.Ordinal)).ToArray();
-
-            _characters[characterInstanceId] = character with
+            _characters[owned.CharacterInstanceId] = owned with
             {
                 Loadout = loadout with
                 {
@@ -295,7 +275,6 @@ internal sealed class PlayerCharacterCollectionStore
                 },
             };
         }
-
         Save();
     }
 
@@ -314,9 +293,6 @@ internal sealed class PlayerCharacterCollectionStore
             id, owner, role.Id, displayName, null, CharacterInstanceProfile.FromDefinition(role));
         _ = character.Instance;
         _characters.Add(id, character);
-        _skillLibraries[id] = CharacterSkillLibrary
-            .BuildFresh(new CharacterInstanceId(id), _skillDefinitions.Values)
-            .Instances.ToList();
         Save();
         return character;
     }
@@ -380,13 +356,14 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
             return;
         }
-        if (document.SchemaVersion is not (4 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (4 or 5 or CurrentSchemaVersion))
         {
             PreserveArchive($"archive.schema.unsupported:{document.SchemaVersion}");
             SeedStarterCharacters();
             return;
         }
         var migratedProfileSchema = document.SchemaVersion == 4;
+        var migratedSkillInventorySchema = document.SchemaVersion < CurrentSchemaVersion;
 
         foreach (var character in document.Characters)
         {
@@ -449,36 +426,59 @@ internal sealed class PlayerCharacterCollectionStore
         }
 
         var claimedSkillInstanceIds = new HashSet<SkillInstanceId>();
-        foreach (var persisted in document.CharacterSkillLibraries ?? [])
+        if (document.SchemaVersion == CurrentSchemaVersion)
         {
-            if (persisted is null
-                || string.IsNullOrWhiteSpace(persisted.CharacterInstanceId)
-                || !_characters.ContainsKey(persisted.CharacterInstanceId)
-                || _skillLibraries.ContainsKey(persisted.CharacterInstanceId))
+            foreach (var persisted in document.SeatSkillInventories ?? [])
             {
-                PreserveArchive("archive.skillLibrary.invalid");
-                continue;
+                if (persisted is null || !Enum.IsDefined(persisted.Owner)
+                    || _skillInventories[persisted.Owner].Count > 0)
+                {
+                    PreserveArchive("archive.skillInventory.invalid");
+                    continue;
+                }
+                var raw = persisted.Instances ?? [];
+                var valid = raw.Where(instance => instance is not null
+                    && _skillDefinitions.TryGetValue(instance.DefinitionId, out var definition)
+                    && definition.Kind == instance.Kind
+                    && claimedSkillInstanceIds.Add(instance.Id)).ToArray();
+                if (valid.Length != raw.Count)
+                    PreserveArchive("archive.skillInstance.unknownOrDuplicated");
+                try
+                {
+                    _skillInventories[persisted.Owner] = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, valid).Instances.ToList();
+                }
+                catch (ArgumentException)
+                {
+                    PreserveArchive("archive.skillInventory.invalid");
+                }
             }
-
-            var raw = persisted.Instances ?? [];
-            var valid = raw
-                .Where(instance => instance is not null
-                    && _skillDefinitions.ContainsKey(instance.DefinitionId)
-                    && claimedSkillInstanceIds.Add(instance.Id))
-                .ToArray();
-            if (valid.Length != raw.Count)
+        }
+        else
+        {
+            foreach (var persisted in document.CharacterSkillLibraries ?? [])
             {
-                PreserveArchive("archive.skillInstance.unknownOrDuplicated");
-            }
-
-            try
-            {
-                var library = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, valid);
-                _skillLibraries.Add(persisted.CharacterInstanceId, library.Instances.ToList());
-            }
-            catch (ArgumentException)
-            {
-                PreserveArchive("archive.skillLibrary.invalid");
+                if (persisted is null || string.IsNullOrWhiteSpace(persisted.CharacterInstanceId)
+                    || !_characters.TryGetValue(persisted.CharacterInstanceId, out var character))
+                {
+                    PreserveArchive("archive.skillLibrary.invalid");
+                    continue;
+                }
+                var raw = persisted.Instances ?? [];
+                var valid = raw.Where(instance => instance is not null
+                    && _skillDefinitions.TryGetValue(instance.DefinitionId, out var definition)
+                    && definition.Kind == instance.Kind
+                    && claimedSkillInstanceIds.Add(instance.Id)).ToArray();
+                if (valid.Length != raw.Count)
+                    PreserveArchive("archive.skillInstance.unknownOrDuplicated");
+                var merged = _skillInventories[character.Owner].Concat(valid).ToArray();
+                try
+                {
+                    _skillInventories[character.Owner] = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, merged).Instances.ToList();
+                }
+                catch (ArgumentException)
+                {
+                    PreserveArchive("archive.skillInventory.invalid");
+                }
             }
         }
 
@@ -487,8 +487,8 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
         }
 
-        ReconcileSkillLibraries();
-        if (migratedProfileSchema && !_archivePreserved)
+        ReconcileSkillInventories();
+        if ((migratedProfileSchema || migratedSkillInventorySchema) && !_archivePreserved)
             Save();
     }
 
@@ -498,37 +498,24 @@ internal sealed class PlayerCharacterCollectionStore
         LoadWarning ??= reason;
     }
 
-    /// <summary>
-    /// Repairs identity/definition references in each saved inventory without treating the
-    /// definition catalog as an inventory template. New characters receive starter instances at
-    /// creation time; an intentionally empty or reduced inventory stays that way after reload.
-    /// </summary>
-    private void ReconcileSkillLibraries()
+    /// <summary>Repairs each seat inventory while preserving intentionally empty inventories.</summary>
+    private void ReconcileSkillInventories()
     {
         var changed = false;
-        foreach (var character in _characters.Values.OrderBy(item => item.CharacterInstanceId, StringComparer.Ordinal))
+        foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            _skillLibraries.TryGetValue(character.CharacterInstanceId, out var existing);
-            var reconciled = (existing is null
-                ? CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(character.CharacterInstanceId), _skillDefinitions.Values)
-                : CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, existing)).Instances.ToList();
-            if (existing is null || !SameInstances(existing, reconciled))
+            var existing = _skillInventories[owner];
+            var reconciled = existing.Count == 0
+                ? CharacterSkillLibrary.BuildFresh(new CharacterInstanceId($"seat:{owner}"), _skillDefinitions.Values).Instances.ToList()
+                : CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, existing).Instances.ToList();
+            if (existing.Count == 0 || !SameInstances(existing, reconciled))
             {
-                _skillLibraries[character.CharacterInstanceId] = reconciled;
+                _skillInventories[owner] = reconciled;
                 changed = true;
             }
         }
-
-        foreach (var stale in _skillLibraries.Keys.Where(id => !_characters.ContainsKey(id)).ToArray())
-        {
-            _skillLibraries.Remove(stale);
-            changed = true;
-        }
-
         if (changed)
-        {
             Save();
-        }
     }
 
     private static bool SameInstances(IReadOnlyList<SkillInstance> left, IReadOnlyList<SkillInstance> right)
@@ -555,9 +542,6 @@ internal sealed class PlayerCharacterCollectionStore
                     id, owner, role.Id, role.Name, null, CharacterInstanceProfile.FromDefinition(role));
                 _ = character.Instance;
                 _characters.Add(id, character);
-                _skillLibraries[id] = CharacterSkillLibrary
-                    .BuildFresh(new CharacterInstanceId(id), _skillDefinitions.Values)
-                    .Instances.ToList();
             }
         }
     }
@@ -582,8 +566,8 @@ internal sealed class PlayerCharacterCollectionStore
             .OrderBy(character => character.Owner)
             .ThenBy(character => character.CharacterInstanceId, StringComparer.Ordinal)
             .ToList(),
-            _skillLibraries.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new PersistedCharacterSkillLibrary(pair.Key, pair.Value))
+            SeatSkillInventories: _skillInventories.OrderBy(pair => pair.Key)
+                .Select(pair => new PersistedSeatSkillInventory(pair.Key, pair.Value))
                 .ToList());
         var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
