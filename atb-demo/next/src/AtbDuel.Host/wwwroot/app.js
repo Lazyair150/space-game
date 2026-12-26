@@ -9,6 +9,7 @@ const API = {
   preparation: "/api/preparation",
   concepts: "/api/concepts",
   createCharacter: "/api/collection/create",
+  updateCharacterProfile: "/api/collection/profile",
   transferCharacter: "/api/collection/transfer",
   createSkillInstance: "/api/collection/skill/create",
   deleteSkillInstance: "/api/collection/skill/delete",
@@ -2727,10 +2728,176 @@ function buildCharacterProfile(prep, profile) {
   return box;
 }
 
+function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
+  const profile = character.profile ?? {
+    maxHp: role.maxHp,
+    baseTick: role.baseTick,
+    weaponCategories: [...(role.weaponCategories ?? [])],
+    skillSlotCapacity: role.skillSlotCapacity ?? 0,
+    physicalAttack: role.physicalAttack ?? 0,
+    magicAttack: role.magicAttack ?? 0,
+    resourceWorld: role.world ? {
+      shapeId: prepShapeId(role.world.shape),
+      liquid: role.world.liquid ?? role.liquid ?? "Yin",
+      resourceZoneInitialCapacity: role.world.resourceZoneInitialCapacity ?? 0,
+    } : null,
+  };
+  const editor = el("details", "detail-disclosure character-instance-profile-editor");
+  editor.appendChild(el("summary", "", "编辑角色本体属性"));
+  editor.appendChild(el("div", "loadout-sub", "以下数值属于这个角色个体，不会修改共享角色原型。装备和技能带来的修正会在组合计算中另行处理。"));
+
+  const fields = el("div", "character-create-fields");
+  const numberInput = (label, value, min = 0) => {
+    const wrapper = el("label", "field-label", label);
+    const input = document.createElement("input");
+    input.type = "number";
+    input.step = "1";
+    input.min = String(min);
+    input.value = String(value ?? 0);
+    wrapper.appendChild(input);
+    fields.appendChild(wrapper);
+    return input;
+  };
+  const maxHp = numberInput("基础生命值", profile.maxHp, 1);
+  const baseTick = numberInput("基础行动读条（BaseTick）", profile.baseTick, 1);
+  const physicalAttack = numberInput("基础物理攻击", profile.physicalAttack, 0);
+  const magicAttack = numberInput("基础魔法攻击", profile.magicAttack, 0);
+  const skillSlotCapacity = numberInput("角色技能槽容量", profile.skillSlotCapacity, 0);
+  editor.appendChild(fields);
+
+  const categorySection = el("section", "loadout-item");
+  categorySection.appendChild(el("strong", "", "允许使用的武器类型"));
+  categorySection.appendChild(el("div", "loadout-sub", "这是角色个体的装备约束。未勾选的类型不会出现在装备候选中，Authority 也会拒绝不兼容的提交。"));
+  const selectedCategories = new Set(profile.weaponCategories ?? []);
+  const categoryGrid = el("div", "character-create-fields");
+  const categoryInputs = [];
+  for (const category of prep.weaponCategories ?? []) {
+    const label = el("label", "field-label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = selectedCategories.has(category.id);
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(" " + category.name + "（" + category.id + "）"));
+    categoryGrid.appendChild(label);
+    categoryInputs.push({ id: category.id, input });
+  }
+  categorySection.appendChild(categoryGrid);
+  editor.appendChild(categorySection);
+
+  let resourceWorld = null;
+  if (role.world) {
+    const resourceSection = el("section", "loadout-item");
+    resourceSection.appendChild(el("strong", "", "个体资源区 · 阴阳与五行 JAR"));
+    const currentWorld = profile.resourceWorld ?? {
+      shapeId: prepShapeId(role.world.shape),
+      liquid: role.world.liquid ?? role.liquid ?? "Yin",
+      resourceZoneInitialCapacity: role.world.resourceZoneInitialCapacity ?? 0,
+    };
+    const enableLabel = el("label", "field-label", "启用个体资源区");
+    const enableWorld = document.createElement("input");
+    enableWorld.type = "checkbox";
+    enableWorld.checked = profile.resourceWorld !== null;
+    enableLabel.appendChild(enableWorld);
+    resourceSection.appendChild(enableLabel);
+
+    const worldFields = el("div", "character-create-fields");
+    const shapeLabel = el("label", "field-label", "JAR 五行形状");
+    const shapeSelect = document.createElement("select");
+    for (const shape of prep.shapes ?? []) {
+      const option = document.createElement("option");
+      option.value = shape.id;
+      option.textContent = shape.name + "（" + shape.id + "）";
+      shapeSelect.appendChild(option);
+    }
+    shapeSelect.value = prepShapeId(currentWorld.shapeId);
+    shapeLabel.appendChild(shapeSelect);
+    worldFields.appendChild(shapeLabel);
+
+    const liquidLabel = el("label", "field-label", "阴阳液性");
+    const liquidSelect = document.createElement("select");
+    for (const [value, labelText] of [["Yin", "阴液"], ["Yang", "阳液"]]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = labelText;
+      liquidSelect.appendChild(option);
+    }
+    liquidSelect.value = currentWorld.liquid === 1 ? "Yin" : currentWorld.liquid === 2 ? "Yang" : currentWorld.liquid;
+    liquidLabel.appendChild(liquidSelect);
+    worldFields.appendChild(liquidLabel);
+
+    const capacityLabel = el("label", "field-label", "资源区初始容量");
+    const capacityInput = document.createElement("input");
+    capacityInput.type = "number";
+    capacityInput.step = "1";
+    capacityInput.min = "0";
+    capacityInput.value = String(currentWorld.resourceZoneInitialCapacity ?? 0);
+    capacityLabel.appendChild(capacityInput);
+    worldFields.appendChild(capacityLabel);
+    resourceSection.appendChild(worldFields);
+    const syncWorld = () => { worldFields.hidden = !enableWorld.checked; };
+    enableWorld.addEventListener("change", syncWorld);
+    syncWorld();
+    editor.appendChild(resourceSection);
+    resourceWorld = () => enableWorld.checked ? {
+      shapeId: shapeSelect.value,
+      liquid: liquidSelect.value,
+      resourceZoneInitialCapacity: Number(capacityInput.value),
+    } : null;
+  } else {
+    editor.appendChild(absentBox("该角色原型没有资源域构造定义；当前保留无资源域状态，不能在个体编辑中凭空创建生产器/工作台体系。"));
+  }
+
+  const save = button(deployed ? "先从阵容中撤下角色再编辑" : "保存角色个体属性", async () => {
+    if (busy || deployed) return;
+    const numericValues = [maxHp, baseTick, physicalAttack, magicAttack, skillSlotCapacity].map(input => Number(input.value));
+    if (numericValues.some(value => !Number.isInteger(value) || !Number.isFinite(value))) {
+      prepNotice = "角色属性必须填写整数。";
+      render();
+      return;
+    }
+    const nextProfile = {
+      maxHp: numericValues[0],
+      baseTick: numericValues[1],
+      physicalAttack: numericValues[2],
+      magicAttack: numericValues[3],
+      skillSlotCapacity: numericValues[4],
+      weaponCategories: categoryInputs.filter(item => item.input.checked).map(item => item.id),
+      resourceWorld: resourceWorld ? resourceWorld() : null,
+    };
+    if (nextProfile.resourceWorld
+      && (!Number.isInteger(nextProfile.resourceWorld.resourceZoneInitialCapacity)
+        || nextProfile.resourceWorld.resourceZoneInitialCapacity < 0)) {
+      prepNotice = "资源区容量必须是大于或等于 0 的整数。";
+      render();
+      return;
+    }
+    try {
+      busy = true;
+      state = await requestJson(API.updateCharacterProfile, {
+        revision: prep.view.revision,
+        characterInstanceId: character.characterInstanceId,
+        profile: nextProfile,
+      });
+      prepNotice = "角色个体属性已保存；共享原型未被修改。";
+    } catch (error) {
+      prepNotice = "保存角色个体属性失败：" + error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  }, "order");
+  save.disabled = busy || deployed || isPublicView();
+  editor.appendChild(save);
+  editor.appendChild(el("div", "loadout-sub", deployed
+    ? "角色正在本场阵容中，先清除部署关系再修改本体属性。"
+    : "行动读条的最终有效值还会叠加当前武器的 TickModifier；这里仅编辑角色本体 BaseTick。"));
+  return editor;
+}
+
 function buildCharacterCollectionPanel(prep) {
   const panel = el("section", "character-collection-panel");
   const heading = el("div", "prep-workbench-description",
-    "角色个体跨对局保留，创建时只绑定一份只读原型；其武器、防具、技能实例与模块组成由该个体自身持有，缺席即为合法态。将个体部署到本场队伍后，再在「个体与组成」为其装配关系，在「部署与阵位」安排阵地节点。不同角色个体可以使用相同角色原型；个体身份与其组成仍彼此独立。");
+    "角色个体跨对局保留，创建时从只读原型复制初始属性；角色、武器、防具、技能各自拥有独立身份，角色只通过装配关系引用其他个体。先编辑角色本体属性，再选择装配和部署；缺席仍是合法状态。");
   panel.appendChild(heading);
 
   const createCard = el("div", "character-create-card");
@@ -2796,6 +2963,10 @@ function buildCharacterCollectionPanel(prep) {
     identity.appendChild(el("div", "loadout-detail", `个体 ID：${character.characterInstanceId}`));
     identity.appendChild(el("div", "loadout-detail", `模板 ID：${character.roleId}`));
     card.appendChild(identity);
+    const deployed = (prep.view?.draftSlots ?? []).some(slot =>
+      slot.characterInstanceId === character.characterInstanceId);
+    const role = (prep.roles ?? []).find((item) => item.id === character.roleId);
+    if (role) card.appendChild(buildCharacterInstanceProfileEditor(prep, character, role, deployed));
     if (character.loadout) {
       const loadout = character.loadout;
       const current = loadout.currentWeaponId
@@ -2808,7 +2979,6 @@ function buildCharacterCollectionPanel(prep) {
     } else {
       card.appendChild(absentBox("空组成合法态：徒手 · 0 甲池 · 无模块 · 无技能安装；部署到本场并保存后写回该个体。"));
     }
-    const role = (prep.roles ?? []).find((item) => item.id === character.roleId);
     if (role) {
       const details = el("details", "character-profile-details");
       details.appendChild(el("summary", "", "展开个体组成：只读原型 · 装备与技能实例 · 资源模块"));
@@ -2823,8 +2993,6 @@ function buildCharacterCollectionPanel(prep) {
 
     const currentSeat = collection?.owner;
     const targetSeat = currentSeat === "Player0" ? "Player1" : "Player0";
-    const deployed = (prep.view?.draftSlots ?? []).some(slot =>
-      slot.characterInstanceId === character.characterInstanceId);
     const targetLocked = targetSeat === "Player0" ? prep.view?.player0Locked : prep.view?.player1Locked;
     const transfer = button(`移交至${sideName(targetSeat)}（保留个体身份）`, async () => {
       if (busy || deployed || targetLocked) return;
