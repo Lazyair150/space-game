@@ -332,6 +332,7 @@ public sealed class CharacterDomain : IDisposable
             Installed = workbench.Installed,
             Enabled = workbench.Enabled,
             Handle = workbench.Handle,
+            RuntimeBlockReason = workbench.RuntimeBlockReason,
         },
         OrderModuleInstance order => new OrderModuleInstance(order.Id, order.Definition)
         {
@@ -354,6 +355,7 @@ public sealed class CharacterDomain : IDisposable
         else if (target is WorkbenchModuleInstance targetWorkbench && source is WorkbenchModuleInstance sourceWorkbench)
         {
             targetWorkbench.Handle = sourceWorkbench.Handle;
+            targetWorkbench.RuntimeBlockReason = sourceWorkbench.RuntimeBlockReason;
         }
     }
 
@@ -405,15 +407,36 @@ public sealed class CharacterDomain : IDisposable
         if (module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleAlreadyInstalled, _assemblyVersion);
 
         BackendModuleHandle? handle = null;
+        string? workbenchRuntimeBlockReason = null;
         if (module is WorkbenchModuleInstance workbench)
         {
             var installed = _backend.InstallWorkbench(workbench.Definition);
-            if (!installed.Accepted || installed.Handle is not BackendModuleHandle installedHandle)
+            if (!installed.Accepted)
             {
-                return AssemblyChangeResult.Rejected(DomainRejectCode.BackendRejected, _assemblyVersion, installed.ErrorCode);
+                // The backend's InvalidArgument means this configuration cannot be activated
+                // with the current runtime capabilities (for example an empty shape/liquid set
+                // or zero capacity). Keep the logical installation and surface a runtime
+                // diagnostic; do not let one unusable module abort the whole match compile.
+                if (string.Equals(installed.ErrorCode, "InvalidArgument", StringComparison.Ordinal))
+                {
+                    workbenchRuntimeBlockReason = installed.ErrorCode;
+                }
+                else
+                {
+                    return AssemblyChangeResult.Rejected(DomainRejectCode.BackendRejected, _assemblyVersion, installed.ErrorCode);
+                }
+            }
+            else if (installed.Handle is BackendModuleHandle installedHandle)
+            {
+                handle = installedHandle;
+            }
+            else
+            {
+                return AssemblyChangeResult.Rejected(DomainRejectCode.BackendRejected, _assemblyVersion, "MissingBackendHandle");
             }
 
-            handle = installedHandle;
+            workbench.Handle = handle;
+            workbench.RuntimeBlockReason = workbenchRuntimeBlockReason;
         }
 
         if (module is ProducerModuleInstance producer)
@@ -429,7 +452,13 @@ public sealed class CharacterDomain : IDisposable
 
         module.Installed = true;
         module.Enabled = true;
-        return CommitChange(AssemblyChangeKind.Install, module);
+        var committed = CommitChange(AssemblyChangeKind.Install, module);
+        if (module is WorkbenchModuleInstance { RuntimeBlockReason: { } reason })
+        {
+            AddEvent(new WorkbenchRuntimeBlockedEvent(NextEventSequence(), module.Id, reason), null);
+        }
+
+        return committed;
     }
 
     /// <summary>Assembly change: uninstall a module instance and release its runtime/backend attachments.</summary>
@@ -442,12 +471,13 @@ public sealed class CharacterDomain : IDisposable
 
         if (module is WorkbenchModuleInstance workbench)
         {
-            if (workbench.Handle is not BackendModuleHandle handle || !_backend.RemoveWorkbench(handle))
+            if (workbench.Handle is BackendModuleHandle handle && !_backend.RemoveWorkbench(handle))
             {
                 return AssemblyChangeResult.Rejected(DomainRejectCode.BackendRejected, _assemblyVersion);
             }
 
             workbench.Handle = null;
+            workbench.RuntimeBlockReason = null;
         }
 
         if (module is ProducerModuleInstance producer)
