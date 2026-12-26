@@ -160,6 +160,58 @@ try {
   if (concept.restored !== concept.beforeIds.battlefield) throw new Error("Could not restore the original battlefield concept: " + JSON.stringify(concept));
   console.log("Concept replacement verified: battlefield -> " + concept.target + " recompiled the signature and the preparation surface re-rendered (" + concept.capacity + "); other concept slots held.");
 
+  // Preparation protocol selection must alter the active seat through its graph, not a UI-side rule.
+  const protocolFlow = await evaluate(`(async () => {
+    ${helpers}
+    async function chooseProtocol(id) {
+      const card = [...document.querySelectorAll(".concept-card")]
+        .find(node => node.querySelector(".concept-card-head strong")?.textContent.includes("protocol"));
+      const select = card?.querySelector("select");
+      if (!select || ![...select.options].some(option => option.value === id)) {
+        throw new Error("Preparation protocol selector does not expose " + id + ".");
+      }
+      select.value = id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const deadline = Date.now() + 15000;
+      let current = null;
+      while (Date.now() < deadline) {
+        current = await (await fetch("/api/state", { cache: "no-store" })).json();
+        if (current.concepts?.ids?.protocol === id) break;
+        await sleep(100);
+      }
+      if (current?.concepts?.ids?.protocol !== id) throw new Error("Preparation protocol selection did not persist: " + id);
+      return {
+        protocolId: current.preparation?.view?.protocolId,
+        stage: current.preparation?.view?.stage,
+        actingSeat: current.preparation?.view?.actingSeat,
+        battlefield: current.concepts?.ids?.battlefield,
+        phaseGraph: current.concepts?.ids?.phaseGraph,
+        tempo: current.concepts?.ids?.tempo,
+        visibility: current.concepts?.ids?.visibility,
+        ruleSet: current.concepts?.ids?.ruleSet
+      };
+    }
+    const alternate = await chooseProtocol("player-two-first");
+    const restored = await chooseProtocol("standard");
+    return { alternate, restored };
+  })()`);
+  if (protocolFlow.alternate.protocolId !== "player-two-first" ||
+      protocolFlow.alternate.stage !== "PreparingPlayer1" ||
+      protocolFlow.alternate.actingSeat !== "Player1") {
+    throw new Error("Alternate preparation protocol did not drive the Player 1-first stage: " + JSON.stringify(protocolFlow.alternate));
+  }
+  if (protocolFlow.restored.protocolId !== "standard" ||
+      protocolFlow.restored.stage !== "PreparingPlayer0" ||
+      protocolFlow.restored.actingSeat !== "Player0") {
+    throw new Error("Restoring the standard preparation protocol did not restore Player 0 as the first seat: " + JSON.stringify(protocolFlow.restored));
+  }
+  for (const slot of ["battlefield", "phaseGraph", "tempo", "visibility", "ruleSet"]) {
+    if (protocolFlow.alternate[slot] !== protocolFlow.restored[slot]) {
+      throw new Error("Replacing the preparation protocol changed unrelated concept slot " + slot + ".");
+    }
+  }
+  console.log("Preparation protocol UI verified: player-two-first changed the acting seat to Player 1; standard restored Player 0 without changing other concepts.");
+
   // ---- 3. A player-owned character individual is created and persisted by the Host. ----
   const uniqueCharacterName = "browser owned individual " + Date.now();
   const createdCharacter = await evaluate(`(async () => {
@@ -512,16 +564,26 @@ try {
     const battlefieldCard = [...document.querySelectorAll(".concept-card")]
       .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("battlefield"));
     const battlefieldSelect = battlefieldCard?.querySelector("select");
-    if (!battlefieldSelect || ![...battlefieldSelect.options].some(option => option.value === "duo")) {
-      throw new Error("Two-node-per-side battlefield concept is unavailable for the 1v1 full-flow test.");
+    if (!battlefieldSelect || ![...battlefieldSelect.options].some(option => option.value === "duel")) {
+      throw new Error("One-node-per-side duel battlefield concept is unavailable for the 1v1 full-flow test.");
     }
-    battlefieldSelect.value = "duo";
+    battlefieldSelect.value = "duel";
     battlefieldSelect.dispatchEvent(new Event("change", { bubbles: true }));
     let deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const current = await (await fetch("/api/state")).json();
-      if (current.concepts?.ids?.battlefield === "duo") break;
+      if (current.concepts?.ids?.battlefield === "duel") break;
       await sleep(100);
+    }
+    const duelState = await (await fetch("/api/state", { cache: "no-store" })).json();
+    if (duelState.concepts?.ids?.battlefield !== "duel" ||
+        duelState.preparation?.view?.maxUnitsPerSide !== 1 ||
+        duelState.preparation?.view?.battlefield?.positions?.length !== 2) {
+      throw new Error("The 1v1 flow did not use the true one-position-per-side duel battlefield: " + JSON.stringify({
+        concepts: duelState.concepts?.ids,
+        maxUnitsPerSide: duelState.preparation?.view?.maxUnitsPerSide,
+        positions: duelState.preparation?.view?.battlefield?.positions?.length
+      }));
     }
     const tempoCard = [...document.querySelectorAll(".concept-card")]
       .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("tempo"));
