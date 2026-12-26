@@ -1008,6 +1008,20 @@ public sealed class LocalDuelService : IDisposable
                 else if (!collection.TryGet(from, characterId, out _))
                     throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
             }
+            else if (operation.Op == "collection.weapon.delete")
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its owner seat.");
+                var instanceId = operation.WeaponInstanceId
+                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its instance id.");
+                var definitionId = operation.WeaponDefinitionId
+                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its definition id.");
+                var library = collection.GetWeaponInventory(owner);
+                if (!library.TryGet(new WeaponInstanceId(instanceId), out var existing))
+                    collection.CreateWeaponInstance(owner, definitionId, instanceId);
+                else if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Transcript weapon '{instanceId}' has a conflicting definition while rewinding.");
+            }
             else if (operation.Op == "collection.profile.update")
             {
                 var characterId = operation.CharacterInstanceId
@@ -1175,6 +1189,37 @@ public sealed class LocalDuelService : IDisposable
                     operation,
                     index);
                 break;
+            case "collection.weapon.create":
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript weapon creation is missing its owner seat.");
+                var instanceId = operation.WeaponInstanceId
+                    ?? throw new InvalidOperationException("Transcript weapon creation is missing its instance id.");
+                var definitionId = operation.WeaponDefinitionId
+                    ?? throw new InvalidOperationException("Transcript weapon creation is missing its definition id.");
+                var library = replay._characterCollection.GetWeaponInventory(owner);
+                if (library.TryGet(new WeaponInstanceId(instanceId), out var existing))
+                {
+                    if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
+                        throw new InvalidOperationException($"Transcript weapon '{instanceId}' already exists with a different definition.");
+                }
+                else
+                {
+                    replay._characterCollection.CreateWeaponInstance(owner, definitionId, instanceId);
+                }
+                replay._preparation?.AdvanceRevisionForExternalMutation();
+                break;
+            }
+            case "collection.weapon.delete":
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its owner seat.");
+                var instanceId = operation.WeaponInstanceId
+                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its instance id.");
+                replay._characterCollection.RemoveWeaponInstance(owner, new WeaponInstanceId(instanceId));
+                replay._preparation?.AdvanceRevisionForExternalMutation();
+                break;
+            }
             case "collection.skill.create":
                 replay.ReplayCreateSkillInstance(operation);
                 break;
