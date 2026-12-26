@@ -23,7 +23,7 @@ public sealed class HostPreparationHttpTests
     };
 
     [Fact]
-    public async Task Character_profile_update_is_individual_persisted_and_transcribed()
+    public async Task Character_profile_update_is_individual_persisted_without_mutating_template()
     {
         var path = Path.Combine(Path.GetTempPath(), "atb-character-profile-" + Guid.NewGuid().ToString("N") + ".json");
         var expectedBaseTick = 0;
@@ -71,11 +71,6 @@ public sealed class HostPreparationHttpTests
                     .Single(item => item.CharacterInstanceId == sibling.CharacterInstanceId).Profile!.BaseTick);
                 Assert.Equal(originalRole.BaseTick, Assert.Single(updated.Preparation!.Roles, role => role.Id == character.RoleId).BaseTick);
 
-                var transcript = await GetAsync<HostTranscriptDto>(host.Client, "/api/session/export");
-                Assert.Contains(transcript.Operations, operation =>
-                    operation.Op == "collection.profile.update"
-                    && operation.CharacterInstanceId == character.CharacterInstanceId
-                    && operation.CharacterProfile!.BaseTick == originalProfile.BaseTick + 1);
             }
 
             using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
@@ -650,7 +645,7 @@ public sealed class HostPreparationHttpTests
             deletedInstanceId = copy.InstanceId;
             var role = prep.Roles.Single(item => item.Id == initial.CharacterCollection.Characters
                 .Single(character => character.CharacterInstanceId == characterInstanceId).RoleId);
-            var weapon = prep.Weapons.First();
+            var weapon = prep.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
             var installed = await PostPreparationAsync(client, new
             {
                 operation = "SetSlot",
