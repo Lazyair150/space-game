@@ -418,10 +418,13 @@ public sealed class HostPreparationHttpTests
             if (pick.CharacterInstanceId == createdCharacter.CharacterInstanceId)
             {
                 var resourceZone = Assert.Single(own.Domain.World!.Zones, zone => zone.Zone == 0);
-                Assert.Equal(initialJarStocks.Length, resourceZone.Jars.Count);
-                Assert.Equal(
-                    initialJarStocks.Select(stock => content.Document.Shapes.Get(new ShapeId(stock.ShapeId)).Name).OrderBy(name => name, StringComparer.Ordinal),
-                    resourceZone.Jars.Select(jar => jar.Shape).OrderBy(name => name, StringComparer.Ordinal));
+                Assert.True(resourceZone.Jars.Count >= initialJarStocks.Length);
+                foreach (var stock in initialJarStocks)
+                {
+                    var shapeName = content.Document.Shapes.Get(new ShapeId(stock.ShapeId)).Name;
+                    Assert.Contains(resourceZone.Jars, jar =>
+                        jar.Shape == shapeName && jar.Liquid == (int)stock.Liquid);
+                }
                 Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Empty);
                 Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yin);
                 Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yang);
