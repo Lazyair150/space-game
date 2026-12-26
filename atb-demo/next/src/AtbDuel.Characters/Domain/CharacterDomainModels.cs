@@ -341,7 +341,6 @@ public sealed record OrderMacroResult(
     string? DetailCode,
     OrderExecutionView? Execution);
 
-/// <summary>Bootstrap configuration of one character domain.</summary>
 /// <summary>One physical JAR placed in the character resource zone at battle bootstrap.</summary>
 public sealed record CharacterInitialJar(ShapeId Shape, LiquidKind Liquid);
 

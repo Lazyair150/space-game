@@ -2946,11 +2946,14 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
       return;
     }
     if (nextProfile.resourceWorld) {
-      const invalidStock = nextProfile.resourceWorld.jarStocks.some(stock =>
-        !Number.isInteger(stock.count) || stock.count <= 0);
-      const totalJars = nextProfile.resourceWorld.jarStocks.reduce((sum, stock) => sum + stock.count, 0);
-      if (invalidStock || totalJars > nextProfile.resourceWorld.resourceZoneInitialCapacity) {
-        prepNotice = "五种 JAR 的初始库存必须填写正整数，且总数不能超过资源区初始容量。";
+      const invalidStockInput = jarStockInputs.some(({ input }) => {
+        const value = input.value.trim() === "" ? 0 : Number(input.value);
+        return !Number.isInteger(value) || value < 0;
+      });
+      const totalJars = jarStockInputs.reduce((sum, { input }) =>
+        sum + (input.value.trim() === "" ? 0 : Number(input.value)), 0);
+      if (invalidStockInput || totalJars > nextProfile.resourceWorld.resourceZoneInitialCapacity) {
+        prepNotice = "五种 JAR 的初始库存必须填写非负整数，且总数不能超过资源区初始容量。";
         render();
         return;
       }

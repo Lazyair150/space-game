@@ -34,9 +34,15 @@ public sealed class HostPreparationHttpTests
             using (var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
             {
                 var initial = await GetAsync<HostStateDto>(host.Client, "/api/state");
-                var character = initial.CharacterCollection!.Characters[0];
+                var character = initial.CharacterCollection!.Characters
+                    .First(item => item.Profile?.ResourceWorld is not null);
                 characterInstanceId = character.CharacterInstanceId;
                 var originalProfile = Assert.IsType<CharacterInstanceProfile>(character.Profile);
+                var originalResource = Assert.IsType<CharacterResourceProfile>(originalProfile.ResourceWorld);
+                var savedJarStocks = new[]
+                {
+                    new CharacterJarStock("wood", LiquidKind.Yin, 1),
+                };
                 var originalRole = Assert.Single(initial.Preparation!.Roles, role => role.Id == character.RoleId);
                 originalTemplateBaseTick = originalRole.BaseTick;
 
@@ -58,7 +64,11 @@ public sealed class HostPreparationHttpTests
                     {
                         Revision = withSibling.Preparation!.View!.Revision,
                         CharacterInstanceId = character.CharacterInstanceId,
-                        Profile = originalProfile with { BaseTick = originalProfile.BaseTick + 1 },
+                        Profile = originalProfile with
+                        {
+                            BaseTick = originalProfile.BaseTick + 1,
+                            ResourceWorld = originalResource with { JarStocks = savedJarStocks },
+                        },
                     },
                     JsonOptions,
                     TestContext.Current.CancellationToken);
@@ -67,6 +77,7 @@ public sealed class HostPreparationHttpTests
                 var updatedCharacter = updated!.CharacterCollection!.Characters
                     .Single(item => item.CharacterInstanceId == character.CharacterInstanceId);
                 Assert.Equal(expectedBaseTick, updatedCharacter.Profile!.BaseTick);
+                Assert.Equal(savedJarStocks, updatedCharacter.Profile.ResourceWorld!.JarStocks);
                 Assert.Equal(siblingBaseTick, updated.CharacterCollection.Characters
                     .Single(item => item.CharacterInstanceId == sibling.CharacterInstanceId).Profile!.BaseTick);
                 Assert.Equal(originalRole.BaseTick, Assert.Single(updated.Preparation!.Roles, role => role.Id == character.RoleId).BaseTick);
@@ -78,6 +89,7 @@ public sealed class HostPreparationHttpTests
             var persisted = reloaded.CharacterCollection!.Characters
                 .Single(item => item.CharacterInstanceId == characterInstanceId);
             Assert.Equal(expectedBaseTick, persisted.Profile!.BaseTick);
+            Assert.Equal(savedJarStocks, persisted.Profile.ResourceWorld!.JarStocks);
             Assert.Equal(originalTemplateBaseTick, reloaded.Preparation!.Roles
                 .Single(role => role.Id == persisted.RoleId).BaseTick);
         }

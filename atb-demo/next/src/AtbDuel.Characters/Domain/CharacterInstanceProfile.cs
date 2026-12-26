@@ -123,7 +123,6 @@ public sealed record CharacterInstanceProfile(
     }
 }
 
-/// <summary>Per-character resource-domain configuration; shapes are JAR labels, not extra combat mechanics.</summary>
 /// <summary>One initial JAR stock entry. Count is the number of physical jars of this type and liquid.</summary>
 public sealed record CharacterJarStock(string ShapeId, LiquidKind Liquid, int Count);
 
