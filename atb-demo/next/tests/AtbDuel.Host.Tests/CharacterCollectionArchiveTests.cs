@@ -82,7 +82,6 @@ public sealed class CharacterCollectionArchiveTests
     }
 
     [Fact]
-    [Fact]
     public async Task Schema_four_character_archive_migrates_profiles_without_changing_instance_identity()
     {
         var path = NewPath("atb-archive-profile-migration-");
@@ -121,6 +120,7 @@ public sealed class CharacterCollectionArchiveTests
         }
     }
 
+    [Fact]
     public async Task Unsupported_schema_preserves_archive_and_starts_with_in_memory_starters()
     {
         var path = NewPath("atb-archive-schema-");
