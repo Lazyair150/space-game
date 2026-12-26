@@ -2500,6 +2500,8 @@ function buildFormationMap(view, seatNumber) {
 }
 
 function renderPreparation() {
+  const publicViewButton = $("togglePublicViewBtn");
+  if (publicViewButton) publicViewButton.hidden = true;
   const root = $("prepRoot");
   root.replaceChildren();
   showPrepSurface(state.seed);
@@ -3982,6 +3984,7 @@ async function exportSessionTranscript() {
 }
 
 async function importSessionTranscript() {
+  if (busy || isPublicView()) return;
   const raw = $("replayText")?.value?.trim() ?? "";
   if (!raw) { setNotice("请先粘贴回放 JSON。"); return; }
   let parsed;
@@ -4025,6 +4028,7 @@ function toggleAutoTick() {
 }
 
 function changeTickSpeed(value) {
+  if (isPublicView()) return;
   const parsed = Number(value);
   battleUi.tickSpeed = Number.isFinite(parsed) && parsed > 0 ? parsed : 520;
   renderActionPanel();
