@@ -11,13 +11,15 @@ internal sealed record PlayerOwnedCharacterProfile(
     PlayerSide Owner,
     string RoleId,
     string Name,
-    PreparationSlotSelection? Loadout)
+    PreparationSlotSelection? Loadout,
+    CharacterInstanceProfile? Profile = null)
 {
     [JsonIgnore]
     public CharacterInstance Instance => new CharacterInstance(
         new CharacterInstanceId(CharacterInstanceId),
         RoleId,
-        Name).Validate();
+        Name,
+        Profile).Validate();
 }
 
 /// <summary>
@@ -27,7 +29,7 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
-    private const int CurrentSchemaVersion = 4;
+    private const int CurrentSchemaVersion = 5;
 
     private sealed record PersistedDocument(
         int SchemaVersion,
@@ -45,6 +47,8 @@ internal sealed class PlayerCharacterCollectionStore
     private readonly Dictionary<string, PlayerOwnedCharacterProfile> _characters = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<string, RoleCoreDefinition> _roles;
     private readonly IReadOnlyDictionary<string, SkillDefinition> _skillDefinitions;
+    private readonly IReadOnlyCollection<string> _weaponCategoryIds;
+    private readonly ShapeCatalog _shapes;
     // Skill individuals belong to character individuals; the library is keyed by character instance id.
     private readonly Dictionary<string, List<SkillInstance>> _skillLibraries = new(StringComparer.Ordinal);
     private readonly string? _path;
@@ -63,6 +67,8 @@ internal sealed class PlayerCharacterCollectionStore
         _roles = content.Roles.ToDictionary(role => role.Id, StringComparer.Ordinal);
         _suppressWrites = suppressWrites;
         _skillDefinitions = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        _weaponCategoryIds = content.WeaponCategories.Select(category => category.Id).ToArray();
+        _shapes = content.Shapes;
         if (persistent)
         {
             _path = Environment.GetEnvironmentVariable("ATBDUEL_CHARACTER_COLLECTION_PATH");
@@ -104,7 +110,8 @@ internal sealed class PlayerCharacterCollectionStore
                 character.Name,
                 character.RoleId,
                 _roles[character.RoleId].Name,
-                character.Loadout))
+                character.Loadout,
+                character.Profile ?? CharacterInstanceProfile.FromDefinition(_roles[character.RoleId])))
             .ToArray();
 
     /// <summary>
@@ -303,7 +310,8 @@ internal sealed class PlayerCharacterCollectionStore
             throw new ArgumentException("Character name cannot exceed 48 characters.", nameof(name));
 
         var id = "char-" + Guid.NewGuid().ToString("N");
-        var character = new PlayerOwnedCharacterProfile(id, owner, role.Id, displayName, null);
+        var character = new PlayerOwnedCharacterProfile(
+            id, owner, role.Id, displayName, null, CharacterInstanceProfile.FromDefinition(role));
         _ = character.Instance;
         _characters.Add(id, character);
         _skillLibraries[id] = CharacterSkillLibrary
@@ -336,6 +344,22 @@ internal sealed class PlayerCharacterCollectionStore
         Save();
     }
 
+    public PlayerOwnedCharacterProfile UpdateProfile(
+        PlayerSide owner,
+        string characterInstanceId,
+        CharacterInstanceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!TryGet(owner, characterInstanceId, out var character))
+            throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
+        var normalized = profile.Validate(_roles[character.RoleId], _shapes, _weaponCategoryIds);
+        var updated = character with { Profile = normalized };
+        _ = updated.Instance;
+        _characters[characterInstanceId] = updated;
+        Save();
+        return updated;
+    }
+
     private void Load()
     {
         var json = File.ReadAllText(_path!);
@@ -346,12 +370,13 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
             return;
         }
-        if (document.SchemaVersion != CurrentSchemaVersion)
+        if (document.SchemaVersion is not (4 or CurrentSchemaVersion))
         {
             PreserveArchive($"archive.schema.unsupported:{document.SchemaVersion}");
             SeedStarterCharacters();
             return;
         }
+        var migratedProfileSchema = document.SchemaVersion == 4;
 
         foreach (var character in document.Characters)
         {
@@ -360,20 +385,45 @@ internal sealed class PlayerCharacterCollectionStore
                 PreserveArchive("archive.character.invalid");
                 continue;
             }
+            if (string.IsNullOrWhiteSpace(character.CharacterInstanceId)
+                || !_roles.TryGetValue(character.RoleId, out var role)
+                || string.IsNullOrWhiteSpace(character.Name)
+                || !Enum.IsDefined(character.Owner))
+            {
+                PreserveArchive("archive.character.invalid");
+                continue;
+            }
+
+            var profile = character.Profile;
+            if (profile is null)
+            {
+                if (!migratedProfileSchema)
+                    PreserveArchive("archive.character.profile.missing");
+                profile = CharacterInstanceProfile.FromDefinition(role);
+            }
+            else
+            {
+                try
+                {
+                    profile = profile.Validate(role, _shapes, _weaponCategoryIds);
+                }
+                catch (ArgumentException)
+                {
+                    PreserveArchive("archive.character.profile.invalid");
+                    profile = CharacterInstanceProfile.FromDefinition(role);
+                }
+            }
+            var normalizedCharacter = character with { Profile = profile };
             try
             {
-                _ = character.Instance;
+                _ = normalizedCharacter.Instance;
             }
             catch (ArgumentException)
             {
                 PreserveArchive("archive.character.invalid");
                 continue;
             }
-            if (string.IsNullOrWhiteSpace(character.CharacterInstanceId)
-                || !_roles.ContainsKey(character.RoleId)
-                || string.IsNullOrWhiteSpace(character.Name)
-                || !Enum.IsDefined(character.Owner)
-                || !_characters.TryAdd(character.CharacterInstanceId, character))
+            if (!_characters.TryAdd(normalizedCharacter.CharacterInstanceId, normalizedCharacter))
             {
                 PreserveArchive("archive.character.invalid");
                 continue;
@@ -428,6 +478,8 @@ internal sealed class PlayerCharacterCollectionStore
         }
 
         ReconcileSkillLibraries();
+        if (migratedProfileSchema && !_archivePreserved)
+            Save();
     }
 
     private void PreserveArchive(string reason)
@@ -489,7 +541,8 @@ internal sealed class PlayerCharacterCollectionStore
             foreach (var role in _roles.Values.OrderBy(role => role.Id, StringComparer.Ordinal))
             {
                 var id = "char-" + Guid.NewGuid().ToString("N");
-                var character = new PlayerOwnedCharacterProfile(id, owner, role.Id, role.Name, null);
+                var character = new PlayerOwnedCharacterProfile(
+                    id, owner, role.Id, role.Name, null, CharacterInstanceProfile.FromDefinition(role));
                 _ = character.Instance;
                 _characters.Add(id, character);
                 _skillLibraries[id] = CharacterSkillLibrary
