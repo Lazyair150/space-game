@@ -685,7 +685,6 @@ public sealed class PreparationSession
     /// orders remain unchanged; only the owning library membership changes. Any installation on
     /// the source character is removed as part of the transfer.
     /// </summary>
-    [Obsolete("Skill instances belong to the seat inventory; character-to-character inventory transfers are no longer valid.")]
     public PreparationCommandResult TransferSkillInstance(
         PlayerSide seat,
         long expectedRevision,
