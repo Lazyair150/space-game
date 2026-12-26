@@ -485,6 +485,7 @@ internal sealed class PlayerCharacterCollectionStore
         try
         {
             var normalized = EnsureWeaponInstances(owner, character.CharacterInstanceId, selection);
+            ValidateCompositionSkillInstallation(owner, character.CharacterInstanceId, normalized);
             if (normalized.CurrentWeaponInstanceId is { } currentWeaponId)
                 SetWeaponSkillSlots(owner, new WeaponInstanceId(currentWeaponId), selection.CurrentWeaponSkillInstanceIds);
             else if ((selection.CurrentWeaponSkillInstanceIds?.Count ?? 0) > 0)
@@ -903,6 +904,53 @@ internal sealed class PlayerCharacterCollectionStore
         var instances = seeds.Select(seed => BuildWeaponInstance(owner, seed, registry, inventory)).ToArray();
         _weaponSkillRegistries[owner] = registry;
         _weaponInventories[owner] = new WeaponLibrary(instances);
+    }
+
+    private void ValidateCompositionSkillInstallation(
+        PlayerSide owner,
+        string characterInstanceId,
+        PreparationSlotSelection selection)
+    {
+        var characterIds = selection.CharacterSkillInstanceIds ?? [];
+        var currentWeaponIds = selection.CurrentWeaponSkillInstanceIds ?? [];
+        var reserveWeaponIds = selection.ReserveWeaponSkillInstanceIds ?? [];
+        var desired = characterIds.Concat(currentWeaponIds).Concat(reserveWeaponIds).ToArray();
+        if (desired.Any(string.IsNullOrWhiteSpace)
+            || desired.Distinct(StringComparer.Ordinal).Count() != desired.Length)
+            throw new InvalidOperationException("A skill instance must be installed in at most one slot.");
+
+        foreach (var rawId in characterIds)
+        {
+            if (!_skillInventories[owner].Any(instance =>
+                instance.Id.Value == rawId && instance.Kind == SkillKind.Character))
+                throw new InvalidOperationException($"Character skill '{rawId}' is not a character skill held by {owner}.");
+        }
+        foreach (var rawId in currentWeaponIds.Concat(reserveWeaponIds))
+        {
+            if (!_skillInventories[owner].Any(instance =>
+                instance.Id.Value == rawId && instance.Kind == SkillKind.Weapon))
+                throw new InvalidOperationException($"Weapon skill '{rawId}' is not a weapon skill held by {owner}.");
+        }
+
+        var installedOnOtherCharacters = _compositions
+            .Where(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
+                && _characters.TryGetValue(pair.Key, out var host)
+                && host.Owner == owner)
+            .SelectMany(pair => pair.Value.CharacterSkillInstanceIds ?? [])
+            .ToHashSet(StringComparer.Ordinal);
+        if (characterIds.Any(installedOnOtherCharacters.Contains)
+            || currentWeaponIds.Concat(reserveWeaponIds).Any(installedOnOtherCharacters.Contains))
+            throw new InvalidOperationException("A skill instance is already installed on another character.");
+
+        var selectedWeapons = new HashSet<string>(StringComparer.Ordinal);
+        if (selection.CurrentWeaponInstanceId is { } current) selectedWeapons.Add(current);
+        if (selection.ReserveWeaponInstanceId is { } reserve) selectedWeapons.Add(reserve);
+        var installedOnOtherWeapons = _weaponInventories[owner].Instances
+            .Where(instance => !selectedWeapons.Contains(instance.Id.Value))
+            .SelectMany(GetWeaponSkillIds)
+            .ToHashSet(StringComparer.Ordinal);
+        if (desired.Any(installedOnOtherWeapons.Contains))
+            throw new InvalidOperationException("A skill instance is already installed on another weapon individual.");
     }
 
     private void SetWeaponSkillSlots(PlayerSide owner, WeaponInstanceId weaponId, IReadOnlyList<string>? skillInstanceIds)
