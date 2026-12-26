@@ -357,13 +357,11 @@ try {
   })()`);
   if (profileEdit.after !== profileEdit.before + 1)
     throw new Error("Character intrinsic profile did not update: " + JSON.stringify(profileEdit));
-  await page.reload();
-  await page.waitForSelector("#prepRoot");
-  const profileAfterReload = await page.evaluate(async (id) => {
-    const current = await (await fetch("/api/state", { cache: "no-store" })).json();
-    const character = current.characterCollection?.characters?.find(item => item.characterInstanceId === id);
-    return character?.profile?.baseTick ?? null;
-  }, createdCharacter.id);
+  await send("Page.reload");
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const reloadedState = await (await fetch(baseUrl + "/api/state", { cache: "no-store" })).json();
+  const profileAfterReload = reloadedState.characterCollection?.characters
+    ?.find(item => item.characterInstanceId === createdCharacter.id)?.profile?.baseTick ?? null;
   if (profileAfterReload !== profileEdit.after)
     throw new Error("Character intrinsic profile did not survive browser reload: " + profileAfterReload + " vs " + profileEdit.after);
   console.log("Character profile edit persisted: BaseTick " + profileEdit.before + " → " + profileEdit.after + ".");
