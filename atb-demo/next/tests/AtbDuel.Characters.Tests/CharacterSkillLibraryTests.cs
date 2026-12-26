@@ -77,6 +77,22 @@ public sealed class CharacterSkillLibraryTests
     }
 
     [Fact]
+    public void CreateAdditionalInstance_does_not_reuse_an_identity_after_a_scroll_is_deleted()
+    {
+        var owner = new CharacterInstanceId("char-alice");
+        var definition = Definitions.Single(item => item.Id == "sk_a");
+        var original = CharacterSkillLibrary.BuildFresh(owner, Definitions);
+        var firstCopy = CharacterSkillLibrary.CreateAdditionalInstance(owner, definition, original);
+        var afterDelete = original.Add(firstCopy).Remove(firstCopy.Id);
+
+        var replacement = CharacterSkillLibrary.CreateAdditionalInstance(owner, definition, afterDelete);
+
+        Assert.NotEqual(firstCopy.Id, replacement.Id);
+        Assert.True(CharacterSkillLibrary.IsOwnedBy(replacement.Id, owner));
+        Assert.StartsWith("character:char-alice/skill:sk_a/instance:", replacement.Id.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CreateAdditionalInstance_generates_a_distinct_scroll_for_the_same_definition()
     {
         var owner = new CharacterInstanceId("char-alice");
