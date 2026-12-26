@@ -893,7 +893,7 @@ public sealed class HostPreparationHttpTests
                     revision = installed.State.Preparation!.View.Revision,
                     weaponInstanceId = retainedWeaponId,
                 });
-                Assert.Equal(HttpStatusCode.Conflict, blockedDelete.StatusCode);
+                Assert.Equal(HttpStatusCode.Conflict, blockedDelete.Status);
 
                 var cleared = await PostPreparationAsync(client, new
                 {
