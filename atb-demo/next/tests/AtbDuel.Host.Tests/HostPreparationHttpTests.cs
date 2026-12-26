@@ -837,6 +837,40 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(2, sameDefinitionScrolls.Length);
         var targetOriginal = sameDefinitionScrolls.Single(instance => instance.InstanceId != scroll.InstanceId);
         Assert.Empty(targetOriginal.Orders);
+
+        var player0 = ChooseRoster(moved, seatIndex: 0, reverseRoles: false);
+        var filled0 = await FillSeatAsync(client, moved.Preparation!, player0, moved);
+        var locked0 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = filled0.Preparation!.View.Revision,
+        });
+        Assert.True(locked0.Accepted, locked0.Reject.ToString());
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
+        var filled1 = await FillSeatAsync(client, locked0.State.Preparation!, player1, locked0.State);
+        var locked1 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = filled1.Preparation!.View.Revision,
+        });
+        Assert.True(locked1.Accepted, locked1.Reject.ToString());
+        var began = await PostPreparationAsync(client, new
+        {
+            operation = "BeginBattle",
+            revision = locked1.State.Preparation!.View.Revision,
+        });
+        Assert.True(began.Accepted, began.Reject.ToString());
+
+        var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+        var transferOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.skill.transfer");
+        Assert.Equal(sourceCharacter.CharacterInstanceId, transferOperation.SourceCharacterInstanceId);
+        Assert.Equal(targetCharacter.CharacterInstanceId, transferOperation.TargetCharacterInstanceId);
+        Assert.Equal(scroll.InstanceId, transferOperation.SkillInstanceId);
+
+        await PostAsync<HostStateDto>(client, "/api/new", new { seed = 772UL });
+        var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
+        Assert.Equal(transcript.Digest, (await GetAsync<HostTranscriptDto>(client, "/api/session/export")).Digest);
+        Assert.NotNull(imported.View);
     }
 
     [Fact]
