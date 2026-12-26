@@ -2948,6 +2948,10 @@ function buildCharacterCollectionPanel(prep) {
 
   const collection = state.characterCollection;
   const characters = collection?.characters ?? [];
+  if (collection?.archiveWarning) {
+    panel.appendChild(el("div", "prep-notice",
+      `个体库存存档已进入只读保护：${collection.archiveWarning}。为避免覆盖原始数据，当前库存编辑已暂停；请先修复存档。`));
+  }
   const list = el("div", "character-collection-list");
   list.appendChild(el("h3", "", `${sideName(collection?.owner)} · 已拥有 ${characters.length} 个角色个体`));
   if (!characters.length) {
