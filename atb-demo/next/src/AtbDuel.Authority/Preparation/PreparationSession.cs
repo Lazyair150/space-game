@@ -114,8 +114,8 @@ public sealed class PreparationSession
         _skills = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         _skillInventories =
         [
-            CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("seat:Player0"), content.Skills),
-            CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("seat:Player1"), content.Skills),
+            CharacterSkillLibrary.BuildFresh("seat:Player0", content.Skills),
+            CharacterSkillLibrary.BuildFresh("seat:Player1", content.Skills),
         ];
         _characterProfiles =
         [
