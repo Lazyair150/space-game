@@ -575,10 +575,30 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(2, copies.Length);
             Assert.Contains(copies, item => item.InstanceId == originalInstanceId);
             var copy = Assert.Single(copies, item => item.InstanceId != originalInstanceId);
+            var role = prep.Roles.Single(item => item.Id == initial.CharacterCollection.Characters
+                .Single(character => character.CharacterInstanceId == characterInstanceId).RoleId);
+            var weapon = prep.Weapons.First();
+            var installed = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = afterCreate.View.Revision,
+                slotIndex = 0,
+                selection = new
+                {
+                    characterInstanceId,
+                    roleId = role.Id,
+                    cell = 0,
+                    currentWeaponId = weapon.Id,
+                    reserveWeaponId = weapon.Id,
+                    characterSkillInstanceIds = new[] { copy.InstanceId },
+                },
+            });
+            Assert.True(installed.Accepted, installed.Reject.ToString());
+            var installedPrep = Assert.IsType<HostPreparationDto>(installed.State.Preparation);
 
             var deleted = await PostAsync<HostStateDto>(client, "/api/collection/skill/delete", new
             {
-                revision = afterCreate.View.Revision,
+                revision = installedPrep.View.Revision,
                 characterInstanceId,
                 skillInstanceId = copy.InstanceId,
             });
@@ -588,6 +608,8 @@ public sealed class HostPreparationHttpTests
                 .Instances.Where(item => item.DefinitionId == definitionId)
                 .ToArray();
             Assert.Equal(originalInstanceId, Assert.Single(remaining).InstanceId);
+            var savedProfile = deleted.CharacterCollection!.Characters.Single(item => item.CharacterInstanceId == characterInstanceId);
+            Assert.DoesNotContain(copy.InstanceId, savedProfile.Loadout!.CharacterSkillInstanceIds ?? []);
         }
 
         using (var secondHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
@@ -600,6 +622,8 @@ public sealed class HostPreparationHttpTests
                 .Instances.Where(item => item.DefinitionId == definitionId)
                 .ToArray();
             Assert.Equal(originalInstanceId, Assert.Single(remaining).InstanceId);
+            var profile = restored.CharacterCollection!.Characters.Single(item => item.CharacterInstanceId == characterInstanceId);
+            Assert.DoesNotContain(originalInstanceId + "/unused", profile.Loadout?.CharacterSkillInstanceIds ?? []);
         }
     }
 
