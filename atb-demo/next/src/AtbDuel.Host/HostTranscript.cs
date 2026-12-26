@@ -72,6 +72,18 @@ internal sealed class HostTranscript
         }
     }
 
+    public void RecordSkillTransfer(string sourceCharacterInstanceId, string targetCharacterInstanceId, string skillInstanceId)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.skill.transfer",
+                SkillInstanceId: skillInstanceId,
+                SourceCharacterInstanceId: sourceCharacterInstanceId,
+                TargetCharacterInstanceId: targetCharacterInstanceId));
+        }
+    }
+
     public void RecordConcepts(IReadOnlyDictionary<string, string> ids)
     {
         if (!Suppress)
