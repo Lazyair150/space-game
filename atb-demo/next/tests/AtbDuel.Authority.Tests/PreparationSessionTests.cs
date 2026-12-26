@@ -558,7 +558,6 @@ public sealed class PreparationSessionTests
 
         // Verify the recipient can actually use the transferred order in the live authority
         // runtime; a compiled module alone is not enough to prove instance isolation.
-        AuthorityFixtures.BindBoth(compiled);
         AuthorityFixtures.Begin(compiled, "scroll-transfer-runtime-start");
         AuthorityActionCandidate? runtimeCandidate = null;
         for (var step = 0; step < 300; step++)
