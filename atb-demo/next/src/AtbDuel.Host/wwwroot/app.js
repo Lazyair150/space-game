@@ -2016,7 +2016,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   prodHead.appendChild(el("b", "", `生产器 · ${editor.producers.length}`));
   prodHead.appendChild(button("清空", () => { editor.producers = []; render(); }, "ghost small"));
   prod.appendChild(prodHead);
-  prod.appendChild(el("div", "loadout-sub", `预装罐与散装液沿用角色的${prepLiquidName(liquid)}；空罐不装液。新实例从生产器库选取，可覆盖参数、暂停或删除。`));
+  prod.appendChild(el("div", "loadout-sub", "每个生产器实例独立保存产物液性与参数；空罐不装液。新实例从生产器库选取，可覆盖参数、暂停或删除。"));
   if (!editor.producers.length) prod.appendChild(absentBox("无生产器模块：当前角色尚未安装生产器实例。"));
   for (const item of editor.producers) {
     const row = el("div", "loadout-item");
@@ -2032,41 +2032,39 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
     grid.appendChild(prepSelect("产物", item.outputKind, [{ value: "EmptyJar", label: "空罐" }, { value: "Liquid", label: "散装液" }, { value: "Jar", label: "预装罐" }], (value) => {
       item.outputKind = value;
       item.shape = value === "Jar" || value === "EmptyJar" ? prepShapeValue(item.shape ?? roleShape) : null;
-      item.liquid = value === "EmptyJar" ? "Empty" : liquid;
+      item.liquid = value === "EmptyJar" ? "Empty" : (item.liquid === "Empty" ? "Yin" : (item.liquid ?? "Yin"));
       render();
     }));
     if (item.outputKind === "Jar" || item.outputKind === "EmptyJar") {
       grid.appendChild(prepSelect("罐形状", prepShapeId(item.shape) || roleShape, (prep.shapes ?? []).map((shape) => ({ value: shape.id, label: shape.name })), (value) => { item.shape = prepShapeValue(value); render(); }));
     }
+    if (item.outputKind !== "EmptyJar") {
+      grid.appendChild(prepSelect("产出液性", item.liquid ?? "Yin", [{ value: "Yin", label: "阴液" }, { value: "Yang", label: "阳液" }], (value) => { item.liquid = value; render(); }));
+    }
     row.appendChild(grid);
-    row.appendChild(el("div", "loadout-sub", item.outputKind === "EmptyJar" ? "空罐：产出时不带液体；只按形状与工作台／改形规则配合。" : `固定液性：${prepLiquidName(liquid)}`));
+    row.appendChild(el("div", "loadout-sub", item.outputKind === "EmptyJar" ? "空罐：产出时不带液体；只按形状与工作台／改形规则配合。" : `该生产器实例产出：${prepLiquidName(item.liquid ?? "Yin")}`));
     row.appendChild(button("删除此生产器", () => { editor.producers.splice(editor.producers.indexOf(item), 1); render(); }, "ghost small"));
     prod.appendChild(row);
   }
-  const usedProducers = new Set(editor.producers.map((item) => item.definitionId));
-  const producerOptions = (prep.producers ?? []).map((item) => {
-    const used = usedProducers.has(item.definitionId);
-    return {
-      value: item.definitionId,
-      label: `${item.definitionId} · ${producerOutputLabel(item.outputKind)}${item.shape ? " " + prepShapeName(prep, item.shape) : ""} · 周期${item.intervalTicks}/产${item.amountPerCycle}/缓冲${item.bufferCapacity}${used ? "（已选）" : ""}`,
-      disabled: used,
-    };
-  });
+  const producerOptions = (prep.producers ?? []).map((item) => ({
+    value: item.definitionId,
+    label: `${item.definitionId} · ${producerOutputLabel(item.outputKind)}${item.shape ? " " + prepShapeName(prep, item.shape) : ""} · 周期${item.intervalTicks}/产${item.amountPerCycle}/缓冲${item.bufferCapacity}`,
+    disabled: false,
+  }));
   prod.appendChild(prepLibraryAdd(
     prep, "生产器库", producerOptions,
     "＋ 从生产器库添加", (definitionId) => {
       const source = (prep.producers ?? []).find((item) => item.definitionId === definitionId);
       if (!source) return;
-      if (usedProducers.has(definitionId)) { prepNotice = "同一角色每个生产器库模板至多安装一个实例。"; render(); return; }
       const item = JSON.parse(JSON.stringify(source));
-      item.liquid = item.outputKind === "EmptyJar" ? "Empty" : liquid;
+      item.liquid = item.outputKind === "EmptyJar" ? "Empty" : (item.liquid ?? "Yin");
       item.enabled = true;
       item.shape = item.outputKind === "Jar" || item.outputKind === "EmptyJar" ? prepShapeValue(prepShapeId(item.shape) || roleShape) : null;
       item.key = prepNextKey("p", editor.producers);
       editor.producers.push(item);
       prepNotice = "";
       render();
-    }, producerOptions.every((option) => option.disabled)
+    }, false
   ));
   wrap.appendChild(prod);
 
