@@ -89,6 +89,32 @@ public sealed class WeaponCompositionAuthorityTests
             session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 1).RevealedWeaponIds);
     }
 
+
+    [Fact]
+    public void Weapon_individual_profile_is_the_compiled_combat_profile_not_the_shared_template()
+    {
+        var template = Blade("w-profile", 4);
+        var profile = WeaponInstanceProfile.FromDefinition(template) with
+        {
+            Name = "Forged individual",
+            Range = 7,
+            TickModifier = -3,
+        };
+        var composition = WeaponComposition.Of(
+            WeaponComposition.Slot(new WeaponInstanceId("weapon:profile"), template, 1, profile),
+            null);
+        using var session = AuthoritySession.Create(Setup(composition));
+        AuthorityFixtures.BindBoth(session);
+
+        var current = Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!).CurrentWeapon;
+        Assert.NotNull(current);
+        Assert.Equal(7, current.Range);
+        Assert.Equal(-3, current.TickModifier);
+        Assert.Equal(4, current.BaseDamage);
+        Assert.Equal(2, template.Range);
+        Assert.Equal(0, template.TickModifier);
+    }
+
     [Fact]
     public void Empty_weapon_composition_compiles_to_unarmed_and_survives_draft_rebuild()
     {
