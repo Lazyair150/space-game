@@ -2342,6 +2342,59 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
       }
       effectiveDetails.appendChild(el("div", "loadout-detail",
         `已安装技能实例：${(effective.installedSkillInstanceIds ?? []).length}（技能效果在触发时结算，不作为常驻属性加算）`));
+
+      const sourceDetails = el("details", "detail-disclosure");
+      sourceDetails.appendChild(el("summary", "", "查看模板默认值与个体本体属性"));
+      const characterTemplate = effective.characterTemplateDefaults;
+      const characterIndividual = effective.characterIndividualValues;
+      if (characterTemplate && characterIndividual) {
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `角色模板：${characterTemplate.name} · HP ${characterTemplate.maxHp} · 节拍 ${characterTemplate.baseTick} · 物攻 ${characterTemplate.physicalAttack} · 法攻 ${characterTemplate.magicAttack} · 技能槽 ${characterTemplate.skillSlotCapacity} · 武器类别 ${(characterTemplate.weaponCategories ?? []).join("、")}`));
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `角色个体：HP ${characterIndividual.maxHp} · 节拍 ${characterIndividual.baseTick} · 物攻 ${characterIndividual.physicalAttack} · 法攻 ${characterIndividual.magicAttack} · 技能槽 ${characterIndividual.skillSlotCapacity} · 武器类别 ${(characterIndividual.weaponCategories ?? []).join("、")}`));
+      }
+
+      const formatWeaponPanel = panel => (panel ?? [])
+        .map(component => component.channel + ":" + component.amount)
+        .join(" / ") || "无";
+      const formatSegmentMultipliers = values => (values ?? [])
+        .map(value => (value / 10000).toFixed(2))
+        .join(" / ") || "默认 1.00";
+      for (const source of effective.weaponProfileSources ?? []) {
+        const template = source.templateDefaults;
+        const individual = source.individualValues;
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `${source.slot}（${source.instanceId}）模板：${template.name} · ${template.hitCount} 段 · 射程 ${template.range} · Tick ${template.tickModifier} · ${template.attackKind} · 物/法系数 ${template.physicalCoefficientBasisPoints}/${template.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(template.damagePanel)} · 段倍率 ${formatSegmentMultipliers(template.segmentMultipliersBasisPoints)}`));
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `${source.slot}个体：${individual.name} · ${individual.hitCount} 段 · 射程 ${individual.range} · Tick ${individual.tickModifier} · ${individual.attackKind} · 物/法系数 ${individual.physicalCoefficientBasisPoints}/${individual.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(individual.damagePanel)} · 段倍率 ${formatSegmentMultipliers(individual.segmentMultipliersBasisPoints)}`));
+      }
+
+      const formatArmorResistances = values => (values ?? [])
+        .map(value => value.channel + ":" + value.bonusBasisPoints)
+        .join(" / ") || "无";
+      for (const source of effective.armorProfileSources ?? []) {
+        const template = source.templateDefaults;
+        const individual = source.individualValues;
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `防具模板（${source.instanceId}）：${template.name} · 物防 ${template.physicalArmor} · 法防 ${template.magicArmor} · 通道 ${formatArmorResistances(template.channelResistances)}`));
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `防具个体（${source.instanceId}）：${individual.name} · 物防 ${individual.physicalArmor} · 法防 ${individual.magicArmor} · 通道 ${formatArmorResistances(individual.channelResistances)}`));
+      }
+
+      for (const source of effective.installedSkillSources ?? []) {
+        const skill = source.skill;
+        const tiers = (skill.definition.powerTiers ?? []).map(tier =>
+          `Lv.${tier.level} ≥${tier.minimumTotalJars} JAR · ${tier.effect} ${tier.value} · ${tier.targetSide} · ${tier.maxTargets}目标 · 射程${tier.range}`).join("；");
+        const orders = (skill.orders ?? []).map(order =>
+          `${order.id}：${order.totalJars} JAR · 已启用 ${order.enabled ? "是" : "否"} · 触发 Lv.${order.resolvedLevel}`).join("；") || "尚无订单";
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          `${source.slot}：${skill.name}（${skill.instanceId} · ${skill.kind}）· ${tiers} · ${orders}`));
+      }
+      if ((effective.installedSkillSources ?? []).length) {
+        sourceDetails.appendChild(el("div", "loadout-detail",
+          "技能是订单触发效果；当前规则没有可通用叠加的常驻属性修正，因此不计入常驻攻击、防御或节拍加算。"));
+      }
+      effectiveDetails.appendChild(sourceDetails);
       saved.appendChild(effectiveDetails);
     }
     if (summary.detail.length) {

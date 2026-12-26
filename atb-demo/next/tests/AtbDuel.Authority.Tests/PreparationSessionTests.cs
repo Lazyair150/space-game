@@ -804,8 +804,8 @@ public sealed class PreparationSessionTests
     public void Draft_view_exposes_authority_computed_effective_attributes_and_individual_sources()
     {
         var pack = Pack.Value;
-        var role = pack.Roles.First(item => item.World is not null && item.WeaponCategories.Count > 0);
-        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var role = pack.Roles.First(item => item.World is not null && item.SkillSlotCapacity > 0 && item.WeaponCategories.Count > 0);
+        var weapon = pack.Weapons.First(item => item.SkillSlotCapacity > 0 && role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
         var session = PreparationSession.Create(pack, 991UL);
         var jarStocks = pack.Shapes.Shapes
@@ -829,6 +829,11 @@ public sealed class PreparationSessionTests
             Name = "Preview weapon individual",
             TickModifier = weapon.TickModifier + 4,
         };
+        var reserveWeaponProfile = WeaponInstanceProfile.FromDefinition(weapon) with
+        {
+            Name = "Preview reserve individual",
+            TickModifier = weapon.TickModifier - 2,
+        };
         var armorProfile = ArmorInstanceProfile.FromDefinition(armor) with
         {
             Name = "Preview armor individual",
@@ -837,15 +842,26 @@ public sealed class PreparationSessionTests
 
         session.RegisterCharacterProfile(PlayerSide.Player0, "character-preview", role.Id, characterProfile);
         session.RegisterWeaponProfile(PlayerSide.Player0, "weapon-preview", weapon, weaponProfile);
+        session.RegisterWeaponProfile(PlayerSide.Player0, "weapon-reserve", weapon, reserveWeaponProfile);
+        var skillInventory = session.GetCurrentView().SkillInventory!.Instances;
+        var characterSkill = skillInventory.First(skill =>
+            skill.Kind == SkillKind.Character
+            && (skill.Definition.ExclusiveRoleIds is null || skill.Definition.ExclusiveRoleIds.Contains(role.Id, StringComparer.Ordinal)));
+        var weaponSkill = skillInventory.First(skill =>
+            skill.Kind == SkillKind.Weapon
+            && (skill.Definition.ExclusiveRoleIds is null || skill.Definition.ExclusiveRoleIds.Contains(role.Id, StringComparer.Ordinal)));
         session.RegisterArmorProfile(PlayerSide.Player0, "armor-preview", armor, armorProfile);
 
         var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
             role.Id,
             0,
             weapon.Id,
-            null,
+            weapon.Id,
             CharacterInstanceId: "character-preview",
             CurrentWeaponInstanceId: "weapon-preview",
+            ReserveWeaponInstanceId: "weapon-reserve",
+            CharacterSkillInstanceIds: [new SkillInstanceId(characterSkill.InstanceId)],
+            CurrentWeaponSkillInstanceIds: [new SkillInstanceId(weaponSkill.InstanceId)],
             ArmorInstanceIds: ["armor-preview"]));
         Assert.True(saved.Accepted, saved.Reject.ToString());
 
@@ -869,6 +885,21 @@ public sealed class PreparationSessionTests
             source.InstanceId == "armor-preview"
             && source.Name == "Preview armor individual"
             && source.PhysicalArmor == armorProfile.PhysicalArmor);
+        Assert.Equal(role.MaxHp, preview.CharacterTemplateDefaults!.MaxHp);
+        Assert.Equal(characterProfile.MaxHp, preview.CharacterIndividualValues!.MaxHp);
+        Assert.Equal(2, preview.WeaponProfileSources!.Count);
+        var currentWeaponSource = Assert.Single(preview.WeaponProfileSources, source => source.IsCurrent);
+        Assert.Equal(weapon.TickModifier, currentWeaponSource.TemplateDefaults.TickModifier);
+        Assert.Equal(weaponProfile.TickModifier, currentWeaponSource.IndividualValues.TickModifier);
+        var reserveWeaponSource = Assert.Single(preview.WeaponProfileSources, source => !source.IsCurrent);
+        Assert.Equal(weapon.TickModifier, reserveWeaponSource.TemplateDefaults.TickModifier);
+        Assert.Equal(reserveWeaponProfile.TickModifier, reserveWeaponSource.IndividualValues.TickModifier);
+        var armorProfileSource = Assert.Single(preview.ArmorProfileSources!);
+        Assert.Equal(armor.PhysicalArmor, armorProfileSource.TemplateDefaults.PhysicalArmor);
+        Assert.Equal(armorProfile.PhysicalArmor, armorProfileSource.IndividualValues.PhysicalArmor);
+        Assert.Equal(2, preview.InstalledSkillSources!.Count);
+        Assert.Contains(preview.InstalledSkillSources, source => source.Slot == "角色技能槽");
+        Assert.Contains(preview.InstalledSkillSources, source => source.Slot == "当前武器技能槽");
     }
 
     [Fact]
