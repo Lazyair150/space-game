@@ -115,7 +115,7 @@ public sealed class ExclusiveSkillPreparationTests
 
         var configuredBeforeInstall = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, instanceId, [foreignOrder]);
         Assert.True(configuredBeforeInstall.Accepted, configuredBeforeInstall.Reject.ToString());
-        var installed = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, skill.Id));
+        var installed = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, instanceId));
         Assert.True(installed.Accepted, installed.Reject.ToString());
 
         var configuredAfterInstall = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, instanceId, [foreignOrder]);
