@@ -567,6 +567,11 @@ internal static class AuthorityViewBuilder
                 Buffered = blocked.Buffered,
                 Detail = blocked.Reason,
             },
+            WorkbenchRuntimeBlockedEvent blocked => Base(ProjectedDomainEventKind.WorkbenchRuntimeBlocked) with
+            {
+                ModuleId = blocked.Module.Value,
+                Detail = blocked.Reason,
+            },
             OrderMonitorRefreshedEvent refreshed => Base(ProjectedDomainEventKind.OrderMonitorRefreshed) with
             {
                 ModuleId = refreshed.Module.Value,
