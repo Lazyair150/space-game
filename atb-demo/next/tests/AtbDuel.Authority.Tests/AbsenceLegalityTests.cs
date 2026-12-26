@@ -195,15 +195,18 @@ public sealed class AbsenceLegalityTests
             ArmorIds: []);
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection).Accepted);
 
-        // A world-less role cannot host explicit resource modules: absence is not an empty container.
+        // Module configuration can be saved independently even when this character currently
+        // has no resource domain to execute it. Compile/run capability is evaluated separately.
         var explicitModules = selection with
         {
             Producers = [new PreparationProducerSelection("p1", originalRole.World!.Producer, true)],
         };
-        Assert.Equal(
-            PreparationRejectCode.InvalidLoadout,
-            session.SetSlot(PlayerSide.Player0, session.Revision, 0, explicitModules).Reject);
+        var moduleConfiguration = session.SetSlot(PlayerSide.Player0, session.Revision, 0, explicitModules);
+        Assert.True(moduleConfiguration.Accepted, moduleConfiguration.Reject.ToString());
+        Assert.Single(session.GetSelection(PlayerSide.Player0, 0).Producers!);
 
+        Assert.True(session.ClearSlot(PlayerSide.Player0, session.Revision, 0).Accepted);
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection).Accepted);
         Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
 
