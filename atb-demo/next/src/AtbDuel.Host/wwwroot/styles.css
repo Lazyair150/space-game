@@ -697,3 +697,32 @@ textarea { width: 100%; min-height: 120px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+
+/* ── 只读原型目录：从模板集合中快速定位 ──────────────── */
+.catalog-tools {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(150px, 220px);
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+.catalog-search, .catalog-category { display: block; min-width: 0; }
+.catalog-search input, .catalog-category select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.catalog-search input::placeholder { color: var(--muted); }
+.catalog-result-count { margin: 0 0 var(--space-2); color: var(--muted); font-size: 12px; }
+.catalog-results { display: flex; flex-direction: column; gap: var(--space-2); }
+.catalog-results .loadout-section { margin: 0; }
+@media (max-width: 680px) {
+  .catalog-tools { grid-template-columns: minmax(0, 1fr); }
+  .catalog-search input, .catalog-category select { min-height: 44px; }
+}
