@@ -1470,12 +1470,15 @@ function prepLiquidName(value) {
 }
 
 function prepNextKey(prefix, list) {
-  let highest = 0;
-  for (const item of list) {
-    const match = new RegExp("^" + prefix + "(\\d+)$").exec(item.key ?? "");
-    if (match) highest = Math.max(highest, Number(match[1]));
-  }
-  return prefix + (highest + 1);
+  // Module keys are instance identities inside one character loadout. Do not derive them
+  // from the current list length/highest ordinal: deleting the last item would recycle its
+  // key and let stale references appear to identify a newly created module.
+  const existing = new Set(list.map(item => item.key).filter(Boolean));
+  let candidate;
+  do {
+    candidate = `${prefix}-${crypto.randomUUID()}`;
+  } while (existing.has(candidate));
+  return candidate;
 }
 
 function prepResetLoadout(editor) {
