@@ -426,6 +426,7 @@ internal sealed class PlayerCharacterCollectionStore
         }
 
         var claimedSkillInstanceIds = new HashSet<SkillInstanceId>();
+        var loadedSkillOwners = new HashSet<PlayerSide>();
         if (document.SchemaVersion == CurrentSchemaVersion)
         {
             foreach (var persisted in document.SeatSkillInventories ?? [])
@@ -436,6 +437,7 @@ internal sealed class PlayerCharacterCollectionStore
                     PreserveArchive("archive.skillInventory.invalid");
                     continue;
                 }
+                loadedSkillOwners.Add(persisted.Owner);
                 var raw = persisted.Instances ?? [];
                 var valid = raw.Where(instance => instance is not null
                     && _skillDefinitions.TryGetValue(instance.DefinitionId, out var definition)
@@ -463,6 +465,7 @@ internal sealed class PlayerCharacterCollectionStore
                     PreserveArchive("archive.skillLibrary.invalid");
                     continue;
                 }
+                loadedSkillOwners.Add(character.Owner);
                 var raw = persisted.Instances ?? [];
                 var valid = raw.Where(instance => instance is not null
                     && _skillDefinitions.TryGetValue(instance.DefinitionId, out var definition)
@@ -479,6 +482,18 @@ internal sealed class PlayerCharacterCollectionStore
                 {
                     PreserveArchive("archive.skillInventory.invalid");
                 }
+            }
+        }
+
+        foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
+        {
+            if (!loadedSkillOwners.Contains(owner))
+            {
+                if (document.SchemaVersion == CurrentSchemaVersion)
+                    PreserveArchive($"archive.skillInventory.missing:{owner}");
+                _skillInventories[owner] = CharacterSkillLibrary
+                    .BuildFresh(new CharacterInstanceId($"seat:{owner}"), _skillDefinitions.Values)
+                    .Instances.ToList();
             }
         }
 
@@ -505,10 +520,8 @@ internal sealed class PlayerCharacterCollectionStore
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
             var existing = _skillInventories[owner];
-            var reconciled = existing.Count == 0
-                ? CharacterSkillLibrary.BuildFresh(new CharacterInstanceId($"seat:{owner}"), _skillDefinitions.Values).Instances.ToList()
-                : CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, existing).Instances.ToList();
-            if (existing.Count == 0 || !SameInstances(existing, reconciled))
+            var reconciled = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, existing).Instances.ToList();
+            if (!SameInstances(existing, reconciled))
             {
                 _skillInventories[owner] = reconciled;
                 changed = true;
@@ -535,6 +548,9 @@ internal sealed class PlayerCharacterCollectionStore
     {
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
+            _skillInventories[owner] = CharacterSkillLibrary
+                .BuildFresh(new CharacterInstanceId($"seat:{owner}"), _skillDefinitions.Values)
+                .Instances.ToList();
             foreach (var role in _roles.Values.OrderBy(role => role.Id, StringComparer.Ordinal))
             {
                 var id = "char-" + Guid.NewGuid().ToString("N");
