@@ -200,7 +200,7 @@
 
 ## 附录 A：实施状态（更新至 2026-12-26）
 
-> 本附录记录代码与测试证据；“已落地”与“已通过独立验收”分开标注。分支 `zcode+1` 当前 ATB 代码基线为提交 `fa21bac975bf546d8cd1bf9f6d09e74272fc7de8`，后续实施以该分支为准。
+> 本附录记录代码与测试证据；“已落地”与“已通过独立验收”分开标注。分支 `zcode+1` 当前 ATB 代码基线为提交 `b45b63f5405d3f5cb325cf4f3df964afe3c12b48`，后续实施以该分支为准。
 
 | 增量 / 条款 | 当前状态 | 证据与剩余验收 |
 |---|---|---|
@@ -222,7 +222,8 @@
 ### 工程验收记录
 
 - 最新完整通过的 ATB CI（提交 `9b786b262acd99452dc938798f2d94f81707b141`）：[`windows-launcher-smoke` 与 `build-and-test` 全部成功](https://github.com/Lazyair150/space-game/actions/runs/51956882581)，包含 Debug/Release 构建、内容包校验、两组浏览器 E2E、ATB 全量测试与独立性能预算。
-- 后续提交 `fa21bac975bf546d8cd1bf9f6d09e74272fc7de8` 增加技能实例身份仅在拥有者事件投影中可见的回归断言；对应 CI [51957148187](https://github.com/Lazyair150/space-game/actions/runs/51957148187) 正在排队。
+- 提交 `fa21bac975bf546d8cd1bf9f6d09e74272fc7de8` 增加技能实例身份仅在拥有者事件投影中可见的回归断言，CI [51957148187](https://github.com/Lazyair150/space-game/actions/runs/51957148187) 已通过。
+- 最新代码基线 `b45b63f5405d3f5cb325cf4f3df964afe3c12b48` 补齐订单执行未启动/失败原因的拥有者事件投影；CI [51957490783](https://github.com/Lazyair150/space-game/actions/runs/51957490783) 正在执行。
 - `HostBrowserSmoke.mjs` 覆盖战斗投影、行动候选、工作区切换、只读回放 API/UI/下载与非变更性；并验证公开观战切换在操作完成后可用、视角隐私、连续序号与状态事实因果链接定位。
 - `HostPreparationBrowserSmoke.mjs` 覆盖准备工作台、概念替换、标准/玩家二先行协议的双向交接与最终确认、个体/原型身份、徒手、技能与阵位分离。
 - 此前列出的 E2E 缺口已关闭：空组成组合、1v1/非对称 2v1 全流程、跨席位个体迁移、规则策略替换后的行动候选变化均已纳入专门浏览器 E2E，并在上述 CI 中通过。
