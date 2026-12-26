@@ -130,7 +130,9 @@ public sealed record HostTranscriptOperation(
     IReadOnlyDictionary<string, string>? Concepts = null,
     string? CharacterInstanceId = null,
     PlayerSide? FromSeat = null,
-    PlayerSide? ToSeat = null);
+    PlayerSide? ToSeat = null,
+    string? SourceCharacterInstanceId = null,
+    string? TargetCharacterInstanceId = null);
 
 public sealed class HostCharacterCreateRequest
 {
