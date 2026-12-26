@@ -261,8 +261,13 @@ internal sealed class PlayerCharacterCollectionStore
         var library = GetSkillInventory(owner);
         if (!library.Contains(skillInstanceId))
             throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not in the {owner} inventory.");
-        SaveSkillInventory(owner, library.Remove(skillInstanceId));
-        foreach (var owned in _characters.Values.Where(item => item.Owner == owner).ToArray())
+
+        var previousInventory = _skillInventories[owner];
+        var previousCharacters = _characters.Values
+            .Where(item => item.Owner == owner)
+            .ToDictionary(item => item.CharacterInstanceId, StringComparer.Ordinal);
+        _skillInventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
+        foreach (var owned in previousCharacters.Values)
         {
             if (owned.Loadout is not { } loadout)
                 continue;
@@ -278,7 +283,17 @@ internal sealed class PlayerCharacterCollectionStore
                 },
             };
         }
-        Save();
+        try
+        {
+            Save();
+        }
+        catch
+        {
+            _skillInventories[owner] = previousInventory;
+            foreach (var pair in previousCharacters)
+                _characters[pair.Key] = pair.Value;
+            throw;
+        }
     }
 
     public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name)
@@ -435,12 +450,11 @@ internal sealed class PlayerCharacterCollectionStore
             foreach (var persisted in document.SeatSkillInventories ?? [])
             {
                 if (persisted is null || !Enum.IsDefined(persisted.Owner)
-                    || _skillInventories[persisted.Owner].Count > 0)
+                    || !loadedSkillOwners.Add(persisted.Owner))
                 {
                     PreserveArchive("archive.skillInventory.invalid");
                     continue;
                 }
-                loadedSkillOwners.Add(persisted.Owner);
                 var raw = persisted.Instances ?? [];
                 var valid = raw.Where(instance => instance is not null
                     && _skillDefinitions.TryGetValue(instance.DefinitionId, out var definition)
