@@ -467,7 +467,7 @@ public sealed class PreparationSessionTests
     public void TransferSkillInstance_moves_the_same_scroll_and_orders_and_detaches_only_the_source_installation()
     {
         var pack = Pack.Value;
-        var role = pack.Roles.First(item => item.SkillSlotCapacity > 0);
+        var role = pack.Roles.First(item => item.SkillSlotCapacity > 0 && item.World is not null);
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         const string sourceCharacterId = "char-scroll-source";
         const string targetCharacterId = "char-scroll-target";
