@@ -33,13 +33,17 @@ public sealed class OrderSkillAuthorityTests
                 new SkillOrderInstance("cap-two", [new OrderRequirement(Wood, LiquidKind.Yin, 2)]),
                 new SkillOrderInstance("cap-three", [new OrderRequirement(Wood, LiquidKind.Yin, 3)]),
             ]);
+        var duplicateWeaponSkill = new SkillInstance(new SkillInstanceId("seat:p0/skill:wpn-copy"), "sk-wpn", SkillKind.Weapon,
+            [new SkillOrderInstance("cap-two", [new OrderRequirement(Wood, LiquidKind.Yin, 3)])]);
         var reserveSkill = new SkillInstance(new SkillInstanceId("seat:p0/skill:res"), "sk-wpn", SkillKind.Weapon,
             [new SkillOrderInstance("cap-reserve", [new OrderRequirement(Wood, LiquidKind.Yin, 1)])]);
-        var inventory = includeReserveSkill ? new SkillLibrary([charSkill, weaponSkill, reserveSkill]) : new SkillLibrary([charSkill, weaponSkill]);
+        var inventory = includeReserveSkill
+            ? new SkillLibrary([charSkill, weaponSkill, duplicateWeaponSkill, reserveSkill])
+            : new SkillLibrary([charSkill, weaponSkill, duplicateWeaponSkill]);
         var unit = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10) with
         {
             CharacterSkillInstanceIds = [charSkill.Id],
-            CurrentWeaponSkillInstanceIds = [weaponSkill.Id],
+            CurrentWeaponSkillInstanceIds = [weaponSkill.Id, duplicateWeaponSkill.Id],
             ReserveWeaponSkillInstanceIds = includeReserveSkill ? [reserveSkill.Id] : [],
         };
         var session = AuthoritySession.Create(new AuthoritySetup
@@ -64,6 +68,7 @@ public sealed class OrderSkillAuthorityTests
                      (Skill: weaponSkill, OrderId: "cap-one"),
                      (Skill: weaponSkill, OrderId: "cap-two"),
                      (Skill: weaponSkill, OrderId: "cap-three"),
+                     (Skill: duplicateWeaponSkill, OrderId: "cap-two"),
                  })
         {
             var module = session.CreateOrder(1, new OrderModuleDefinition(
@@ -152,6 +157,47 @@ public sealed class OrderSkillAuthorityTests
         Assert.Equal(weaponBefore, session.GetView(ViewerScope.Player0).OwnUnits!.Single().CurrentWeaponId);
         Assert.Contains(session.GetEventsAfter(ViewerScope.Spectator, 0), item =>
             item.Kind == ProjectedEventKind.OrderActionResolved && item.Outcome == "Delivered");
+    }
+
+    [Fact]
+    public void Same_definition_and_local_order_id_remain_isolated_by_skill_instance_at_runtime()
+    {
+        using var session = CreateSession();
+        var original = ReachCandidate(session, "seat:p0/skill:wpn", "cap-two");
+        var duplicate = ReachCandidate(session, "seat:p0/skill:wpn-copy", "cap-two");
+
+        Assert.Equal(original.SkillOrderInstanceId, duplicate.SkillOrderInstanceId);
+        Assert.NotEqual(original.SkillInstanceId, duplicate.SkillInstanceId);
+        Assert.NotEqual(original.OptionId, duplicate.OptionId);
+
+        var submitted = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session,
+                PlayerSide.Player0,
+                [
+                    new ActionPlanStep
+                    {
+                        ActionId = duplicate.ActionId,
+                        TargetUnitId = duplicate.TargetUnitId,
+                        OptionId = duplicate.OptionId,
+                        OptionVersion = duplicate.OptionVersion,
+                        SkillInstanceId = duplicate.SkillInstanceId,
+                        SkillOrderInstanceId = duplicate.SkillOrderInstanceId,
+                    },
+                ],
+                id: "same-definition-instance-isolation"));
+        Assert.True(submitted.Accepted, $"{submitted.Reject}/{submitted.ActionReject?.Code}");
+
+        var resolved = Assert.Single(session.GetEventsAfter(ViewerScope.Spectator, 0)
+            .Where(item => item.Kind == ProjectedEventKind.OrderActionResolved));
+        Assert.Equal(duplicate.SkillInstanceId, resolved.SkillInstanceId);
+        Assert.Equal("cap-two", resolved.SkillOrderInstanceId);
+
+        // The original scroll still owns its own module/candidate after the other scroll ran.
+        var originalAgain = ReachCandidate(session, "seat:p0/skill:wpn", "cap-two");
+        Assert.Equal(original.SkillInstanceId, originalAgain.SkillInstanceId);
+        Assert.Equal(original.SkillOrderInstanceId, originalAgain.SkillOrderInstanceId);
     }
 
     [Fact]
