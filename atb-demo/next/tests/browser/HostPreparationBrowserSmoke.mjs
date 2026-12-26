@@ -496,7 +496,9 @@ try {
       if (p1Character) break;
       await sleep(100);
     }
-    if (!p1Character || p1Character.owner !== "Player1") throw new Error("Player 1 character individual was not persisted.");
+    if (!p1Character) throw new Error("Player 1 character individual was not persisted.");
+    const p1CollectionOwner = (await (await fetch("/api/state")).json()).characterCollection?.owner;
+    if (p1CollectionOwner !== "Player1") throw new Error("Player 1 character creation crossed the seat ownership boundary.");
 
     clickTopTab("个体与组成");
     clickSubTab("身份与原型");
