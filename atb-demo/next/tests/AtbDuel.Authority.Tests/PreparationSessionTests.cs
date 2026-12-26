@@ -574,6 +574,9 @@ public sealed class PreparationSessionTests
         var targetUnit = compiled.GetView(ViewerScope.Player0).OwnUnits!.Single();
         var expectedOrderModule = $"{scroll.Id.Value}/order:{order.Id}";
         Assert.Contains(targetUnit.Domain!.Modules, module => module.DefinitionId == expectedOrderModule && module.Enabled);
+        var recipientUnitId = targetUnit.UnitId;
+        var enemyUnitId = compiled.GetView(ViewerScope.Spectator).Battle.Units
+            .Single(unit => unit.UnitId != recipientUnitId).UnitId;
 
         // Verify the recipient can actually use the transferred order in the live authority
         // runtime; a compiled module alone is not enough to prove instance isolation.
@@ -582,13 +585,13 @@ public sealed class PreparationSessionTests
         for (var step = 0; step < 300; step++)
         {
             var spectator = compiled.GetView(ViewerScope.Spectator);
-            if (spectator.Battle.PendingUnitId == 1)
+            if (spectator.Battle.PendingUnitId == recipientUnitId)
             {
                 runtimeCandidate = compiled.GetActionCandidates(PlayerSide.Player0).FirstOrDefault(item =>
                     item.ActionId == "combat.use_skill"
                     && item.SkillInstanceId == scroll.Id.Value
                     && item.SkillOrderInstanceId == order.Id
-                    && item.TargetUnitId == 2);
+                    && item.TargetUnitId == enemyUnitId);
                 if (runtimeCandidate is not null)
                     break;
             }
