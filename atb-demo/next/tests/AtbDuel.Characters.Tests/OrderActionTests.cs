@@ -109,6 +109,39 @@ public sealed class OrderActionTests
     }
 
     [Fact]
+    public void Liquid_mismatched_order_remains_installed_and_exposes_runtime_infeasibility_reason()
+    {
+        var factory = new FakeBackendFactory();
+        var domain = CharacterDomain.Create(DomainFixtures.Setup(), factory);
+        using var _ = domain;
+        var backend = factory.Last!;
+        var producer = domain.CreateProducer(DomainFixtures.Producer(interval: 1, amount: 1, buffer: 1));
+        var order = domain.CreateOrder(DomainFixtures.Order(
+            "order-yang-demand",
+            ("wood", LiquidKind.Yang, 1)));
+
+        Assert.True(domain.Install(order.Id).Accepted);
+        Assert.True(domain.Install(producer.Id).Accepted);
+        domain.OnWorldTickEnd(1);
+
+        var readout = domain.FindReadout(order.Id)!;
+        Assert.False(readout.Feasible);
+        Assert.Equal("NotFeasible", readout.ErrorCode);
+        Assert.Contains(domain.Events, item => item is OrderMonitorRefreshedEvent
+        {
+            Module: var module,
+            Feasible: false,
+            ErrorCode: "NotFeasible",
+        } && module == order.Id);
+
+        var token = readout.Stamp.Token;
+        Assert.Equal(OrderActionReadiness.Infeasible, domain.PreviewOrderAction(order.Id, token).Readiness);
+        Assert.Equal(OrderActionReadiness.Infeasible, domain.ExecuteOrderAction(order.Id, token, 8).Readiness);
+        Assert.Equal(0, backend.OrderExecuteCalls);
+        Assert.Equal(1, domain.CaptureResource().JarCount);
+    }
+
+    [Fact]
     public void Order_lifecycle_policy_is_replaceable_and_not_hardcoded()
     {
         var policy = new SingleUsePolicy();
