@@ -1978,12 +1978,12 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       while (wire.some((item) => item.id === `order-${index}`)) index++;
       const shape = (prep.shapes ?? [])[0];
       if (!shape) return;
-      const tiers = skill.definition?.powerTiers ?? [];
-      const minJars = tiers.length ? Math.min(...tiers.map((tier) => tier.minimumTotalJars)) : 2;
+      // New orders start as a deliberately minimal draft. Neither the role's domain
+      // liquid nor the skill's power threshold pre-decides the player's order.
       wire.push({
         id: `order-${index}`,
         enabled: true,
-        requirements: [{ shape: prepShapeValue(shape.id), liquid: role?.liquid ?? "Yin", count: minJars }],
+        requirements: [{ shape: prepShapeValue(shape.id), liquid: "Yin", count: 1 }],
       });
       await configureSkillOrders(skill.instanceId, wire);
     }, "secondary small"));
