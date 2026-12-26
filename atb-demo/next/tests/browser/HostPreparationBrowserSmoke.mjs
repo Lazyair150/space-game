@@ -650,10 +650,14 @@ try {
     if (!secondRole) throw new Error("No second role prototype is available for the second Player 0 individual.");
     roleSelect.value = secondRole.value;
     roleSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(200);
+    const updatedNameInput = document.querySelector(".character-create-card input");
+    const updatedCreateButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
     const secondName = "browser player one second 2v1 " + Date.now();
-    nameInput.value = secondName;
-    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-    createButton.click();
+    if (!updatedNameInput || !updatedCreateButton) throw new Error("Player 0 second-character form did not survive prototype selection.");
+    updatedNameInput.value = secondName;
+    updatedNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    updatedCreateButton.click();
     let secondCharacter = null;
     deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
