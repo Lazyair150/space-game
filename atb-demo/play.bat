@@ -116,7 +116,7 @@ if errorlevel 1 goto wait_with_powershell
 for /l %%i in (1,1,30) do (
     curl --fail --silent --max-time 1 -o nul "%URL%api/meta" >nul 2>nul
     if not errorlevel 1 goto verify_page_curl
-    timeout /t 1 /nobreak >nul
+    powershell -NoProfile -Command "Start-Sleep -Seconds 1" >nul 2>nul
 )
 goto web_timeout
 
@@ -124,13 +124,13 @@ goto web_timeout
 where powershell >nul 2>nul
 if errorlevel 1 (
     echo [ATB Duel] Neither curl nor PowerShell is available; cannot verify readiness.
-    timeout /t 4 /nobreak >nul
+    powershell -NoProfile -Command "Start-Sleep -Seconds 4" >nul 2>nul
     goto web_ready_unverified
 )
 for /l %%i in (1,1,30) do (
     powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri '%URL%api/meta' -TimeoutSec 1; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
     if not errorlevel 1 goto verify_page_powershell
-    timeout /t 1 /nobreak >nul
+    powershell -NoProfile -Command "Start-Sleep -Seconds 1" >nul 2>nul
 )
 goto web_timeout
 

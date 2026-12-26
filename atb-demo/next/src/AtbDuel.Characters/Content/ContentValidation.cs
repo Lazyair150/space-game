@@ -787,7 +787,14 @@ public static class ContentValidation
                     if (role.World is not null && !workbenchIds.Contains(defs.WorkbenchId)) errors.Add(new("role.default.workbench.unknown", p + ".workbenchId", $"Unknown workbench '{defs.WorkbenchId}'."));
                     foreach (var (key, weaponId) in new[] { ("currentWeaponId", defs.CurrentWeaponId), ("reserveWeaponId", defs.ReserveWeaponId) })
                     {
-                        if (!weaponsById.TryGetValue(weaponId ?? string.Empty, out var weapon))
+                        // An empty default is a first-class unarmed state; only non-empty IDs
+                        // must resolve to a registered weapon template.
+                        if (string.IsNullOrWhiteSpace(weaponId))
+                        {
+                            continue;
+                        }
+
+                        if (!weaponsById.TryGetValue(weaponId, out var weapon))
                         {
                             errors.Add(new("role.default.weapon.unknown", $"{p}.{key}", $"Unknown default weapon '{weaponId}'."));
                         }
