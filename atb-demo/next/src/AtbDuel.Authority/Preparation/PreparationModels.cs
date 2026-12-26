@@ -125,6 +125,7 @@ public sealed record PreparationView(
     bool CanStartBattle,
     int MaxUnitsPerSide,
     BattlefieldDefinition Battlefield,
+    // Legacy API projection retained as an empty list; ownership is exposed by SkillInventory.
     IReadOnlyList<PreparationCharacterSkillLibraryView>? CharacterSkillLibraries = null,
     string? ProtocolId = null)
 {
@@ -140,7 +141,7 @@ public sealed record PreparationSeatSkillInventoryView(
     PlayerSide Owner,
     IReadOnlyList<PreparationSkillInstanceView> Instances);
 
-/// <summary>Legacy character-scoped inventory projection retained for old transcript compatibility.</summary>
+/// <summary>Legacy character-scoped view shape. New preparation views leave this collection empty.</summary>
 public sealed record PreparationCharacterSkillLibraryView(
     string CharacterInstanceId,
     IReadOnlyList<PreparationSkillInstanceView> Instances);
