@@ -154,7 +154,12 @@ try {
   if (concept.error) throw new Error("Concept catalog is not selectable: " + JSON.stringify(concept));
   if (concept.afterIds.battlefield !== concept.target) throw new Error("Concept replacement did not reach the Host projection: " + JSON.stringify(concept));
   if (!concept.otherSlotsHeld) throw new Error("Replacing one concept changed unrelated concept slots: " + JSON.stringify(concept));
-  const capabilityLabels = await evaluate(`(() => [...document.querySelectorAll(".concept-capabilities li")].map(node => node.textContent.trim()))()`);
+  const capabilityLabels = await evaluate(`(() => {
+    const details = [...document.querySelectorAll(".concept-card details")]
+      .find(node => node.querySelector("summary")?.textContent.includes("能力与迁移"));
+    if (details) details.open = true;
+    return [...document.querySelectorAll(".concept-capabilities li")].map(node => node.textContent.trim());
+  })()`);
   if (!capabilityLabels.length) throw new Error("Concept catalog descriptors are missing visible capability labels.");
   if (!concept.signatureChanged) throw new Error("Concept signature did not change after replacement: " + JSON.stringify(concept));
   if (concept.restored !== concept.beforeIds.battlefield) throw new Error("Could not restore the original battlefield concept: " + JSON.stringify(concept));
@@ -163,7 +168,7 @@ try {
   // Preparation protocol selection must alter the active seat through its graph, not a UI-side rule.
   const protocolFlow = await evaluate(`(async () => {
     ${helpers}
-    async function chooseProtocol(id) {
+    async function chooseProtocol(id, targetSeat) {
       const card = [...document.querySelectorAll(".concept-card")]
         .find(node => node.querySelector(".concept-card-head strong")?.textContent.includes("protocol"));
       const select = card?.querySelector("select");
@@ -174,29 +179,37 @@ try {
       select.dispatchEvent(new Event("change", { bubbles: true }));
       const deadline = Date.now() + 15000;
       let current = null;
-      let renderedSelect = null;
+      let handoff = null;
       while (Date.now() < deadline) {
         current = await (await fetch("/api/state", { cache: "no-store" })).json();
-        const liveCard = [...document.querySelectorAll(".concept-card")]
-          .find(node => node.querySelector(".concept-card-head strong")?.textContent.includes("protocol"));
-        renderedSelect = liveCard?.querySelector("select") ?? null;
-        if (current.concepts?.ids?.protocol === id &&
-            renderedSelect?.value === id && !renderedSelect.disabled) break;
+        handoff = [...document.querySelectorAll("#prepRoot button")]
+          .find(node => node.textContent.includes(targetSeat === "Player0" ? "我是玩家一" : "我是玩家二"));
+        if (current.concepts?.ids?.protocol === id && handoff) {
+          handoff.click();
+          break;
+        }
         await sleep(100);
       }
-      if (current?.concepts?.ids?.protocol !== id ||
-          renderedSelect?.value !== id || renderedSelect.disabled) {
-        throw new Error("Preparation protocol selection did not persist and re-render: " + JSON.stringify({
-          requested: id,
-          actual: current?.concepts?.ids?.protocol,
-          rendered: renderedSelect?.value,
-          disabled: renderedSelect?.disabled
+      const resumeDeadline = Date.now() + 15000;
+      while (Date.now() < resumeDeadline) {
+        current = await (await fetch("/api/state", { cache: "no-store" })).json();
+        if (current.preparation?.view?.actingSeat === targetSeat) break;
+        await sleep(100);
+      }
+      if (current?.preparation?.view?.actingSeat !== targetSeat ||
+          current?.concepts?.ids?.protocol !== id) {
+        throw new Error("Preparation protocol handoff did not reach the protocol-selected seat: " + JSON.stringify({
+          requested: id, targetSeat, actual: current?.preparation?.view?.actingSeat,
+          protocol: current?.concepts?.ids?.protocol
         }));
       }
+      clickTopTab("环境与规则概念");
+      await sleep(300);
       return {
         protocolId: current.preparation?.view?.protocolId,
         stage: current.preparation?.view?.stage,
         actingSeat: current.preparation?.view?.actingSeat,
+        initialActingSeat: current.preparation?.view?.initialActingSeat,
         battlefield: current.concepts?.ids?.battlefield,
         phaseGraph: current.concepts?.ids?.phaseGraph,
         tempo: current.concepts?.ids?.tempo,
@@ -204,18 +217,20 @@ try {
         ruleSet: current.concepts?.ids?.ruleSet
       };
     }
-    const alternate = await chooseProtocol("player-two-first");
-    const restored = await chooseProtocol("standard");
+    const alternate = await chooseProtocol("player-two-first", "Player1");
+    const restored = await chooseProtocol("standard", "Player0");
     return { alternate, restored };
   })()`);
   if (protocolFlow.alternate.protocolId !== "player-two-first" ||
       protocolFlow.alternate.stage !== "PreparingPlayer1" ||
-      protocolFlow.alternate.actingSeat !== "Player1") {
+      protocolFlow.alternate.actingSeat !== "Player1" ||
+      protocolFlow.alternate.initialActingSeat !== "Player1") {
     throw new Error("Alternate preparation protocol did not drive the Player 1-first stage: " + JSON.stringify(protocolFlow.alternate));
   }
   if (protocolFlow.restored.protocolId !== "hot-seat-two-drafts" ||
       protocolFlow.restored.stage !== "PreparingPlayer0" ||
-      protocolFlow.restored.actingSeat !== "Player0") {
+      protocolFlow.restored.actingSeat !== "Player0" ||
+      protocolFlow.restored.initialActingSeat !== "Player0") {
     throw new Error("Restoring the standard preparation protocol did not restore Player 0 as the first seat: " + JSON.stringify(protocolFlow.restored));
   }
   for (const slot of ["battlefield", "phaseGraph", "tempo", "visibility", "ruleSet"]) {
@@ -519,7 +534,7 @@ try {
   await evaluate(`(() => { ${helpers} clickTopTab("个体与组成"); clickSubTab("技能与订单"); })()`);
 
   // ---- 10. Locking stays gated on every character having a battlefield position. ----
-  const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
+  const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定") && node.textContent.includes("玩家一"))?.disabled ?? null)()`);
   if (lockBeforeFormation !== true) throw new Error("A character team must not lock before every character receives a battlefield position.");
 
   // ---- 11. Deployment and battlefield position are separate operations. ----
@@ -566,7 +581,7 @@ try {
   if (formation.roleId !== createdCharacter.roleId || formation.currentWeaponId !== weapons.current || formation.characterInstanceId !== createdCharacter.id) throw new Error("Independent formation update changed character identity/loadout: " + JSON.stringify(formation));
   if (!formation.nodeCount || !formation.adjacencyShown || !formation.occupancyShown) throw new Error("Battlefield node topology is not rendered with adjacency and occupancy: " + JSON.stringify(formation));
 
-  const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
+  const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定") && node.textContent.includes("玩家一"))?.disabled ?? null)()`);
   if (lockAfterFormation !== false) throw new Error("Completing formation did not enable the seat lock control.");
 
   // ---- 12. Complete a true 1v1 preparation through the browser and compile it into battle. ----
@@ -640,7 +655,7 @@ try {
       }
     }
 
-    const p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
+    const p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定") && node.textContent.includes("玩家一"));
     if (!p0Lock || p0Lock.disabled) throw new Error("Player 0 cannot lock the completed 1v1 roster.");
     p0Lock.click();
     deadline = Date.now() + 10000;
@@ -659,7 +674,7 @@ try {
         || handoffText.includes(${JSON.stringify(uniqueCharacterName)})) {
       throw new Error("Player 0 private composition was not hidden at the handoff boundary: " + JSON.stringify({ stage: handoffState?.preparation?.view?.stage, handoffText }));
     }
-    const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
+    const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二") && node.textContent.includes("开始编成"));
     if (!resume) throw new Error("Player 1 handoff control is missing.");
     resume.click();
     deadline = Date.now() + 15000;
@@ -737,7 +752,7 @@ try {
     let p1Lock = null;
     deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
-      p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
+      p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定") && node.textContent.includes("玩家二"));
       if (p1Lock && !p1Lock.disabled) break;
       await sleep(100);
     }
@@ -746,7 +761,22 @@ try {
       throw new Error("Player 1 cannot lock the completed 1v1 roster: " + JSON.stringify({ slot: latest.preparation?.view?.draftSlots?.[0], stage: latest.preparation?.view?.stage, p1LockText: p1Lock?.textContent, p1LockDisabled: p1Lock?.disabled }));
     }
     p1Lock.click();
-    await sleep(500);
+    deadline = Date.now() + 10000;
+    let confirmHandoff = null;
+    while (Date.now() < deadline) {
+      confirmHandoff = [...document.querySelectorAll("#prepRoot button")]
+        .find(node => node.textContent.includes("我是玩家一") && node.textContent.includes("确认公开阵容"));
+      if (confirmHandoff) break;
+      await sleep(100);
+    }
+    if (!confirmHandoff) throw new Error("The public roster was not handed back to the protocol's initial seat.");
+    confirmHandoff.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      if (current.preparation?.view?.canStartBattle) break;
+      await sleep(100);
+    }
     const begin = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("开始真实战斗"));
     if (!begin || begin.disabled) throw new Error("The revealed 1v1 roster cannot begin battle.");
     begin.click();
@@ -1185,14 +1215,14 @@ try {
     let p0Lock = null;
     deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
-      p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
+      p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定") && node.textContent.includes("玩家一"));
       if (p0Lock && !p0Lock.disabled) break;
       await sleep(100);
     }
     if (!p0Lock || p0Lock.disabled) throw new Error("Player 0 cannot lock the completed two-unit roster: " + document.querySelector("#prepRoot")?.textContent?.slice(-900));
     p0Lock.click();
     await sleep(400);
-    const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
+    const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二") && node.textContent.includes("开始编成"));
     if (!resume) throw new Error("Player 1 handoff control is missing after the two-unit roster.");
     resume.click();
     deadline = Date.now() + 15000;
@@ -1211,13 +1241,28 @@ try {
     let p1Lock = null;
     deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
-      p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
+      p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定") && node.textContent.includes("玩家二"));
       if (p1Lock && !p1Lock.disabled) break;
       await sleep(100);
     }
     if (!p1Lock || p1Lock.disabled) throw new Error("Player 1 cannot lock the one-unit asymmetric roster: " + document.querySelector("#prepRoot")?.textContent?.slice(-900));
     p1Lock.click();
-    await sleep(400);
+    deadline = Date.now() + 10000;
+    let confirmHandoff = null;
+    while (Date.now() < deadline) {
+      confirmHandoff = [...document.querySelectorAll("#prepRoot button")]
+        .find(node => node.textContent.includes("我是玩家一") && node.textContent.includes("确认公开阵容"));
+      if (confirmHandoff) break;
+      await sleep(100);
+    }
+    if (!confirmHandoff) throw new Error("The asymmetric public roster was not handed back to the protocol's initial seat.");
+    confirmHandoff.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      if (current.preparation?.view?.canStartBattle) break;
+      await sleep(100);
+    }
     let begin = null;
     deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
