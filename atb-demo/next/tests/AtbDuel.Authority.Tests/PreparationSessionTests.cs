@@ -96,7 +96,7 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
-    public void Same_role_template_cannot_appear_twice_in_one_sides_lineup_even_with_different_individuals()
+    public void Distinct_character_individuals_may_share_one_role_template_in_the_same_lineup()
     {
         var pack = Pack.Value;
         var session = PreparationSession.Create(pack, 11UL);
@@ -106,14 +106,13 @@ public sealed class PreparationSessionTests
             role.Id, 0, weapons[0].Id, weapons[1].Id, CharacterInstanceId: "char-first")).Accepted);
         var second = session.SetSlot(PlayerSide.Player0, session.Revision, 1, new PreparationSlotSelection(
             role.Id, 0, weapons[0].Id, weapons[1].Id, CharacterInstanceId: "char-second"));
-        Assert.False(second.Accepted);
-        Assert.Equal(PreparationRejectCode.DuplicateRole, second.Reject);
+        Assert.True(second.Accepted, second.Reject.ToString());
 
-        // The other side may mirror the same role template.
         Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 1, 2).Accepted);
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
-        Assert.True(session.SetSlot(PlayerSide.Player1, session.Revision, 0, new PreparationSlotSelection(
-            role.Id, 0, weapons[0].Id, weapons[1].Id, CharacterInstanceId: "char-other-side")).Accepted);
+        Assert.Equal("char-first", session.GetSelection(PlayerSide.Player0, 0).CharacterInstanceId);
+        Assert.Equal("char-second", session.GetSelection(PlayerSide.Player0, 1).CharacterInstanceId);
     }
 
     [Fact]
