@@ -818,167 +818,96 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
-    public async Task Skill_scroll_transfer_moves_the_same_instance_and_its_orders_between_characters()
+    public async Task Skill_inventory_is_seat_owned_and_installation_moves_without_transferring_instance()
     {
         using var host = await HostHttpTests.HostProcess.StartAsync(
             fixtureMode: false,
-            characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-skill-transfer-" + Guid.NewGuid().ToString("N") + ".json"));
+            characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-seat-skill-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
-        var roles = initial.Preparation!.Roles;
-        var sourceState = await PostAsync<HostStateDto>(client, "/api/collection/create", new
-        {
-            roleId = roles[0].Id,
-            name = "卷轴转移来源",
-        });
-        var sourceCharacter = sourceState.CharacterCollection!.Characters.Single(character => character.Name == "卷轴转移来源");
-        var targetState = await PostAsync<HostStateDto>(client, "/api/collection/create", new
-        {
-            roleId = roles[1].Id,
-            name = "卷轴转移目标",
-        });
-        var targetCharacter = targetState.CharacterCollection!.Characters.Single(character => character.Name == "卷轴转移目标");
+        var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+        var characters = initial.CharacterCollection!.Characters
+            .Where(character => prep.Roles.Single(role => role.Id == character.RoleId).SkillSlotCapacity > 0)
+            .Take(2)
+            .ToArray();
+        Assert.Equal(2, characters.Length);
+        var inventory = prep.View.SkillInventory!.Instances;
+        var scroll = inventory.First(instance => instance.Kind == SkillKind.Character);
+        var inventoryIds = inventory.Select(instance => instance.InstanceId).ToHashSet(StringComparer.Ordinal);
 
-        var sourceLibrary = sourceState.Preparation!.View.CharacterSkillLibraries!
-            .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
-        var scroll = sourceLibrary.Instances.First(instance => instance.Kind == SkillKind.Character);
-        var originalIds = sourceLibrary.Instances.Select(instance => instance.InstanceId).ToHashSet(StringComparer.Ordinal);
-
-        // Exercise create/configure/delete as first-class replayable inventory operations.
-        var createdExtra = await PostAsync<HostStateDto>(client, "/api/collection/skill/create", new
+        // Creating a scroll changes the seat inventory; it is not attached to the selected character.
+        var created = await PostAsync<HostStateDto>(client, "/api/collection/skill/create", new
         {
-            revision = targetState.Preparation!.View.Revision,
-            characterInstanceId = sourceCharacter.CharacterInstanceId,
+            revision = prep.View.Revision,
             definitionId = scroll.DefinitionId,
         });
-        var createdLibrary = createdExtra.Preparation!.View.CharacterSkillLibraries!
-            .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
-        var temporaryScroll = Assert.Single(createdLibrary.Instances, instance => !originalIds.Contains(instance.InstanceId));
-        var configuredTemporary = await PostPreparationAsync(client, new
-        {
-            operation = "ConfigureSkillOrders",
-            revision = createdExtra.Preparation.View.Revision,
-            skillInstanceId = temporaryScroll.InstanceId,
-            skillOrders = new[]
-            {
-                new SkillOrderInstance(
-                    "order-temporary",
-                    [new OrderRequirement(new ShapeId(initial.Preparation.Shapes[0].Id), LiquidKind.Yang, 3)]),
-            },
-        });
-        Assert.True(configuredTemporary.Accepted, configuredTemporary.Reject.ToString());
-        var deletedTemporary = await PostAsync<HostStateDto>(client, "/api/collection/skill/delete", new
-        {
-            revision = configuredTemporary.State.Preparation!.View.Revision,
-            characterInstanceId = sourceCharacter.CharacterInstanceId,
-            skillInstanceId = temporaryScroll.InstanceId,
-        });
-        Assert.DoesNotContain(
-            deletedTemporary.Preparation!.View.CharacterSkillLibraries!
-                .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId).Instances,
-            instance => instance.InstanceId == temporaryScroll.InstanceId);
+        var afterCreate = created.Preparation!.View.SkillInventory!.Instances;
+        Assert.Equal(inventory.Count + 1, afterCreate.Count);
+        Assert.Contains(afterCreate, instance => instance.InstanceId == scroll.InstanceId);
+        var extra = Assert.Single(afterCreate, instance => !inventoryIds.Contains(instance.InstanceId));
 
-        var configured = await PostPreparationAsync(client, new
+        var roleA = prep.Roles.Single(role => role.Id == characters[0].RoleId);
+        var roleB = prep.Roles.Single(role => role.Id == characters[1].RoleId);
+        var weaponA = prep.Weapons.First(weapon => roleA.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal));
+        var weaponB = prep.Weapons.First(weapon => roleB.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal));
+        object Selection(HostOwnedCharacterDto character, RoleCoreDefinition role, WeaponDefinition weapon, string skillId) => new
         {
-            operation = "ConfigureSkillOrders",
-            revision = deletedTemporary.Preparation!.View.Revision,
+            characterInstanceId = character.CharacterInstanceId,
+            roleId = role.Id,
+            cell = 0,
+            currentWeaponId = weapon.Id,
+            characterSkillInstanceIds = new[] { skillId },
+        };
+
+        var installed = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = created.Preparation.View.Revision,
+            slotIndex = 0,
+            selection = Selection(characters[0], roleA, weaponA, scroll.InstanceId),
+        });
+        Assert.True(installed.Accepted, installed.Reject.ToString());
+
+        var duplicateInstall = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = installed.State.Preparation!.View.Revision,
+            slotIndex = 1,
+            selection = Selection(characters[1], roleB, weaponB, scroll.InstanceId),
+        });
+        Assert.False(duplicateInstall.Accepted);
+        Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, duplicateInstall.Reject);
+
+        var cleared = await PostPreparationAsync(client, new
+        {
+            operation = "ClearSlot",
+            revision = installed.State.Preparation!.View.Revision,
+            slotIndex = 0,
+        });
+        Assert.True(cleared.Accepted, cleared.Reject.ToString());
+        var reinstalled = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = cleared.State.Preparation!.View.Revision,
+            slotIndex = 1,
+            selection = Selection(characters[1], roleB, weaponB, scroll.InstanceId),
+        });
+        Assert.True(reinstalled.Accepted, reinstalled.Reject.ToString());
+
+        var finalInventory = reinstalled.State.Preparation!.View.SkillInventory!.Instances;
+        Assert.Contains(finalInventory, instance => instance.InstanceId == scroll.InstanceId);
+        Assert.Contains(finalInventory, instance => instance.InstanceId == extra.InstanceId);
+        Assert.Equal("Player0", reinstalled.State.Preparation.View.SkillInventory!.Owner.ToString());
+
+        // The old character-to-character transfer endpoint is intentionally retired.
+        var retiredTransfer = await PostResponseAsync(client, "/api/collection/skill/transfer", new
+        {
+            revision = reinstalled.State.Preparation.View.Revision,
+            sourceCharacterInstanceId = characters[0].CharacterInstanceId,
+            targetCharacterInstanceId = characters[1].CharacterInstanceId,
             skillInstanceId = scroll.InstanceId,
-            skillOrders = new[]
-            {
-                new SkillOrderInstance(
-                    "order-keeps-identity",
-                    [new OrderRequirement(new ShapeId(initial.Preparation.Shapes[0].Id), LiquidKind.Yang, 6)]),
-            },
         });
-        Assert.True(configured.Accepted, configured.Reject.ToString());
-
-        var moved = await PostAsync<HostStateDto>(client, "/api/collection/skill/transfer", new
-        {
-            revision = configured.State.Preparation!.View.Revision,
-            sourceCharacterInstanceId = sourceCharacter.CharacterInstanceId,
-            targetCharacterInstanceId = targetCharacter.CharacterInstanceId,
-            skillInstanceId = scroll.InstanceId,
-        });
-
-        var sourceAfter = moved.CharacterCollection!.Characters.Single(character => character.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
-        var targetAfter = moved.CharacterCollection.Characters.Single(character => character.CharacterInstanceId == targetCharacter.CharacterInstanceId);
-        var sourceAfterLibrary = moved.Preparation!.View.CharacterSkillLibraries!
-            .Single(library => library.CharacterInstanceId == sourceAfter.CharacterInstanceId);
-        var targetAfterLibrary = moved.Preparation.View.CharacterSkillLibraries!
-            .Single(library => library.CharacterInstanceId == targetAfter.CharacterInstanceId);
-
-        Assert.DoesNotContain(sourceAfterLibrary.Instances, instance => instance.InstanceId == scroll.InstanceId);
-        var transferredScroll = Assert.Single(targetAfterLibrary.Instances, instance => instance.InstanceId == scroll.InstanceId);
-        Assert.Equal(scroll.DefinitionId, transferredScroll.DefinitionId);
-        var transferredOrder = Assert.Single(transferredScroll.Orders);
-        Assert.Equal("order-keeps-identity", transferredOrder.Id);
-        Assert.Equal(6, transferredOrder.TotalJars);
-        Assert.Equal(LiquidKind.Yang, transferredOrder.Requirements.Single().Liquid);
-
-        var sameDefinitionScrolls = targetAfterLibrary.Instances
-            .Where(instance => instance.DefinitionId == scroll.DefinitionId)
-            .ToArray();
-        Assert.Equal(2, sameDefinitionScrolls.Length);
-        var targetOriginal = sameDefinitionScrolls.Single(instance => instance.InstanceId != scroll.InstanceId);
-        Assert.Empty(targetOriginal.Orders);
-
-        var player0 = ChooseRoster(moved, seatIndex: 0, reverseRoles: false);
-        var filled0 = await FillSeatAsync(client, moved.Preparation!, player0, moved);
-        var locked0 = await PostPreparationAsync(client, new
-        {
-            operation = "Lock",
-            revision = filled0.Preparation!.View.Revision,
-        });
-        Assert.True(locked0.Accepted, locked0.Reject.ToString());
-        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
-        var filled1 = await FillSeatAsync(client, locked0.State.Preparation!, player1, locked0.State);
-        var locked1 = await PostPreparationAsync(client, new
-        {
-            operation = "Lock",
-            revision = filled1.Preparation!.View.Revision,
-        });
-        Assert.True(locked1.Accepted, locked1.Reject.ToString());
-        var began = await PostPreparationAsync(client, new
-        {
-            operation = "BeginBattle",
-            revision = locked1.State.Preparation!.View.Revision,
-        });
-        Assert.True(began.Accepted, began.Reject.ToString());
-
-        var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
-        var createOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.skill.create");
-        Assert.Equal(sourceCharacter.CharacterInstanceId, createOperation.CharacterInstanceId);
-        Assert.Equal(temporaryScroll.InstanceId, createOperation.SkillInstanceId);
-        Assert.Empty(createOperation.SkillInstance!.Orders);
-        var deleteOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.skill.delete");
-        Assert.Equal(temporaryScroll.InstanceId, deleteOperation.SkillInstanceId);
-        Assert.Equal("order-temporary", Assert.Single(deleteOperation.SkillInstance!.Orders).Id);
-        var transferOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.skill.transfer");
-        Assert.Equal(sourceCharacter.CharacterInstanceId, transferOperation.SourceCharacterInstanceId);
-        Assert.Equal(targetCharacter.CharacterInstanceId, transferOperation.TargetCharacterInstanceId);
-        Assert.Equal(scroll.InstanceId, transferOperation.SkillInstanceId);
-
-        await PostAsync<HostStateDto>(client, "/api/new", new { seed = 772UL });
-        var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
-        Assert.Equal(transcript.Digest, (await GetAsync<HostTranscriptDto>(client, "/api/session/export")).Digest);
-        Assert.NotNull(imported.View);
-
-        // Reset into preparation after adoption so the reconstructed persistent inventory can be
-        // inspected independently of the battle projection.
-        var restored = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 773UL });
-        var restoredSource = restored.Preparation!.View.CharacterSkillLibraries!
-            .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
-        var restoredTarget = restored.Preparation.View.CharacterSkillLibraries!
-            .Single(library => library.CharacterInstanceId == targetCharacter.CharacterInstanceId);
-        Assert.DoesNotContain(restoredSource.Instances, instance => instance.InstanceId == scroll.InstanceId);
-        var restoredScroll = Assert.Single(restoredTarget.Instances, instance => instance.InstanceId == scroll.InstanceId);
-        Assert.Equal("order-keeps-identity", Assert.Single(restoredScroll.Orders).Id);
-        Assert.DoesNotContain(restoredSource.Instances, instance => instance.InstanceId == temporaryScroll.InstanceId);
-        Assert.DoesNotContain(restoredTarget.Instances, instance => instance.InstanceId == temporaryScroll.InstanceId);
-        var restoredSameDefinitionScroll = Assert.Single(
-            restoredTarget.Instances,
-            instance => instance.DefinitionId == scroll.DefinitionId && instance.InstanceId != scroll.InstanceId);
-        Assert.Empty(restoredSameDefinitionScroll.Orders);
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, retiredTransfer.StatusCode);
     }
 
     [Fact]
