@@ -144,6 +144,7 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 
 - [x] 完成初步代码审计并确认配置阶段存在角色武器类别、专属技能、订单液性/等级门槛和模块领域参数越权校验。
 - [x] `PreparationSession.SetSlot` 不再用角色模板的 WeaponCategories 拒绝用户选择的武器；武器类别仍作为原型信息保留。
+- [x] 同一席位允许部署多个不同角色个体并复用同一角色原型；移除 Host 与 Web 的 DuplicateRole 策略校验，仍保留同一角色个体不得重复部署及同一武器个体不得重复占用的身份约束。
 - [x] `PreparationSession.TryResolveSkillAssignments` 不再将 `ExclusiveRoleIds` 当成安装准入规则；槽位类型、实例存在性、安装唯一性和容量等结构约束仍保留。
 - [x] `AuthoritySession.InstallExistingSkillInstances` 不再在领域装配时二次拒绝带有其他角色标签的技能；该字段现在只作为定义元数据展示。
 - [x] `ConfigureSkillOrders` 不再按当前角色资源液性或技能 Lv.1 门槛拒绝保存订单；非法枚举、未知形状、重复订单 ID、非法数量等结构性错误仍拒绝。
