@@ -2330,6 +2330,15 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
       if (effective.resourceShapeId || effective.resourceLiquid) {
         effectiveDetails.appendChild(el("div", "loadout-detail",
           `资源域：${effective.resourceShapeId ?? "未配置"} · ${effective.resourceLiquid ?? "未配置"} · 初始资源区容量 ${effective.resourceZoneInitialCapacity ?? 0}`));
+        const jarStocks = effective.resourceJarStocks ?? [];
+        if (jarStocks.length) {
+          for (const stock of jarStocks) {
+            effectiveDetails.appendChild(el("div", "loadout-detail",
+              `初始 JAR：${prepShapeName(prep, stock.shapeId)} · ${stock.liquid} × ${stock.count}`));
+          }
+        } else {
+          effectiveDetails.appendChild(el("div", "loadout-detail", "初始 JAR 库存：空"));
+        }
       }
       effectiveDetails.appendChild(el("div", "loadout-detail",
         `已安装技能实例：${(effective.installedSkillInstanceIds ?? []).length}（技能效果在触发时结算，不作为常驻属性加算）`));

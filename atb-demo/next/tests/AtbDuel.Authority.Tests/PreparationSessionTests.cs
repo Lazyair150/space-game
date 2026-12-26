@@ -808,10 +808,21 @@ public sealed class PreparationSessionTests
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
         var session = PreparationSession.Create(pack, 991UL);
+        var jarStocks = pack.Shapes.Shapes
+            .Select((shape, index) => new CharacterJarStock(
+                shape.Id.Value,
+                (LiquidKind)(index % 3),
+                1))
+            .ToArray();
         var characterProfile = CharacterInstanceProfile.FromDefinition(role) with
         {
             BaseTick = role.BaseTick + 7,
             PhysicalAttack = role.PhysicalAttack + 5,
+            ResourceWorld = CharacterInstanceProfile.FromDefinition(role).ResourceWorld! with
+            {
+                ResourceZoneInitialCapacity = Math.Max(5, role.World!.ResourceZoneInitialCapacity),
+                JarStocks = jarStocks,
+            },
         };
         var weaponProfile = WeaponInstanceProfile.FromDefinition(weapon) with
         {
@@ -846,6 +857,11 @@ public sealed class PreparationSessionTests
         Assert.Equal(weaponProfile.TickModifier, preview.CurrentWeaponTickModifier);
         Assert.Equal(characterProfile.BaseTick + weaponProfile.TickModifier, preview.EffectiveTickTarget);
         Assert.Equal(characterProfile.PhysicalAttack, preview.PhysicalAttack);
+        Assert.Equal(5, preview.ResourceJarStocks!.Count);
+        Assert.Equal(5, preview.ResourceJarStocks.Sum(stock => stock.Count));
+        Assert.Equal(
+            pack.Shapes.Shapes.Select(shape => shape.Id.Value).OrderBy(id => id, StringComparer.Ordinal),
+            preview.ResourceJarStocks.Select(stock => stock.ShapeId).OrderBy(id => id, StringComparer.Ordinal));
         Assert.Equal(armorProfile.PhysicalArmor, preview.PhysicalArmor);
         Assert.Equal("weapon-preview", preview.CurrentWeapon!.InstanceId);
         Assert.Equal("Preview weapon individual", preview.CurrentWeapon.Name);

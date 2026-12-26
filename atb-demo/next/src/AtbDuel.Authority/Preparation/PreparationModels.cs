@@ -103,6 +103,8 @@ public sealed record PreparationWeaponAttributeSourceView(
 /// Authority-computed preparation preview. Values are resolved from the selected character,
 /// concrete weapon and armor individuals; the browser never recomputes effective attributes.
 /// </summary>
+public sealed record PreparationResourceJarStockView(string ShapeId, string Liquid, int Count);
+
 public sealed record PreparationEffectiveAttributesView(
     string CharacterInstanceId,
     int MaxHp,
@@ -119,7 +121,8 @@ public sealed record PreparationEffectiveAttributesView(
     int MagicArmor,
     IReadOnlyList<PreparationArmorAttributeSourceView> ArmorSources,
     IReadOnlyList<PreparationChannelResistanceView> ChannelResistances,
-    IReadOnlyList<string> InstalledSkillInstanceIds);
+    IReadOnlyList<string> InstalledSkillInstanceIds,
+    IReadOnlyList<PreparationResourceJarStockView>? ResourceJarStocks = null);
 
 public sealed record PreparationDraftSlotView(
     int SlotIndex,

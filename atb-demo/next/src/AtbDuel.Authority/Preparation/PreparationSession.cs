@@ -1257,6 +1257,9 @@ public sealed class PreparationSession
         }).ToArray();
 
         var resourceWorld = effectiveRole.World;
+        var resourceJarStocks = characterProfile.ResourceWorld?.JarStocks?
+            .Select(stock => new PreparationResourceJarStockView(stock.ShapeId, stock.Liquid.ToString(), stock.Count))
+            .ToArray() ?? [];
         var installedSkills = selection.CharacterSkillInstanceIds
             .Concat(selection.CurrentWeaponSkillInstanceIds)
             .Concat(selection.ReserveWeaponSkillInstanceIds)
@@ -1279,7 +1282,8 @@ public sealed class PreparationSession
             defense.MagicArmor,
             armorSources,
             channelSources,
-            installedSkills);
+            installedSkills,
+            resourceJarStocks);
     }
 
     private IReadOnlyList<PreparationSkillInstanceView> BuildSkillInstanceViews(SkillLibrary library)
