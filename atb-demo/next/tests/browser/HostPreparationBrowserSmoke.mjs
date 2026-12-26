@@ -770,6 +770,15 @@ try {
 
     await saveRosterSlot(0, secondCharacter.characterInstanceId);
     await saveRosterSlot(1, p0FirstCharacterId);
+    current = await (await fetch("/api/state")).json();
+    const migratedSlot = current.preparation?.view?.draftSlots?.[1];
+    const migratedProfile = current.characterCollection?.characters?.find(item => item.characterInstanceId === p0FirstCharacterId);
+    if (!migratedSlot || migratedSlot.characterInstanceId !== p0FirstCharacterId ||
+        migratedSlot.roleId !== migratedProfile?.roleId ||
+        current.characterCollection.characters.filter(item => item.characterInstanceId === p0FirstCharacterId).length !== 1) {
+      throw new Error("Moving a persistent character individual to another roster slot changed or duplicated its identity: " + JSON.stringify({ migratedSlot, migratedProfile }));
+    }
+    console.log("Identity migration verified: the same character instance moved from its prior lineup slot to Player 0 slot 2 without recreating or changing its role template.");
     clickTopTab("个体与组成");
     clickSubTab("资源模块");
     await sleep(350);
