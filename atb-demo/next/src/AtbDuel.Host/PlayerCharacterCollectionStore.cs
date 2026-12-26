@@ -169,16 +169,31 @@ internal sealed class PlayerCharacterCollectionStore
 
         // Seat-owned skill scrolls do not follow a character transfer. Detach the old seat's
         // installation references while preserving the scroll instances in the source inventory.
-        var loadout = character.Loadout is null ? null : character.Loadout with
+        var previousComposition = _compositions.GetValueOrDefault(characterInstanceId);
+        var transferredComposition = previousComposition is null ? null : previousComposition with
         {
             CharacterSkillInstanceIds = [],
             CurrentWeaponSkillInstanceIds = [],
             ReserveWeaponSkillInstanceIds = [],
         };
-        var transferred = character with { Owner = to, Loadout = loadout };
+        var transferred = character with { Owner = to, Loadout = null };
         _characters[characterInstanceId] = transferred;
-        Save();
-        return transferred;
+        if (transferredComposition is null)
+            _compositions.Remove(characterInstanceId);
+        else
+            _compositions[characterInstanceId] = transferredComposition;
+        try
+        {
+            Save();
+        }
+        catch
+        {
+            _characters[characterInstanceId] = character;
+            if (previousComposition is null) _compositions.Remove(characterInstanceId);
+            else _compositions[characterInstanceId] = previousComposition;
+            throw;
+        }
+        return WithComposition(transferred);
     }
 
     /// <summary>Returns the one skill inventory owned by a player seat.</summary>
