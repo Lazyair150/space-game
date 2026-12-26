@@ -103,6 +103,7 @@ public sealed class HostPreparationHttpTests
             {
                 var initial = await GetAsync<HostStateDto>(host.Client, "/api/state");
                 var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+                var originalWeaponIds = initial.CharacterCollection!.Weapons!.Select(item => item.InstanceId).ToHashSet(StringComparer.Ordinal);
                 var definition = prep.Weapons[0];
                 definitionId = definition.Id;
                 var created = await PostAsync<HostStateDto>(host.Client, "/api/collection/weapon/create", new
@@ -110,7 +111,8 @@ public sealed class HostPreparationHttpTests
                     revision = prep.View.Revision,
                     definitionId,
                 });
-                var weapon = Assert.Single(created.CharacterCollection!.Weapons!, item => item.DefinitionId == definitionId);
+                var weapon = Assert.Single(created.CharacterCollection!.Weapons!, item =>
+                    item.DefinitionId == definitionId && !originalWeaponIds.Contains(item.InstanceId));
                 weaponInstanceId = weapon.InstanceId;
                 var originalProfile = Assert.IsType<WeaponInstanceProfile>(weapon.Profile);
                 expectedRange = originalProfile.Range + 1;
