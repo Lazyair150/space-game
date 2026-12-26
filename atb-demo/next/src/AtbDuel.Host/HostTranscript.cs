@@ -73,6 +73,21 @@ internal sealed class HostTranscript
         }
     }
 
+    public void RecordCharacterProfileUpdate(
+        string characterInstanceId,
+        CharacterInstanceProfile previousProfile,
+        CharacterInstanceProfile profile)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.profile.update",
+                CharacterInstanceId: characterInstanceId,
+                CharacterProfile: profile,
+                PreviousCharacterProfile: previousProfile));
+        }
+    }
+
     public void RecordSkillCreate(string characterInstanceId, SkillInstance instance)
     {
         if (!Suppress)
