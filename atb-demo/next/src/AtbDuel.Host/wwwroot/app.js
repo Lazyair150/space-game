@@ -10,6 +10,7 @@ const API = {
   concepts: "/api/concepts",
   createCharacter: "/api/collection/create",
   transferCharacter: "/api/collection/transfer",
+  createSkillInstance: "/api/collection/skill/create",
   replay: "/api/replay",
   handoff: "/api/handoff",
   exportTranscript: "/api/session/export",
@@ -1718,6 +1719,25 @@ async function configureSkillOrders(skillInstanceId, orders) {
   });
 }
 
+async function createSkillInstance(characterInstanceId, definitionId) {
+  const view = state.preparation?.view;
+  if (!view || busy) return;
+  busy = true;
+  try {
+    state = await requestJson(API.createSkillInstance, {
+      revision: view.revision,
+      characterInstanceId,
+      definitionId,
+    });
+    prepNotice = "已创建新的独立技能卷轴实例；原有卷轴及订单配置未改变。";
+  } catch (error) {
+    prepNotice = "创建技能卷轴失败：" + error.message;
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
 function prepSkillOrdersWire(skill) {
   return (skill.orders ?? []).map((order) => ({
     id: order.id,
@@ -1817,6 +1837,9 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     const cardHead = el("div", "loadout-item-head");
     cardHead.appendChild(el("strong", "", `${skill.name} · ${skill.kind === "Character" ? "角色技能" : "武器技能"}`));
     cardHead.appendChild(el("span", "mono muted", `${skill.definitionId} · ${skill.instanceId}`));
+    cardHead.appendChild(button("复制此卷轴", async () => {
+      await createSkillInstance(editor.characterInstanceId, skill.definitionId);
+    }, "ghost small"));
     card.appendChild(cardHead);
     const exclusiveRoleIds = prepExclusiveSkillRoles(prep, skill.definitionId);
     card.appendChild(el("div", "loadout-sub", exclusiveRoleIds.length
