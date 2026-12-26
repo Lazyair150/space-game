@@ -132,7 +132,7 @@ public sealed class CharacterCollectionArchiveTests
             var seatInventories = node["seatSkillInventories"]!.AsArray();
             var player0Inventory = seatInventories.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
             var instances = player0Inventory["instances"]!.AsArray();
-            var legacyIds = instances.Select(item => item!["id"]!.GetValue<string>()).ToArray();
+            var legacyIds = instances.Select(item => item!["id"]!["value"]!.GetValue<string>()).ToArray();
             var characters = node["characters"]!.AsArray()
                 .Where(item => item!["owner"]!.GetValue<string>() == "Player0")
                 .ToArray();
