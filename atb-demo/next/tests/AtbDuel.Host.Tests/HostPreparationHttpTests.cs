@@ -794,10 +794,31 @@ public sealed class HostPreparationHttpTests
         });
         var candidate = Assert.Single(created.CharacterCollection!.Characters,
             character => character.Name == "跨席位同一角色个体");
-        var originalSkillIds = Assert.Single(
-                created.Preparation!.View.CharacterSkillLibraries!,
-                library => library.CharacterInstanceId == candidate.CharacterInstanceId)
-            .Instances.Select(instance => instance.InstanceId).ToArray();
+        var candidateLibrary = Assert.Single(
+            created.Preparation!.View.CharacterSkillLibraries!,
+            library => library.CharacterInstanceId == candidate.CharacterInstanceId);
+        var originalSkillIds = candidateLibrary.Instances.Select(instance => instance.InstanceId).ToArray();
+        var transferredSkillId = candidateLibrary.Instances.First(instance => instance.Kind == SkillKind.Character).InstanceId;
+        var configuredOrder = await PostPreparationAsync(client, new
+        {
+            operation = "ConfigureSkillOrders",
+            revision = created.Preparation.View.Revision,
+            skillInstanceId = transferredSkillId,
+            skillOrders = new[]
+            {
+                new
+                {
+                    id = "order-follows-character",
+                    enabled = true,
+                    requirements = new[]
+                    {
+                        new { shape = catalog.Shapes[0].Id, liquid = "Yang", count = 5 },
+                    },
+                },
+            },
+        });
+        Assert.True(configuredOrder.Accepted, configuredOrder.Reject.ToString());
+        created = configuredOrder.State;
 
         var transferred = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
@@ -856,11 +877,16 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(candidate.RoleId, received.RoleId);
         Assert.Equal(candidate.Name, received.Name);
 
-        var receivedSkillIds = Assert.Single(
-                locked0.State.Preparation.View.CharacterSkillLibraries!,
-                library => library.CharacterInstanceId == candidate.CharacterInstanceId)
-            .Instances.Select(instance => instance.InstanceId).ToArray();
+        var receivedLibrary = Assert.Single(
+            locked0.State.Preparation.View.CharacterSkillLibraries!,
+            library => library.CharacterInstanceId == candidate.CharacterInstanceId);
+        var receivedSkillIds = receivedLibrary.Instances.Select(instance => instance.InstanceId).ToArray();
         Assert.Equal(originalSkillIds, receivedSkillIds);
+        var receivedSkill = receivedLibrary.Instances.Single(instance => instance.InstanceId == transferredSkillId);
+        var receivedOrder = Assert.Single(receivedSkill.Orders);
+        Assert.Equal("order-follows-character", receivedOrder.Id);
+        Assert.Equal(5, receivedOrder.TotalJars);
+        Assert.Equal(LiquidKind.Yang, receivedOrder.Requirements.Single().Liquid);
 
         var lockedTargetCharacter = locked0.State.CharacterCollection.Characters
             .First(character => character.CharacterInstanceId != candidate.CharacterInstanceId);
