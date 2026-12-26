@@ -88,6 +88,65 @@ public sealed class HostPreparationHttpTests
         }
     }
 
+
+    [Fact]
+    public async Task Weapon_profile_update_is_individual_persisted_and_does_not_mutate_template()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "atb-weapon-profile-" + Guid.NewGuid().ToString("N") + ".json");
+        string weaponInstanceId = "";
+        string definitionId = "";
+        string expectedName = "Tempered individual blade";
+        var expectedRange = 0;
+        try
+        {
+            using (var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
+            {
+                var initial = await GetAsync<HostStateDto>(host.Client, "/api/state");
+                var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+                var definition = prep.Weapons[0];
+                definitionId = definition.Id;
+                var created = await PostAsync<HostStateDto>(host.Client, "/api/collection/weapon/create", new
+                {
+                    revision = prep.View.Revision,
+                    definitionId,
+                });
+                var weapon = Assert.Single(created.CharacterCollection!.Weapons!, item => item.DefinitionId == definitionId);
+                weaponInstanceId = weapon.InstanceId;
+                var originalProfile = Assert.IsType<WeaponInstanceProfile>(weapon.Profile);
+                expectedRange = originalProfile.Range + 1;
+                var changedProfile = originalProfile with
+                {
+                    Name = expectedName,
+                    Range = expectedRange,
+                    TickModifier = originalProfile.TickModifier - 1,
+                };
+
+                var updated = await PostAsync<HostStateDto>(host.Client, "/api/collection/weapon/profile", new
+                {
+                    revision = created.Preparation!.View.Revision,
+                    weaponInstanceId,
+                    profile = changedProfile,
+                });
+                var updatedWeapon = Assert.Single(updated.CharacterCollection!.Weapons!, item => item.InstanceId == weaponInstanceId);
+                Assert.Equal(expectedName, updatedWeapon.Name);
+                Assert.Equal(expectedRange, updatedWeapon.Profile!.Range);
+                Assert.Equal(originalProfile.TickModifier - 1, updatedWeapon.Profile.TickModifier);
+                Assert.Equal(definition.Name, Assert.Single(updated.Preparation!.Weapons, item => item.Id == definitionId).Name);
+            }
+
+            using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var reloaded = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
+            var persisted = Assert.Single(reloaded.CharacterCollection!.Weapons!, item => item.InstanceId == weaponInstanceId);
+            Assert.Equal(expectedName, persisted.Name);
+            Assert.Equal(expectedRange, persisted.Profile!.Range);
+            Assert.Equal(definitionId, persisted.DefinitionId);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     [Fact]
     public async Task Default_host_journey_completes_two_private_drafts_then_compiles_real_battle_over_http()
     {
