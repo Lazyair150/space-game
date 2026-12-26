@@ -547,6 +547,7 @@ public sealed class HostPreparationHttpTests
         string characterInstanceId;
         string definitionId;
         string originalInstanceId;
+        string deletedInstanceId;
 
         using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
         using (var client = firstHost.Client)
@@ -575,6 +576,7 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(2, copies.Length);
             Assert.Contains(copies, item => item.InstanceId == originalInstanceId);
             var copy = Assert.Single(copies, item => item.InstanceId != originalInstanceId);
+            deletedInstanceId = copy.InstanceId;
             var role = prep.Roles.Single(item => item.Id == initial.CharacterCollection.Characters
                 .Single(character => character.CharacterInstanceId == characterInstanceId).RoleId);
             var weapon = prep.Weapons.First();
@@ -623,7 +625,7 @@ public sealed class HostPreparationHttpTests
                 .ToArray();
             Assert.Equal(originalInstanceId, Assert.Single(remaining).InstanceId);
             var profile = restored.CharacterCollection!.Characters.Single(item => item.CharacterInstanceId == characterInstanceId);
-            Assert.DoesNotContain(originalInstanceId + "/unused", profile.Loadout?.CharacterSkillInstanceIds ?? []);
+            Assert.DoesNotContain(deletedInstanceId, profile.Loadout?.CharacterSkillInstanceIds ?? []);
         }
     }
 
