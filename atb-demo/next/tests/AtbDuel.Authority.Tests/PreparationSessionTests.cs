@@ -214,12 +214,6 @@ public sealed class PreparationSessionTests
         Assert.False(invalidLiquid.Accepted);
         Assert.Equal(PreparationRejectCode.InvalidLoadout, invalidLiquid.Reject);
 
-        var otherLiquid = Pack.Value.Roles[0].World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
-        var mismatchedButWellFormed = session.ConfigureSkillOrders(
-            PlayerSide.Player0, session.Revision, skill.Id.Value,
-            [new SkillOrderInstance("other-liquid", [new OrderRequirement(Wood, otherLiquid, 1)])]);
-        Assert.True(mismatchedButWellFormed.Accepted, "Liquid compatibility is evaluated when executing, not when saving.");
-
         // Configuring one skill never wipes another skill's configured orders.
         var other = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.DefinitionId != "sk_axe");
         var otherFloor = (int)pack.Skills.Single(item => item.Id == other.DefinitionId).PowerTiers!.Min(tier => tier.MinimumTotalJars);
@@ -228,6 +222,12 @@ public sealed class PreparationSessionTests
         Assert.Equal(3, session.GetCurrentView().CharacterSkillLibraries!
             .Single(item => item.CharacterInstanceId == "char-1")
             .Instances.Single(item => item.InstanceId == skill.Id.Value).Orders.Count);
+
+        var otherLiquid = Pack.Value.Roles[0].World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
+        var mismatchedButWellFormed = session.ConfigureSkillOrders(
+            PlayerSide.Player0, session.Revision, skill.Id.Value,
+            [new SkillOrderInstance("other-liquid", [new OrderRequirement(Wood, otherLiquid, 1)])]);
+        Assert.True(mismatchedButWellFormed.Accepted, "Liquid compatibility is evaluated when executing, not when saving.");
     }
 
     [Fact]
