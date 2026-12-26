@@ -208,14 +208,23 @@ try {
       await sleep(100);
     }
     if (!candidate) throw new Error("Transfer candidate was not created in Player 0's collection.");
-    const card = [...document.querySelectorAll(".character-owned-card")].find(node => node.textContent.includes(candidate.characterInstanceId));
-    const transfer = [...(card?.querySelectorAll("button") ?? [])].find(node => node.textContent.includes("移交至玩家二"));
+    let transfer = null;
+    const transferControlDeadline = Date.now() + 10000;
+    while (Date.now() < transferControlDeadline) {
+      const card = [...document.querySelectorAll(".character-owned-card")].find(node => node.textContent.includes(candidate.characterInstanceId));
+      transfer = [...(card?.querySelectorAll("button") ?? [])].find(node => node.textContent.includes("移交至玩家二"));
+      if (transfer && !transfer.disabled) break;
+      await sleep(100);
+    }
     if (!transfer || transfer.disabled) throw new Error("Un-deployed character does not expose an enabled cross-seat transfer control.");
     transfer.click();
     const transferDeadline = Date.now() + 15000;
     while (Date.now() < transferDeadline) {
       const current = await (await fetch("/api/state", { cache: "no-store" })).json();
-      if (!current.characterCollection?.characters?.some(item => item.characterInstanceId === candidate.characterInstanceId)) {
+      const stillRendered = [...document.querySelectorAll(".character-owned-card")]
+        .some(node => node.textContent.includes(candidate.characterInstanceId));
+      if (!current.characterCollection?.characters?.some(item => item.characterInstanceId === candidate.characterInstanceId)
+          && !stillRendered) {
         return {
           id: candidate.characterInstanceId,
           roleId: candidate.roleId,
