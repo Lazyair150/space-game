@@ -19,14 +19,15 @@ public sealed class ExclusiveSkillPreparationTests
         var weapon = FirstWeaponFor(pack, role);
 
         var session = PreparationSession.Create(pack, 991UL);
-        var own = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, ownSkill.Id));
+        var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-1");
+        var ownSkillId = inventory.Instances.Single(instance => instance.DefinitionId == ownSkill.Id).Id.Value;
+        var otherSkillId = inventory.Instances.Single(instance => instance.DefinitionId == otherSkill.Id).Id.Value;
+        var own = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, ownSkillId));
         Assert.True(own.Accepted, own.Reject.ToString());
 
-        var foreign = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, otherSkill.Id));
+        var foreign = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, otherSkillId));
         Assert.True(foreign.Accepted, foreign.Reject.ToString());
-        Assert.Equal(
-            [CharacterSkillLibrary.InstanceIdFor(new CharacterInstanceId("char-1"), otherSkill.Id).Value],
-            session.GetCurrentView().DraftSlots[0].CharacterSkillInstanceIds ?? []);
+        Assert.Equal([otherSkillId], session.GetCurrentView().DraftSlots[0].CharacterSkillInstanceIds ?? []);
     }
 
     [Fact]
@@ -39,7 +40,9 @@ public sealed class ExclusiveSkillPreparationTests
         var weapon = FirstWeaponFor(pack, role);
 
         var session = PreparationSession.Create(pack, 992UL);
-        var accepted = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, general.Id));
+        var generalInstanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
+            .Instances.Single(instance => instance.DefinitionId == general.Id).Id.Value;
+        var accepted = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, generalInstanceId));
         Assert.True(accepted.Accepted, accepted.Reject.ToString());
     }
 
@@ -50,7 +53,7 @@ public sealed class ExclusiveSkillPreparationTests
         var role = pack.Roles.First(item => item.Id == "c01");
         var foreignSkill = ExclusiveSkillOf(pack, pack.Roles.First(item => item.Id == "c02"));
         var foreignInstance = new SkillInstance(
-            new SkillInstanceId("character:char-1/skill:foreign"),
+            new SkillInstanceId("skill:foreign"),
             foreignSkill.Id,
             SkillKind.Character,
             []).Validate();
@@ -77,12 +80,12 @@ public sealed class ExclusiveSkillPreparationTests
         var role = pack.Roles.First(item => item.Id == "c01");
         var weapon = FirstWeaponFor(pack, role);
         var skill = ExclusiveSkillOf(pack, role);
-        var instanceId = CharacterSkillLibrary.InstanceIdFor(new CharacterInstanceId("char-1"), skill.Id).Value;
         var floor = skill.PowerTiers!.Min(tier => tier.MinimumTotalJars);
         Assert.True(floor > 1);
 
         var session = PreparationSession.Create(pack, 993UL);
-        _ = session.GetSkillInventory(PlayerSide.Player0, "char-1");
+        var instanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
+            .Instances.Single(instance => instance.DefinitionId == skill.Id).Id.Value;
         var lowEnabled = new SkillOrderInstance("order-1", [new OrderRequirement(role.World!.Shape, role.World!.Liquid, floor - 1)], Enabled: true);
         var configured = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, instanceId, [lowEnabled]);
         Assert.True(configured.Accepted, configured.Reject.ToString());
@@ -102,12 +105,12 @@ public sealed class ExclusiveSkillPreparationTests
         var role = pack.Roles.First(item => item.Id == "c01");
         var weapon = FirstWeaponFor(pack, role);
         var skill = ExclusiveSkillOf(pack, role);
-        var instanceId = CharacterSkillLibrary.InstanceIdFor(new CharacterInstanceId("char-1"), skill.Id).Value;
         var floor = skill.PowerTiers!.Min(tier => tier.MinimumTotalJars);
         var wrongLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
 
         var session = PreparationSession.Create(pack, 994UL);
-        _ = session.GetSkillInventory(PlayerSide.Player0, "char-1");
+        var instanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
+            .Instances.Single(instance => instance.DefinitionId == skill.Id).Id.Value;
         var foreignOrder = new SkillOrderInstance("order-2", [new OrderRequirement(role.World!.Shape, wrongLiquid, floor)]);
 
         var configuredBeforeInstall = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, instanceId, [foreignOrder]);
@@ -152,7 +155,7 @@ public sealed class ExclusiveSkillPreparationTests
     private static PreparationSlotSelection Slot(
         RoleCoreDefinition role,
         WeaponDefinition weapon,
-        string skillDefinitionId)
+        string skillInstanceId)
         => new(
             role.Id,
             0,
@@ -161,7 +164,7 @@ public sealed class ExclusiveSkillPreparationTests
             CharacterInstanceId: "char-1",
             CurrentWeaponInstanceId: "weapon-a",
             ReserveWeaponInstanceId: "weapon-b",
-            CharacterSkillInstanceIds: [CharacterSkillLibrary.InstanceIdFor(new CharacterInstanceId("char-1"), skillDefinitionId).Value]);
+            CharacterSkillInstanceIds: [skillInstanceId]);
 
     private static ContentPackV2 LoadPack()
     {
