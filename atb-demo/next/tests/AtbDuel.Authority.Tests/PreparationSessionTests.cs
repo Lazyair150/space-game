@@ -450,6 +450,20 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Skill_instance_identity_cannot_be_registered_to_characters_on_different_seats()
+    {
+        var session = PreparationSession.Create(Pack.Value, 44UL);
+        var source = session.GetSkillInventory(PlayerSide.Player0, "char-global-source");
+        var scroll = source.Instances.First();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            session.RegisterCharacterSkillLibrary(
+                PlayerSide.Player1,
+                "char-global-target",
+                new SkillLibrary([scroll])));
+    }
+
+    [Fact]
     public void TransferSkillInstance_moves_the_same_scroll_and_orders_and_detaches_only_the_source_installation()
     {
         var pack = Pack.Value;
