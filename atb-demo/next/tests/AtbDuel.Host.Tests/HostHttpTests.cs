@@ -217,7 +217,7 @@ public sealed class HostHttpTests
         using var appendDocument = JsonDocument.Parse(
             await append.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.False(appendDocument.RootElement.GetProperty("accepted").GetBoolean());
-        Assert.Equal("MalformedRequest", appendDocument.RootElement.GetProperty("reject").GetString());
+        Assert.Equal("MalformedStep", appendDocument.RootElement.GetProperty("reject").GetString());
     }
 
     [Fact]
