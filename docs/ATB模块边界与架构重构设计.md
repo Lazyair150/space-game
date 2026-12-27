@@ -107,6 +107,8 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 - 准备浏览器测试改为对关键状态使用 `cache: no-store`，并在成功条件中等待库存持久化的武器实例 ID，避免只看到准备投影就误判保存成功。
 - Host 内容根目录改为按 `wwwroot/index.html` 搜索，不再要求发布目录中存在 `.csproj`；新增独立解析器和发布目录测试。
 - PreparationSession 的编译路径已开始真实拆分：聚合负责构建已验证的单位/模块编译计划并在成功后推进协议节点与 Revision；`PreparationCompiler` 负责创建 AuthoritySession、安装模块、恢复启用状态和绑定控制器。编译器不持有准备状态；模块启用状态仍逐项保留。
+- 角色库存持久化开始拆分：`PlayerCharacterCollectionFileAdapter` 与独立的持久化文档记录负责 JSON 反序列化、序列化和原子文件替换；Store 继续负责 schema 兼容、业务校验和归档保护。当前这是存储边界抽取，尚未完成角色/装备/技能库存子域拆分。
+- Host 技能计划浏览器 E2E 已通过：验证按订单渲染 owner-only 预期资源读数；准备工作台浏览器 E2E 已通过：验证组合写入后的角色/武器个体 ID 与持久化库存一致。
 - 既有 HostAssetManifest、HostApiEndpoints、LocalDuelLoop 生命周期保护和 CharacterDomain 只读视图保持不变。
 
 ## 4. 错误处理边界
