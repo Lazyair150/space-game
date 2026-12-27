@@ -1,6 +1,6 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Stable identity of one concrete owned armor individual, distinct from its template.</summary>
+/// <summary>一个具体防具个体的稳定身份，与其共享模板相互独立。</summary>
 public readonly record struct ArmorInstanceId(string Value) : IConceptIdentity
 {
     public ConceptKind Kind => ConceptKind.Armor;
@@ -9,9 +9,9 @@ public readonly record struct ArmorInstanceId(string Value) : IConceptIdentity
 }
 
 /// <summary>
-/// One concrete armor individual: its own identity plus the shared template it follows.
-/// The individual exists independently of any wearer; being worn is a composition relation
-/// (<see cref="ArmorEquipment"/>), never a field on the armor or the wearer.
+/// 一个具体防具个体：拥有自身身份，并引用其遵循的共享模板。
+/// 防具个体独立于任何穿戴者存在；穿戴关系由
+/// <see cref="ArmorEquipment"/> 表达，绝不作为防具或穿戴者的本体字段。
 /// </summary>
 public sealed class ArmorInstance
 {
@@ -41,8 +41,8 @@ public sealed class ArmorInstance
 
 
 /// <summary>
-/// Seat-owned collection of armor individuals. Armor definitions are shared creation templates;
-/// this library owns only stable ArmorInstance identities.
+/// 归玩家席位所有的防具个体集合。ArmorDefinition 是共享创建模板；
+/// 此库存只持有稳定的 ArmorInstance 身份。
 /// </summary>
 public sealed class ArmorLibrary
 {
@@ -92,9 +92,9 @@ public sealed class ArmorLibrary
 }
 
 /// <summary>
-/// One worn-armor composition relation: a wearer wears an armor individual in a named
-/// equipment slot. The wearer side is implied by the composition owner; the member is a
-/// handle, not a copy of the armor's attributes.
+/// 一条防具穿戴装配关系：穿戴者将一个防具个体放入指定的
+/// 装备槽。穿戴者由装配关系的所有者隐含确定；成员只是
+/// 身份句柄，不是防具属性的副本。
 /// </summary>
 public sealed record ArmorEquipment(string SlotId, ArmorInstance Armor)
 {
@@ -110,15 +110,15 @@ public sealed record ArmorEquipment(string SlotId, ArmorInstance Armor)
     }
 }
 
-/// <summary>Defense totals derived from one wearer's armor composition.</summary>
+/// <summary>根据一个穿戴者的防具装配计算得到的防御总值。</summary>
 public sealed record ArmorDefenseTotals(
     int PhysicalArmor,
     int MagicArmor,
     IReadOnlyList<int> ChannelResistanceBasisPoints);
 
 /// <summary>
-/// Single source for deriving defense totals from an equipped-armor composition. Absence is
-/// legal: an empty composition yields zero pools and baseline (1.00) channel resistance.
+/// 从已装备防具组合推导防御总值的唯一来源。缺席是
+/// 合法状态：空装配产生零甲池，通道抗性保持基线值 1.00。
 /// </summary>
 public static class ArmorComposition
 {
@@ -154,7 +154,7 @@ public static class ArmorComposition
         return new ArmorDefenseTotals(physical, magic, resistances);
     }
 
-    /// <summary>Stable, deterministic slot id for the n-th worn armor (1-based).</summary>
+    /// <summary>第 n 件已穿戴防具的稳定确定性槽位 ID（从 1 开始）。</summary>
     public static string SlotIdAt(int index)
     {
         if (index < 1)

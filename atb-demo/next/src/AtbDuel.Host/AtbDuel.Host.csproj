@@ -3,6 +3,7 @@
     <RootNamespace>AtbDuel.Host</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AtbDuel.Host.Tests" />
     <ProjectReference Include="..\AtbDuel.Contracts\AtbDuel.Contracts.csproj" />
     <ProjectReference Include="..\AtbDuel.Authority\AtbDuel.Authority.csproj" />
     <ProjectReference Include="..\AtbDuel.Characters\AtbDuel.Characters.csproj" />

@@ -1,8 +1,8 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Rule strategy collection injected into one encounter. Kernel flow calls the compiled
-/// strategies at their stages; no concrete rule literal is embedded in the command pipeline.
+/// 注入单场对局的规则策略集合。内核流程会在对应阶段调用已编译的
+/// 策略；命令管线中不嵌入任何具体规则常量。
 /// </summary>
 public sealed class RuleSetDefinition
 {

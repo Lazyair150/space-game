@@ -1,0 +1,324 @@
+# ATB 全面代码复审与运行环境验证报告
+
+> 状态：进行中。本文只记录已由当前分支代码或实际 CI 证实的结论；未执行的检查不标记为通过。
+> 复审分支：`atb/code-review-hardening`
+> 基线分支：`zcode+1`
+> 基线提交：`3d8d78f7990502ed6e44a5143232e6b7d84965d1`
+
+## 1. 复审目标与范围
+
+本轮针对 ATB Next（`atb-demo/next`）进行代码复审与运行验证，重点覆盖：
+
+1. 启动路径：内容根目录、内容包定位与校验、配置读取、Host 启动、端口监听、静态资源版本。
+2. 运行路径：Host 会话线程、Authority 调用、战斗推进、AI/热座模式、事务与持久化。
+3. 关键交互：角色/武器/防具/技能个体库、装配、准备协议、概念替换、行动草稿、信息分级、回放与转录。
+4. 工程质量：领域分层、依赖方向、职责边界、命名、异常处理、注释准确性、重复逻辑和过时文档。
+5. 设计落地：逐条对照 ATB 个体/组合任务纲领与 Web 端设计纲领，记录代码类型、端点、投影、UI 和测试证据。
+
+明确边界：不把 V3 内部项目作为本轮重构对象；ATB 对现有 ResourceWorld/V3Integration 的既有适配边界只做调用契约和故障隔离审查，不扩展 V3 功能。
+
+## 2. 分支与基线保护
+
+- 已从 `zcode+1` 基线提交 `3d8d78f7990502ed6e44a5143232e6b7d84965d1` 创建本分支。
+- 原分支不做写入。
+- 复审修复只提交到本分支；每次提交前核对本分支 HEAD，避免覆盖并行提交。
+
+## 3. 首轮已确认问题
+
+### CR-001：复审分支未被 ATB CI 监听
+
+**严重度：高（验证流程缺陷）**
+
+证据：`.github/workflows/atb-next-ci.yml` 的 push 分支过滤最初只包含 `zcode*`，并排除 `zcode-cleanup-*`。新分支 `atb/code-review-hardening` 因此不会触发 ATB Next 完整 CI。
+
+影响：新分支的代码改动可能绕过 Debug/Release 构建、内容校验、浏览器 E2E、完整测试、性能预算及 Windows Launcher Smoke。
+
+修复：已增加 `atb/**` 分支监听，保留原有过滤规则。
+
+修复提交：`d4c5054016cc77fcd57113aa2277f4807b042bd8`。
+
+验证：ATB Next CI run `52068559769` 已完成并通过。
+
+## 4. 已核对的系统入口与初步职责图
+
+| 层 | 关键入口 | 当前观察到的职责 |
+|---|---|---|
+| Contracts | `AtbDuel.Contracts` | HTTP/投影/回放等跨层数据契约 |
+| Characters | `AtbDuel.Characters` | 角色、武器、防具、技能等领域概念与个体模型 |
+| Kernel | `AtbDuel.Kernel` | 对局执行、行动、状态、时序、随机数与回放内核 |
+| Authority | `AtbDuel.Authority` | 准备、规则校验、组合编译、行动候选、投影和事务 |
+| Host | `AtbDuel.Host` | 本地 HTTP Host、内容加载、会话协调、持久化和转录 |
+| Transport | `AtbDuel.Transport` | Authority 消息与传输适配 |
+| V3Integration | `AtbDuel.V3Integration` | ATB 资源域与既有 ResourceWorld 边界的适配 |
+| Web | `Host/wwwroot` | 按 Host/Authority 投影呈现状态并提交用户意图 |
+
+以上是入口级职责归纳；最终报告会继续以具体类型、成员、调用链和测试证据校正，不把项目目录名称直接当作职责正确性的证明。
+
+## 5. 当前运行验证矩阵
+
+| 验证项 | 执行方式 | 状态 |
+|---|---|---|
+| Debug 构建 | ATB Next CI | 待本轮 CI 结果 |
+| Release 构建 | ATB Next CI | 待本轮 CI 结果 |
+| 内容包校验 | ContentTool | 待本轮 CI 结果 |
+| JavaScript 语法 | Node 22 `node --check` | 待本轮 CI 结果 |
+| Host 启动与元数据 | Linux CI + HTTP | 待本轮 CI 结果 |
+| 战斗与行动交互 | Host HTTP 测试 / Browser E2E | 待本轮 CI 结果 |
+| 准备工作台 | Browser E2E | 待本轮 CI 结果 |
+| 全量常规测试 | `dotnet test` | 待本轮 CI 结果 |
+| 独立性能预算 | Scale tests | 待本轮 CI 结果 |
+| Windows 启动器与旧进程替换 | Windows Launcher Smoke | 待本轮 CI 结果 |
+| 异常/边界/并发故障注入 | 新增专项测试 | 尚未执行 |
+
+## 6. 后续审查顺序
+
+1. 先取得当前分支基线 CI 的完整结果，确认复审基线可运行。
+2. 审查 Host 启动、线程生命周期、端点错误映射、存档读写和转录导入的失败路径。
+3. 审查 Authority 与领域层的类职责、数据不变量、Revision/所有权边界和组合编译一致性。
+4. 审查 Web 六个界面域的实际控件、空态、加载态、错误反馈、并发刷新和隐私投影。
+5. 逐条对照 `docs/ATB独立个体与组合系统任务指导纲领.md` 与 `docs/Web端设计纲领.md`，更新准确的实现映射与差异。
+6. 以小批次修复缺陷，每批新增针对性回归测试，并运行相应 CI。
+7. 最后清理已确认冗余/过时注释，统一中文功能注释；不对不确定语义做机械批量替换。
+
+## 7. 最终报告要求
+
+最终结论必须区分：
+- 已修复并由测试/运行验证的问题；
+- 已确认但暂未修复的问题；
+- 仅为维护性建议、没有行为缺陷的重构项；
+- 因环境或工具限制未能实际验证的风险。
+
+不得把代码静态阅读表述为实际运行验证，也不得把已有历史 CI 结果冒充本分支当前提交的验证结果。
+
+
+## 8. 第二轮代码复审发现与修复
+
+### CR-002：Host 会话线程关闭与并发请求存在竞态
+
+**严重度：高（生命周期与请求可靠性）**
+
+证据：原 `LocalDuelLoop.Dispose` 在调用 `CompleteAdding` 后只等待固定 3 秒，随后无条件释放队列和启动信号；原 `Invoke` 没有与关闭过程共用生命周期锁。关闭期间可能出现两类问题：
+
+- 请求在队列完成添加后继续入队，调用方得到非预期的队列异常；
+- 已入队操作尚未排空时，队列被提前释放，后台会话线程仍可能访问已释放资源。
+
+修复：`LocalDuelLoop` 现在通过生命周期锁串行化入队和关闭；关闭后拒绝新请求；等待所有已入队操作排空并退出会话线程后才释放队列资源；重复 Dispose 保持幂等。会话线程自身调用 Dispose 会明确拒绝，避免自我 Join 死锁。
+
+相关提交：
+- `34ef310c8cc51735562fc8cb0d20a3e947c502b8`：生命周期同步修复。
+- `5d3e2df71c6e4e921365fd56449000989cc5af07`：新增并发关闭回归测试。
+- `9a547f4763d87d62c1e98a6498607ee9985a1f0d`、`413c8e2c3ccbf37d9c1c8144e1a258d4f9863039`、`043afedc32901c84901cb5eb5b75705213168bd3`：依据 xUnit 分析器反馈完善测试取消令牌传递。
+
+验证状态：生命周期回归测试已加入 Host.Tests；初次 CI 被 xUnit1051 分析器阻止（测试任务未执行），已根据日志补齐 Task.Run、WaitAsync 和等待屏障的取消令牌。完整 CI run 52069176117 已通过，覆盖 Debug/Release、两组浏览器 E2E、全量常规测试、Scale/Performance Budget 与 Windows Launcher Smoke。
+
+## 9. 核心功能注释中文化
+
+已对下列关键文件的功能注释和职责说明进行中文化，保留代码标识符、协议名与领域术语原文：
+
+- `AtbDuel.Host/LocalDuelLoop.cs`
+- `AtbDuel.Host/LocalDuelService.cs`
+- `AtbDuel.Host/PlayerCharacterCollectionStore.cs`
+- `AtbDuel.Host/HostStateSnapshotter.cs`
+- `AtbDuel.Host/HostFixtureFactory.cs`
+- `AtbDuel.Host/HostTranscript.cs`
+- `AtbDuel.Authority/Preparation/PreparationSession.cs`
+- `AtbDuel.Authority/Projection/AuthorityViewBuilder.cs`
+- `AtbDuel.Characters/Domain/CharacterInstances.cs`
+- `AtbDuel.Characters/Domain/CharacterDomain.cs`
+- `AtbDuel.Kernel/KernelMatch.cs`
+- `AtbDuel.Authority/AuthoritySession.cs`、`AuthoritySession.ActionDrafts.cs`、`AuthoritySession.PlanPreview.cs`、`AuthorityActionCandidates.cs`
+- `AtbDuel.Host/HostContentRuntime.cs`、`HostApiEndpoints.cs`
+- `AtbDuel.Host/wwwroot/app.js`
+- `AtbDuel.Host/wwwroot/styles.css`
+
+本轮中文化同时校正了职责边界描述：席位库存与角色装配关系分离、部署与角色组成分离、无资源域角色的合法性、热座隐私投影边界、转录数据与回放执行的职责边界。仍需继续扫描 ATB Next 其余源文件，不能据此宣称全项目注释已全部中文化。
+
+
+## 10. 领域分层、职责与主要数据流复核
+
+### 10.1 项目依赖边界（按当前 csproj 实际引用）
+
+```text
+Contracts       Kernel       Characters
+    ▲              ▲             ▲
+    │              │             │
+ Transport         │             ├──────────────┐
+    ▲              │             │              │
+    └────────── Authority ────────┘              │
+                   ▲                            │
+                   │                            │
+                  Host ──────────────────────────┘
+
+V3Integration ──> Characters
+       │
+       └────────> ResourceWorld.Runtime ──> ResourceWorld.Core / Contracts
+```
+
+实际项目引用与架构测试 `DependencyDirectionTests` 的 Allowed 列表一致。当前明确边界：
+
+- Kernel、Contracts、Characters 不引用上层项目。
+- Transport 只依赖 Contracts。
+- V3Integration 负责 Characters 与既有 ResourceWorld 运行时之间的适配。
+- Authority 负责规则编排、准备、投影和编译，引用 Kernel、Characters、Contracts、V3Integration 与 Transport。
+- Host 负责本地 HTTP/持久化/会话协调，依赖 Authority、Characters、Contracts，不直接引用 V3Integration 或 ResourceWorld。
+- Web 只消费 Host 返回的 DTO/投影并提交命令，不拥有规则裁决权。
+
+### 10.2 当前主数据流（根据实际入口和调用关系）
+
+1. **启动与内容准入**：`Program` 解析 Host 内容根目录并配置 HTTP/静态资源；`HostContentRuntime.ResolvePath/Load` 定位 `content/base.v2.json`，执行解析与语义校验，计算内容哈希；缺少或无效内容时不启动带隐式默认内容的 Host。
+2. **请求串行化**：HTTP 路由把请求交给 `LocalDuelLoop`；所有会话访问进入专用线程队列，避免请求线程直接访问线程亲和的资源域会话。
+3. **Host 协调**：`LocalDuelService` 根据当前准备/战斗阶段、活动席位、Revision 和请求类型，调用对应 Authority 方法；Host 不接受浏览器指定的权限身份。
+4. **个体持久化**：`PlayerCharacterCollectionStore` 保存角色、武器、防具、技能库存及组合引用；schema 迁移与异常档案保护在加载/保存路径执行。
+5. **战前准备**：`PreparationSession` 管理席位阵容、角色装配、技能安装/订单、部署和锁定；Compile 将揭示后的准备配置一次性编译为 AuthoritySession。
+6. **战斗执行**：Authority 负责行动候选、权限与规则校验；Kernel 负责确定性对局状态推进；角色资源域由 Characters/V3Integration 既有适配边界接入。
+7. **投影与隐私**：Authority 投影器产生观察者范围数据；Host 的 `HostStateSnapshotter` 处理本地热座交接时的额外私有信息隔离；Web 不自行重算有效属性或行动规则。
+8. **转录与回放**：`HostTranscript` 只保存已接受命令数据；Host 在隔离候选会话中预检/回放，并以最终内核摘要验证，成功后才接管实时会话。
+
+### 10.3 重点类型职责审查
+
+以下行数/方法数来自当前分支源码静态统计，属于维护性评估，不等于功能缺陷：
+
+| 类型/文件 | 当前规模 | 实际职责 | 复审判断 |
+|---|---:|---|---|
+| `LocalDuelLoop` | 独立小类 | 线程亲和会话的串行队列与生命周期 | 生命周期竞态已修复；边界清晰 |
+| `LocalDuelService` | 约 1,812 行 / 58 个方法 | Host 会话协调、准备、战斗意图、AI、概念重建、转录回放 | 已委托 Fixture、Snapshotter、Transcript；仍是偏大的应用协调器，建议后续按准备/战斗/回放用例拆分协作服务 |
+| `PlayerCharacterCollectionStore` | 约 1,436 行 / 61 个方法 | 多种个体库存、组合关系、Schema 迁移、档案保护、磁盘读写 | 职责跨度过大；持久化编解码/迁移与库存聚合操作应进一步分层 |
+| `PreparationSession` | 约 1,679 行 / 46 个方法 | 战前席位阵容、装配、技能订单、部署、锁定/揭示、编译 | 属于一个有明确生命周期的准备聚合，但内部职责面较宽；拆分时必须保持单一 Revision 和原子编译边界 |
+| `AuthoritySession` + Drafts/PlanPreview partial | 约 1,549 行 | 权威战斗会话、行动草稿、计划预览 | 已通过 partial 分离部分用例；需要继续审查权限投影与规则执行是否存在重复编排 |
+| `CharacterDomain` | 约 1,001 行 / 39 个方法 | 角色资源域的状态、操作与资源事件适配 | 需要结合领域不变量继续检查；不应为减行数拆散同一资源域事务 |
+| `KernelMatch` | 约 967 行 / 25 个方法 | 确定性战斗状态与行动推进 | 核心内核保持低层依赖；本轮不做无测试保护的算法重排 |
+| `Program.cs` + `HostApiEndpoints.cs` | 约 160 行 + 419 行 / 22 个 API 路由 | Program 负责启动、内容准入、静态资源哈希；HostApiEndpoints 负责 HTTP 请求形状与状态码映射 | 已完成首轮职责拆分；路由仍可按集合/准备/战斗/回放分组，但不再与启动配置混杂 |
+| `wwwroot/app.js` | 约 5,243 行 | 准备工作台、战斗、事件时间线、回放、交互状态 | 前端单文件承担多个界面域；是显著维护风险，建议在不引入框架依赖的前提下拆为原生 ES modules |
+
+### 10.4 暂不执行的高风险大规模重构
+
+本轮优先修复已证实的行为缺陷，并建立可重复运行的验收链。对上述大型聚合直接进行机械拆分，可能改变锁、Revision、事务边界、回放顺序或 UI 共享状态。因此先建立职责证据和回归基线，再按一个边界一次拆分；不得将“拆文件”本身冒充职责分离完成。
+
+
+## 11. 第三轮 Host 运行路径问题
+
+### CR-003：战斗专用端点在准备阶段把合法阶段错误返回为 HTTP 500
+
+**严重度：中高（错误处理与客户端状态反馈）**
+
+证据：`/api/intent` 和 `/api/draft` 路由直接调用 `LocalDuelService.Submit/ApplyDraft`。当对局尚在准备阶段时，服务会通过 `RequireBattleSession` 抛出 `InvalidOperationException`；路由未捕获，ASP.NET 将其表现为 500。此时属于客户端请求阶段不匹配，不是 Host 内部故障。准备路由也存在相同的异常边界不一致问题。
+
+修复：
+- `/api/intent`、`/api/draft`、`/api/preparation` 统一把 `ArgumentException` 映射为 400，把 `InvalidOperationException` 映射为 409。
+- 正常 Authority 结构化拒绝仍保持原有响应 DTO，不把业务拒绝转换成异常。
+- 新增 Host HTTP 回归测试：在真实准备阶段启动 Host，分别调用战斗专用草稿与推进端点，断言返回 409。
+
+提交：
+- `ef50391e2e32b85b2576690f53b9cb4aaca577a2`：端点异常映射。
+- `131800e88b5783e054e853b4bc134011f7bd02e5`：HTTP 回归测试。
+
+验证：完整 CI run 52069452253 已通过，包含 Debug/Release、内容包校验、Node 22 脚本语法、两组浏览器 E2E、全量常规测试、Scale/Performance Budget 和 Windows Launcher Smoke。新增 HTTP 回归测试随该提交进入全量测试并通过。
+
+### CR-004：Host 会话启动失败时释放同步原语
+
+**严重度：低（失败路径资源清理）**
+
+证据：`LocalDuelLoop` 的后台线程在创建 `LocalDuelService` 失败时会设置启动信号并返回，构造函数随后抛出异常；原失败分支没有释放已创建的队列与启动信号。
+
+修复：构造函数确认启动失败后，先 Join 已退出的后台线程，再释放队列与启动信号，最后抛出包含原始异常的启动错误。
+
+提交：`673925502661e26214436477142674b0d8aa6a0f`。
+
+验证：完整 CI run 52069452253 已通过，Windows Host 启动与旧进程替换检查成功；后续代码 HEAD 的复验继续由 run 52069647939 执行。
+
+
+## 12. 设计纲领落地对照（第一轮）
+
+本表依据 `docs/Web端设计纲领.md` 中 W1–W9 裁定条款、对应 Host/Authority/前端入口和已有浏览器验收记录整理。它用于本轮复审的核查索引；最终仍以本复审分支当前 HEAD 的回归 CI 为准。
+
+| 设计条款 | 代码落点/交互边界 | 第一轮判断 | 重点复核项 |
+|---|---|---|---|
+| W1 身份与原型/组成分层 | CharacterInstance / WeaponInstance / ArmorInstance / SkillInstance；个体库存、原型目录、准备工作台 | 已有实现与浏览器验收记录 | UI 所有编辑入口是否使用实例 ID，模板是否只作为创建来源 |
+| W2 缺席态一等化 | PreparationSession 允许空武器/空装配/无资源域；Web 空态与缺席提示 | 已有实现与浏览器验收记录 | 失败/空集合是否被错误回填默认值 |
+| W3 环境与规则概念面板 | HostConceptCatalog、ApplyConcepts、`POST /api/concepts`、准备会话重建 | 已有 HTTP/E2E 记录 | Revision 冲突、概念组合不兼容时是否保持实时状态不变 |
+| W4 部署与阵位分离 | PreparationSession 的 Composition、Deployments、Positions 独立保存 | 已有端到端验收记录 | 清空角色装配是否误删阵位；部署引用是否稳定 |
+| W5 信息分级与因果链 | AuthorityViewBuilder、AuthorityProjector、HostStateSnapshotter、事件时间线 | 已有浏览器验收记录 | 热座切换与回放导出时不得泄漏上一席位私有信息 |
+| W6 视觉语言与旧版归零 | `wwwroot/styles.css` token、`app.js` 工作区与只读回放/转录分离 | 已有浏览器验收记录 | 继续保持低密度、可访问性、无旧版兼容开关 |
+| W7 身份正交 | Host CharacterTransfer、席位库存与个体 ID | 已有 HTTP/E2E 记录 | 转移不改变角色/武器/技能身份，库存归属不随角色错误迁移 |
+| W8 状态显式 | Authority 状态事实、来源、因果事件和诊断投影 | 已有浏览器验收记录 | 错误/未启动/拒绝原因是否可解释，不只显示布尔结果 |
+| W9 涌现优先 | AuthorityActionCandidates、协议/阶段/规则概念替换 | 已有浏览器/HTTP 记录 | Web 不硬编码行动类别或规则流程，候选由 Authority 投影驱动 |
+
+### 独立个体与组合系统纲领
+
+`ATB独立个体与组合系统任务指导纲领.md` 第 10–16 节明确记录了角色/武器/防具/技能个体、五种 JAR 库存、有效属性来源、冻结 Unit、跨席位归属、存档迁移与 Transcript 回放的关闭证据。当前复审不重新实现这些已验收功能，而是从异常路径、身份稳定性、并发、启动/运行、前端反馈和可维护性角度做回归与压力检查。
+
+
+### E2E 稳定性复核记录
+
+- CI run `52069280596` 曾在准备工作台 E2E 的自定义阶段图选择步骤失败；同一代码行为在后续完整 CI run `52069452253` 中通过，初步判断为浏览器交互等待条件/诊断信息不足导致的间歇性测试问题，不能将单次失败直接归类为业务缺陷。
+- 已修正 `HostPreparationBrowserSmoke.mjs`：在操作阶段图选择器前，除等待控件解除禁用外，还等待规则集状态已真实呈现在 UI；失败诊断改为读取实际存在的 `.prep-notice`，不再查询不存在的 `#prepNotice`。
+- 修正后的复验 run `52069647939` 已完成并通过；两组浏览器 E2E 均通过。
+
+
+### CR-005：Host 启动入口与 HTTP 路由职责混杂
+
+**严重度：中（可维护性/分层）**
+
+修复：将 22 个 `/api/*` 路由从 `Program.cs` 移入 `HostApiEndpoints.MapHostApiEndpoints`，Program 保留内容准入、依赖注入、静态资源版本和 Host 启动。端点映射类明确声明其职责只包括请求形状校验与 HTTP 状态映射；业务规则、席位权限、Revision 和状态变更仍由 Host 服务/Authority 裁决。
+
+提交：`5e779abf8f08cc6fd0a26039864aba0f18bfeda2`、`66fd22ae3c7766b628939d12dbd90b47629a6c23`、`662cf2697f02bb19033142e6ce254a5660e8dd4f`。
+
+验证：结构重构后的 CI run `52069962479` 已完成并通过，覆盖 Debug/Release、内容校验、两组浏览器 E2E、全量常规测试、Scale/Performance Budget 和 Windows Launcher Smoke。
+
+
+## 13. 领域对象封装边界复核
+
+### CR-006：CharacterDomain 的只读集合接口泄漏底层可变 List
+
+**严重度：中（领域状态封装）**
+
+证据：`CharacterDomain.Modules`、`AssemblyChanges`、`Events` 虽声明为 `IReadOnlyList<T>`，此前直接返回内部 `List<T>`。调用方可将其强制转换回 `List<T>` 并绕过领域方法修改模块、装配记录或事件，破坏版本号与事件账本的一致性。
+
+修复：构造时为三个内部列表建立 `AsReadOnly()` 视图，公开属性只返回只读包装；事务分叉仍绑定各自列表视图，内部追加/清理行为不变。
+
+测试：新增 `Public_collection_properties_are_read_only_views_not_mutable_list_leaks`，验证三个公开集合均暴露 `IList<T>.IsReadOnly == true`。
+
+提交：`9172926ca69e8b86b8012bd47412d6528cc85631`、`8268a0416c9d42711e371eccf41d16570e308b3a`。
+
+验证：CI run `52070168550` 已完成并通过，新增只读集合边界测试进入全量测试并通过。
+
+
+## 14. 启动资源准入复核
+
+### CR-007：缺少前端静态资源时 Host 仍可能启动为不可用页面
+
+**严重度：中高（启动可靠性）**
+
+证据：原 `HashFile` 在文件缺失时返回字面值 `missing`，Host 仍继续启动；`index.html` 也只在收到根路径请求时才读取。若发布包漏带 `app.js`、`styles.css` 或入口页，进程仍可能监听端口并返回看似正常的元数据，但用户实际得到空白/不完整界面。
+
+修复：新增 `HostAssetManifest.Load`，启动时必须同时找到 `index.html`、`app.js`、`styles.css`，否则抛出包含缺失路径的 `FileNotFoundException` 并中止启动；入口页还必须包含 JS/CSS 哈希替换占位符，否则以 `InvalidDataException` 失败关闭。资源哈希在准入阶段一次计算。Program 只消费已验证的资源清单。
+
+测试：新增 `HostAssetManifestTests`，逐项验证三种资源缺失时失败关闭，验证入口页缺少缓存哈希占位符时拒绝启动，并验证完整资源集可以生成哈希清单。
+
+提交：`ad539998445edab1bf1786cc1a84d919a6c6256e`、`a1ff03924d2bc5ac4c7ce47092697b36fbf51a07`、`ebde6c11d34492e20cab63245a4a41e421653786`、`8e1975ed4438a4fe0973ec11820d14c304d3ffbe`。
+
+验证：静态资源准入逻辑的构建与 Windows 启动检查已在 CI run `52070327268` 通过；最终占位符测试样例修正后的完整 CI run `52071281792` 正在执行。
+
+
+### Host 静态资源测试夹具修正
+
+- 对入口页缓存占位符增加校验后，第一次完整运行 `52070440669` 的唯一失败来自测试夹具：有效入口页样例仍使用 `<html></html>`，与新准入规则不符；生产代码的 Debug/Release 构建、内容校验、浏览器前置步骤和 Windows 启动检查均已通过。
+- 已将有效样例改为包含 `__ATBDUEL_APP_HASH__` 与 `__ATBDUEL_CSS_HASH__` 的真实入口资源引用；新增复验提交 `607457e9be30ae037a4ebf48d81416e1bde3225b`，等待完整 CI。
+
+
+### 概念目录与内容规则注释中文化补记
+
+本轮继续覆盖 Characters 概念层与内容准入层：
+
+- `WeaponConcepts`、`ArmorConcepts`、`SkillConcepts`、`ConceptModel`；
+- `PhaseGraphConcepts`、`PreparationConcepts`、`RuleSetConcepts`、`TempoConcepts`、`VisibilityConcepts`、`MovementConcepts`、`BattlefieldConcepts`、`UnarmedConcepts`、`VictoryConcepts`、`SettlementConcepts`；
+- `ContentDefinitions`、`ContentPackV2`、`ContentValidation`；
+- `SkillEquipment`、`CharacterDomainModels`、`CharacterSkillLibrary`、角色/武器/防具个体 Profile。
+
+术语、枚举、协议标识符和公式变量保留原文，功能解释改为中文；已对本批 XML summary 结构执行静态配对检查。测试脚本和其余低层文件仍需最终扫描，不能据此宣称仓库所有注释已经全部中文化。
+
+
+### 资源准入测试样例的二次修正
+
+- 后续 CI `52070732080` 发现第一次修正把带哈希占位符的入口页写进了“应拒绝缺少占位符”的测试，而“有效资源集”仍使用无占位符样例，导致两个测试反向失败。
+- 已按测试名称分别修正：拒绝用例使用无占位符 HTML；成功用例使用带 `__ATBDUEL_APP_HASH__` / `__ATBDUEL_CSS_HASH__` 的 HTML。修复提交 `147cb9c94f93beb557e368a595d7746422a69747`，待 CI 验证。

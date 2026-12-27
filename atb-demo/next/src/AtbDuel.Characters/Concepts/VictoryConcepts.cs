@@ -1,18 +1,18 @@
 namespace AtbDuel.Characters;
 
-/// <summary>How an encounter decides its winner at the round settlement point.</summary>
+/// <summary>对局在回合结算节点如何判定胜负。</summary>
 public enum VictoryCriterion
 {
-    /// <summary>Standard elimination: both sides alive continues, mutual wipe draws, one side standing wins.</summary>
+    /// <summary>标准淘汰规则：双方均存活则继续，双方全灭则平局，仅一方存活则该方获胜。</summary>
     Elimination = 0,
 
-    /// <summary>First fall: the first side to suffer a casualty loses; a round with no single fallen side continues.</summary>
+    /// <summary>首个伤亡规则：首先出现伤亡的一方判负；若本回合没有唯一的伤亡方则继续。</summary>
     FirstFall = 1,
 }
 
 /// <summary>
-/// Rule strategy concept: victory criterion. The kernel asks the compiled policy at the
-/// VictoryResolution stage instead of encoding an outcome rule in its settlement flow.
+/// 规则策略概念：胜利条件。内核在
+/// VictoryResolution 阶段查询已编译策略，而不是在结算流程中硬编码结果规则。
 /// </summary>
 public sealed class VictoryDefinition
 {

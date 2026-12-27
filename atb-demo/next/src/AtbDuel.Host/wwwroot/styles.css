@@ -600,7 +600,7 @@ textarea { width: 100%; min-height: 120px; resize: vertical; }
 .replay-body { padding: var(--space-3); overflow: auto; overscroll-behavior: contain; }
 .replay-warning { padding: var(--space-2); border-left: 3px solid var(--accent); background: var(--accent-bg); color: var(--ink-soft); font-size: 12px; }
 
-/* Structured owner-domain facts replace the former flat diagnostic list. */
+/* 结构化拥有者领域事实取代旧版扁平诊断列表。 */
 .ontology-body { display: flex; flex-direction: column; gap: var(--space-3); }
 .ontology-section { display: flex; flex-direction: column; gap: var(--space-2); }
 .ontology-section-title { margin: 0; color: var(--ink-soft); font-size: 14px; }

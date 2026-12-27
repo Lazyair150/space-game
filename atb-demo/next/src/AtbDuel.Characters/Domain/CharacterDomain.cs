@@ -1,10 +1,10 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Character domain: owns the private embedded world shell port, module instances, assembly
-/// ledger/version, production runtime, derived order readouts and internal history for one unit.
-/// It knows nothing about ATB rounds, cells, HP, action locks or turn timing.
-/// Every mutation is deterministic and validated before state/version/events change.
+/// 角色资源域负责持有私有内嵌世界端口、模块个体、装配
+/// 记录与版本、生产运行时、派生订单读数，以及单个单位的内部历史。
+/// 它不处理 ATB 回合、战场格、生命值、行动锁或回合时序。
+/// 所有变更均具有确定性，并在状态、版本和事件发生变化前完成校验。
 /// </summary>
 public sealed class CharacterDomain : IDisposable
 {
@@ -14,6 +14,9 @@ public sealed class CharacterDomain : IDisposable
     private readonly List<ModuleInstance> _modules = [];
     private readonly List<AssemblyChangeRecord> _changes = [];
     private readonly List<DomainEvent> _events = [];
+    private readonly IReadOnlyList<ModuleInstance> _moduleView;
+    private readonly IReadOnlyList<AssemblyChangeRecord> _changeView;
+    private readonly IReadOnlyList<DomainEvent> _eventView;
     private Dictionary<ModuleInstanceId, OrderMonitorReadout> _readouts = [];
     private int _nextModuleValue = 1;
     private int _changeSequence;
@@ -33,6 +36,9 @@ public sealed class CharacterDomain : IDisposable
         _setup = setup;
         _backend = backend;
         _lifecycle = lifecycle;
+        _moduleView = _modules.AsReadOnly();
+        _changeView = _changes.AsReadOnly();
+        _eventView = _events.AsReadOnly();
     }
 
     public CharacterDomainId Id => _setup.Id;
@@ -50,19 +56,19 @@ public sealed class CharacterDomain : IDisposable
     public string? FrozenReason => _frozenReason;
 
     /// <summary>
-    /// Configuration is frozen once the authority accepts the battle start. This is a
-    /// separate fact from lifecycle <see cref="IsFrozen"/>: production and order actions keep
-    /// running under this lock until death/fault freezes the domain.
+    /// Authority 接受开战后，配置即被冻结。这与生命周期
+    /// <see cref="IsFrozen"/> 是两个独立状态：生产与订单行动仍会在配置锁定后
+    /// 继续运行，直到单位死亡或故障使整个资源域冻结。
     /// </summary>
     public bool IsConfigurationLocked => _configurationLocked;
 
     public bool IsWorldFaulted => _backend.CaptureResource().Faulted;
 
     /// <summary>
-    /// Executes the resource-transfer macro event from this domain (X) to <paramref name="target"/>
-    /// (Y). Ineligibility is deliberately not an error: prep.swap stays legal and merely skips
-    /// the attached resource event. A started event that faults preserves completed changes and
-    /// freezes both domains (ADR-0029).
+    /// 执行从当前资源域（X）向 <paramref name="target"/>（Y）转移资源的宏事件。
+    /// 不具备转移条件并不视为错误：prep.swap 仍然合法，只是不执行附带的资源转移事件。
+    /// 已启动的事件若发生故障，则保留此前已完成的变更，
+    /// 并冻结两个资源域（ADR-0029）。
     /// </summary>
     public ResourceTransferAttempt TransferResourcesTo(CharacterDomain target, int? causeEventId = null)
     {
@@ -98,8 +104,8 @@ public sealed class CharacterDomain : IDisposable
                 .Zones.SelectMany(zone => zone.Jars).Select(jar => jar.Id).ToHashSet(StringComparer.Ordinal);
             var leftSource = beforeSourceJars.Count(jarId => !afterSourceJars.Contains(jarId));
             var arrivedAtTarget = afterTargetJars.Count(jarId => !beforeTargetJars.Contains(jarId));
-            // Both sides count the same physical jars crossing the boundary. If a custom
-            // detail source disagrees, omit the aggregate rather than publish a guess.
+            // 转移边界两侧统计的是同一批实际跨域 JAR；若自定义
+            // 明细来源给出的数量不一致，则省略汇总值，不发布猜测结果。
             int? movedJars = leftSource == arrivedAtTarget ? leftSource : null;
             AddEvent(
                 new ResourceTransferredDomainEvent(
@@ -119,9 +125,9 @@ public sealed class CharacterDomain : IDisposable
 
         if (outcome == ResourceTransferAttempt.Completed)
         {
-            // A transfer changes both embedded worlds' BackendVersion. Derived order readout
-            // stamps must follow immediately so a later order step in the same draft/plan sees
-            // the post-transfer state instead of failing with a stale readout token.
+            // 资源转移会改变两个内嵌世界的 BackendVersion。派生订单读数
+            // 必须立即刷新，确保同一草稿/计划中的后续订单步骤读取
+            // 转移后的状态，而不是因读数令牌过期而失败。
             RefreshMonitors(MonitorRefreshReason.ResourceTransferred, causeEventId);
             target.RefreshMonitors(MonitorRefreshReason.ResourceTransferred, causeEventId);
         }
@@ -137,11 +143,11 @@ public sealed class CharacterDomain : IDisposable
 
     public string BackendId => _backend.BackendId;
 
-    public IReadOnlyList<ModuleInstance> Modules => _modules;
+    public IReadOnlyList<ModuleInstance> Modules => _moduleView;
 
-    public IReadOnlyList<AssemblyChangeRecord> AssemblyChanges => _changes;
+    public IReadOnlyList<AssemblyChangeRecord> AssemblyChanges => _changeView;
 
-    public IReadOnlyList<DomainEvent> Events => _events;
+    public IReadOnlyList<DomainEvent> Events => _eventView;
 
     public IReadOnlyList<OrderMonitorReadout> Readouts =>
         _readouts.Values.OrderBy(r => r.ModuleId.Value).ToArray();
@@ -150,10 +156,10 @@ public sealed class CharacterDomain : IDisposable
         _readouts.TryGetValue(moduleId, out var readout) ? readout : null;
 
     /// <summary>
-    /// Returns the definition of this domain's currently executable order module, or null when
-    /// the domain is frozen, the module is missing/not an enabled installed order, or its
-    /// lifecycle policy refuses execution. Pure: callers resolve content bindings without
-    /// reaching into another domain or a global skill table.
+    /// 返回当前资源域中可执行订单模块的定义；如果资源域已冻结、
+    /// 模块不存在、未安装/未启用，或
+    /// 生命周期策略拒绝执行，则返回 null。此方法为纯查询：调用方可据此解析内容绑定，
+    /// 无需访问其他资源域或全局技能表。
     /// </summary>
     public OrderModuleDefinition? FindExecutableOrderDefinition(ModuleInstanceId moduleId)
     {
@@ -183,13 +189,13 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Creates an isolated transaction fork. The fork owns its own backend and policy state;
-    /// all runtime-relevant fields and module instances are copied so committed and abandoned
-    /// branches cannot observe each other.
+    /// 创建隔离的事务分叉。分叉拥有独立的后端与策略状态；
+    /// 所有影响运行时的字段和模块个体都会被复制，确保已提交分支与废弃分支
+    /// 互不可见。
     /// </summary>
     public CharacterDomain CreateFork() => CreateForkCore(preview: false);
 
-    /// <summary>Creates an ephemeral fork without consuming a backend's cached transaction standby.</summary>
+    /// <summary>创建临时预览分叉，不消耗后端缓存的事务备用实例。</summary>
     public CharacterDomain CreatePreviewFork() => CreateForkCore(preview: true);
 
     private CharacterDomain CreateForkCore(bool preview)
@@ -242,10 +248,10 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Atomically installs a fork's state into this root. Existing module instances keep their
-    /// object identity (callers may still hold references); their mutable runtime fields and the
-    /// backend are replaced by the fork's state. The fork becomes an inert shell and must only
-    /// be released with <see cref="Dispose"/>; its backend is now owned by this root.
+    /// 将分叉状态原子地安装到当前根资源域。既有模块个体保留其
+    /// 对象身份（调用方可能仍持有其引用）；其可变运行时字段和
+    /// 后端会替换为分叉状态。分叉本身随后变为惰性外壳，只能通过
+    /// <see cref="Dispose"/> 释放；其后端此时已由当前根资源域接管。
     /// </summary>
     public void AdoptFork(CharacterDomain fork)
     {
@@ -312,8 +318,8 @@ public sealed class CharacterDomain : IDisposable
         }
         catch
         {
-            // The commit already happened in atomically-swapped managed state; a cleanup error
-            // from the discarded backend must not turn it into a reported failed transaction.
+            // 提交已经通过托管状态的原子交换完成；被丢弃后端的清理错误
+            // 不得反过来将已成功提交的事务报告为失败。
         }
     }
 
@@ -392,13 +398,13 @@ public sealed class CharacterDomain : IDisposable
     public ResourceView CaptureResource() => _backend.CaptureResource();
 
     /// <summary>
-    /// Owner-full neutral snapshot when the backend supports it. This does not change the
-    /// existing aggregate <see cref="CaptureResource"/> contract used by generic test backends.
+    /// 当后端支持时，返回拥有者可见的完整中立快照。
+    /// 该方法不会改变通用测试后端所使用的既有聚合 <see cref="CaptureResource"/> 契约。
     /// </summary>
     public ResourceWorldDetailsView? CaptureResourceDetails()
         => (_backend as ICharacterDomainDetailSource)?.CaptureResourceDetails();
 
-    /// <summary>Assembly change (configuration fact): install a created module instance.</summary>
+    /// <summary>装配变更（配置事实）：安装已创建的模块个体。</summary>
     public AssemblyChangeResult Install(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
@@ -413,10 +419,10 @@ public sealed class CharacterDomain : IDisposable
             var installed = _backend.InstallWorkbench(workbench.Definition);
             if (!installed.Accepted)
             {
-                // The backend's InvalidArgument means this configuration cannot be activated
-                // with the current runtime capabilities (for example an empty shape/liquid set
-                // or zero capacity). Keep the logical installation and surface a runtime
-                // diagnostic; do not let one unusable module abort the whole match compile.
+                // 后端返回 InvalidArgument，表示当前运行时能力无法激活此配置，
+                // 例如形状/液性集合为空
+                // 或容量为零。应保留逻辑安装关系并显示运行时
+                // 诊断，不应让单个不可用模块导致整场对局编译失败。
                 if (string.Equals(installed.ErrorCode, "InvalidArgument", StringComparison.Ordinal))
                 {
                     workbenchRuntimeBlockReason = installed.ErrorCode;
@@ -461,7 +467,7 @@ public sealed class CharacterDomain : IDisposable
         return committed;
     }
 
-    /// <summary>Assembly change: uninstall a module instance and release its runtime/backend attachments.</summary>
+    /// <summary>装配变更：卸载模块个体，并释放其运行时/后端附属关系。</summary>
     public AssemblyChangeResult Uninstall(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
@@ -491,7 +497,7 @@ public sealed class CharacterDomain : IDisposable
         return CommitChange(AssemblyChangeKind.Uninstall, module);
     }
 
-    /// <summary>Assembly change: enable an installed module instance.</summary>
+    /// <summary>装配变更：启用已安装的模块个体。</summary>
     public AssemblyChangeResult Enable(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
@@ -504,7 +510,7 @@ public sealed class CharacterDomain : IDisposable
         return CommitChange(AssemblyChangeKind.Enable, module);
     }
 
-    /// <summary>Assembly change: disable an installed module instance (runtime is kept, behavior stops).</summary>
+    /// <summary>装配变更：停用已安装的模块个体（保留运行时实例，但停止其行为）。</summary>
     public AssemblyChangeResult Disable(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
@@ -518,8 +524,8 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Tick-end production and routine monitor refresh driven by the single global ATB world tick.
-    /// The domain never ticks itself; the authority calls this once per world tick in stable order.
+    /// 根据全局唯一的 ATB 世界 Tick，在 Tick 结束时执行生产并刷新常规监视读数。
+    /// 资源域不会自行推进 Tick；Authority 每个世界 Tick 按稳定顺序调用一次。
     /// </summary>
     public void OnWorldTickEnd(int worldTick, int? causeEventId = null)
     {
@@ -549,9 +555,9 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Executes an order macro entirely inside the embedded domain world. It has no outer tick,
-    /// action or lock cost; the ATB layer decides how the action itself is consumed (R3).
-    /// Legality is re-checked against the backend preview (Q6 conservative default).
+    /// 在内嵌资源域世界中完整执行一个订单宏。该操作不消耗外部 Tick、
+    /// 行动或锁成本；行动本身如何消耗由 ATB 层决定（R3）。
+    /// 合法性会根据后端预览重新检查（Q6 保守默认规则）。
     /// </summary>
     public OrderMacroResult ExecuteOrderMacro(ModuleInstanceId moduleId, int maxSchedulerTicks, int? causeEventId = null)
     {
@@ -627,9 +633,9 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Validates an order action against the most recent monitor readout token and re-checks
-    /// feasibility with the backend (Q6 conservative default: readouts are derived caches).
-    /// Pure: performs no state mutation and exposes no hidden resource/order detail.
+    /// 根据最近一次监视读数令牌校验订单行动，并由后端重新检查
+    /// 可行性（Q6 保守默认规则：读数属于派生缓存）。
+    /// 此方法为纯校验，不修改状态，也不暴露隐藏的资源或订单明细。
     /// </summary>
     public OrderActionPreviewResult PreviewOrderAction(ModuleInstanceId orderId, string? readoutToken)
     {
@@ -660,8 +666,8 @@ public sealed class CharacterDomain : IDisposable
             return new OrderActionPreviewResult(OrderActionReadiness.ReadoutStale, 0, 0);
         }
 
-        // Authoritative re-check at action time; if the backend changed since the readout,
-        // the cached stamp is stale rather than silently trusted.
+        // 在行动执行时再次进行权威校验；若后端状态自上次读数后发生变化，
+        // 则缓存令牌应视为过期，不得静默信任。
         var authoritative = _backend.PreviewOrder(order.Definition);
         if (authoritative.BackendVersion != readout.Stamp.BackendVersion ||
             authoritative.Feasible != readout.Feasible ||
@@ -683,9 +689,9 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Executes an order action only when its readout token is current and the authoritative
-    /// preview is feasible; maps failures/blocks/cancellations as terminal outcomes without
-    /// rolling back already-committed embedded-world changes.
+    /// 只有读数令牌仍然有效且权威
+    /// 预览确认可行时，才执行订单行动；失败、阻断和取消均映射为终态结果，
+    /// 不回滚此前已经提交到内嵌世界的变更。
     /// </summary>
     public OrderActionAttemptResult ExecuteOrderAction(
         ModuleInstanceId orderId,
@@ -720,8 +726,8 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Idempotently freezes configuration once the battle starts. Unlike <see cref="Freeze"/>,
-    /// this keeps world-tick production, order execution and readouts running.
+    /// 战斗开始后，以幂等方式锁定配置。与 <see cref="Freeze"/> 不同，
+    /// 此操作仍允许世界 Tick 生产、订单执行和读数刷新继续运行。
     /// </summary>
     public void LockConfiguration()
     {
@@ -730,8 +736,8 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
-    /// Freezes the domain on unit death/leave: stops production, monitor refresh, gauge/action
-    /// and assembly changes, without rewriting the embedded world (ADR-0002/Q8 default).
+    /// 单位死亡或离场时冻结资源域：停止生产、监视读数刷新、量表/行动
+    /// 和装配变更，但不重写内嵌世界（ADR-0002/Q8 默认规则）。
     /// </summary>
     public bool Freeze(string reason, int? causeEventId = null)
     {
@@ -863,10 +869,10 @@ public sealed class CharacterDomain : IDisposable
             var preview = _backend.PreviewOrder(order.Definition);
             var stamp = new ReadoutStamp(_lastWorldTick, _assemblyVersion, preview.BackendVersion);
 
-            // Derive the "after one execution" expected resource from the CURRENT snapshot plus
-            // the engine's forwarded future deltas. This is a prediction only: it never writes
-            // back to the engine (CaptureResource is read-only), never touches MatchState, and
-            // lives on the owner-private readout with the same stamp as its invalidation key.
+            // 根据当前快照与引擎已转发的未来增量，推导“执行一次后”的预期资源状态。
+            // 这只是预测：不会向引擎写入数据
+            //（CaptureResource 只读），不会访问 MatchState，
+            // 且只保存在拥有者私有读数中，并与其失效键使用相同版本标记。
             var current = _backend.CaptureResource();
             var expected = new ExpectedResourceView(
                 current.BackendVersion,
@@ -929,7 +935,7 @@ public sealed class CharacterDomain : IDisposable
 
     private ModuleInstanceId NextModuleId() => new(_nextModuleValue++);
 
-    /// <summary>Records one domain event, attaching the causing kernel event id when supplied.</summary>
+    /// <summary>记录一个领域事件；如果提供了内核事件 ID，则同时关联其起因事件。</summary>
     private void AddEvent(DomainEvent domainEvent, int? causeEventId)
         => _events.Add(causeEventId is int cause ? domainEvent with { CauseEventId = cause } : domainEvent);
 

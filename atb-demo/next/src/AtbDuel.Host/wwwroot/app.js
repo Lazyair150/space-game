@@ -96,9 +96,9 @@ let metaInfo = null;
 let publicViewMode = false;
 
 function isPublicView() {
-  // The telemetry projection is explicitly scoped by the Host for every
-  // viewer, including spectators. Use it as the authoritative UI lock in
-  // addition to the view marker and the local toggle state.
+  // 遥测投影已由 Host 按观察者范围裁剪，
+  // 包括观战者。除视图标记和本地切换状态外，
+  // 还应以该投影作为界面权限锁定的权威依据。
   return publicViewMode
     || state?.view?.viewer === "Spectator"
     || state?.telemetry?.viewer === "Spectator";
@@ -472,7 +472,7 @@ async function fetchReadOnlyReplay() {
     const error = await response.json();
     if (error?.error) detail += " · " + error.error;
   } catch {
-    // Keep the status-only error.
+    // 保留仅包含状态信息的错误提示。
   }
   throw new Error(detail);
 }
@@ -1141,8 +1141,8 @@ function appendOntologyDetails(root, own) {
   root.appendChild(details);
 }
 const RESOURCE_ZONE_LABELS = ["资源区", "主工作台", "副工作台", "订单区"];
-// Shape identity is carried by symbols, not a second element-specific color palette.
-// The single warm accent token keeps resource visuals inside the site's design language.
+// 形状身份通过符号表达，不为每种元素另建颜色体系。
+// 统一使用暖色强调令牌，使资源视觉保持在全站设计语言之内。
 const RESOURCE_SHAPE_VISUALS = {
   "木": { symbol: "◆", color: "var(--accent)" },
   "火": { symbol: "▲", color: "var(--accent)" },
@@ -1173,8 +1173,8 @@ function resourceLiquidClass(liquid) {
   return liquid === 1 ? "liquid-yin" : liquid === 2 ? "liquid-yang" : "liquid-empty";
 }
 
-// Renders the owner-private four-zone flow board: each Jar is an identity card
-// (shape symbol/color + liquid badge + short JarId + lock state) and loose liquid is typed stock.
+// 渲染拥有者可见的四区资源流转面板：每个 JAR 都是独立身份卡片，
+// 展示形状符号/颜色、液性标记、短 JarId 与锁定状态；散装液体则按类型计量。
 function appendResourceFlowBoard(root, world) {
   const board = el("div", "resource-flow-board");
   const zones = world.zones ?? [];
@@ -1556,9 +1556,9 @@ function prepLiquidName(value) {
 }
 
 function prepNextKey(prefix, list) {
-  // Module keys are instance identities inside one character loadout. Do not derive them
-  // from the current list length/highest ordinal: deleting the last item would recycle its
-  // key and let stale references appear to identify a newly created module.
+  // 模块键是角色装配内部的实例身份，不要根据当前列表长度或最大序号
+  // 推导模块键：删除最后一个模块后，旧序号可能被重新使用，
+  // 使过期引用错误地指向新创建的模块。
   const existing = new Set(list.map(item => item.key).filter(Boolean));
   let candidate;
   do {
@@ -1568,8 +1568,8 @@ function prepNextKey(prefix, list) {
 }
 
 function prepResetLoadout(editor) {
-  // Absence is a first-class legal state: clearing a composition never silently fills
-  // default weapons, armor, modules or skills from the role template.
+  // 缺席是正式合法状态：清空装配时，绝不从角色模板中
+  // 静默补入默认武器、防具、模块或技能。
   editor.producers = [];
   editor.workbenches = [];
   editor.characterSkillInstanceIds = [];
@@ -1890,7 +1890,7 @@ function prepOrderLevelSummary(order) {
 }
 
 function prepSeatSkillInventory(prep) {
-  // The inventory belongs to the active player seat; composition hosts do not partition ownership.
+  // 库存归当前玩家席位所有；装配宿主不负责划分库存所有权。
   return prep.view?.skillInventory?.instances ?? [];
 }
 
@@ -2084,8 +2084,8 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       const wire = prepSkillOrdersWire(skill);
       const shape = (prep.shapes ?? [])[0];
       if (!shape) return;
-      // New orders start as a deliberately minimal draft. Neither the role's domain
-      // liquid nor the skill's power threshold pre-decides the player's order.
+      // 新订单从刻意保持最小化的草稿开始；角色资源域的
+      // 液性和技能威力阈值都不会预先替玩家决定订单内容。
       wire.push({
         id: prepNewOrderId(wire),
         enabled: true,
@@ -3656,7 +3656,7 @@ const EVENT_TONES = {
 function focusEventRow(sequence) {
   let row = document.getElementById("event-" + sequence);
   if (!row && (state?.events ?? []).some(event => event.sequence === sequence)) {
-    // A causal link outranks the current search/filter: reveal its source event first.
+    // 因果链接优先于当前搜索/筛选条件：先显示其来源事件。
     eventTimeline.query = "";
     eventTimeline.category = "all";
     const search = $("eventSearch");
@@ -3670,8 +3670,8 @@ function focusEventRow(sequence) {
     setNotice(`起因事件 #${sequence} 不在当前视角可见的事件窗口内。`);
     return;
   }
-  // Causal navigation must first expose the timeline workspace; a focus call
-  // inside a display:none panel is ignored by the browser.
+  // 因果导航必须先展开事件时间线工作区；如果面板仍处于
+  // display:none 状态，浏览器会忽略其中的焦点定位请求。
   if (battleActiveTab !== "events") {
     battleActiveTab = "events";
     renderBattleWorkspace();
@@ -3872,9 +3872,9 @@ async function newGame() {
 }
 
 /* =====================================================================
- * Battle projection, command interaction, hot-seat handoff and replay.
- * Preparation editing is isolated in the workbench block above; this
- * section renders the active match and its viewer-scoped projections.
+ * 战斗投影、命令交互、热座交接与回放。
+ * 准备阶段编辑逻辑集中在上方工作台区域；
+ * 本区域负责呈现当前对局及按观察者范围裁剪的投影。
  * ===================================================================== */
 
 let battleUi = {
@@ -4360,7 +4360,7 @@ function onBoardClick(event) {
   void syncComposer();
 }
 
-/* ---------- Battle projection and board rendering ---------- */
+/* ---------- 战斗投影与棋盘渲染 ---------- */
 
 function renderHeader() {
   const view = state.view;
@@ -4997,7 +4997,7 @@ function render() {
   scheduleAutoTick();
 }
 
-/* ---------- Auto tick / actions ---------- */
+/* ---------- 自动推进与行动 ---------- */
 
 function scheduleAutoTick() {
   cancelAutoTick();
@@ -5016,8 +5016,8 @@ async function tickOnce(manual = false) {
   if (!state || state.preparation || !view || view.status !== "Active" || isPublicView()) return;
   if (view.battle.pendingUnitId != null || isAwaitingHandoff()) return;
   cancelAutoTick();
-  // Clicking the one-step control is an explicit request for manual time:
-  // pause auto-run so the render after this tick cannot schedule another one.
+  // 点击单步推进控件表示用户明确要求手动推进时间；
+  // 因此先暂停自动推进，避免本次渲染后再次自动安排推进。
   if (manual) battleUi.autoTick = false;
   battleUi.ticking = true;
   updateBattleControls();
@@ -5037,7 +5037,7 @@ async function tickOnce(manual = false) {
   }
 }
 
-/* ---------- Session / replay ---------- */
+/* ---------- 对局会话与回放 ---------- */
 
 async function startNewGame() {
   if (busy || isPublicView()) return;
@@ -5226,7 +5226,7 @@ async function boot() {
       updateMetaDisplay();
     }
   } catch {
-    // Non-fatal; state load reports connectivity problems.
+    // 此处失败不阻断启动；加载对局状态时会统一报告连接问题。
   }
   try {
     const response = await fetch(API.state);

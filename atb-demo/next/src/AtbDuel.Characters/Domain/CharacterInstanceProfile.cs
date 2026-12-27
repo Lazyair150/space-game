@@ -3,8 +3,8 @@ using AtbDuel.Characters;
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Editable intrinsic values owned by one character individual. These values are copied from
-/// the selected RoleCoreDefinition at creation and never write back into the shared template.
+/// 由单个角色个体拥有的可编辑本体属性。这些值在创建时从
+/// 选定的 RoleCoreDefinition 复制而来，后续编辑不会回写共享模板。
 /// </summary>
 public sealed record CharacterInstanceProfile(
     int MaxHp,
@@ -95,7 +95,7 @@ public sealed record CharacterInstanceProfile(
         };
     }
 
-    /// <summary>Creates the effective role value consumed by Authority without mutating the template.</summary>
+    /// <summary>生成供 Authority 使用的有效角色值，不修改共享模板。</summary>
     public RoleCoreDefinition ApplyTo(RoleCoreDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -123,12 +123,12 @@ public sealed record CharacterInstanceProfile(
     }
 }
 
-/// <summary>One initial JAR stock entry. Count is the number of physical jars of this type and liquid.</summary>
+/// <summary>一条初始 JAR 库存记录。Count 表示指定形状和液性对应的实体 JAR 数量。</summary>
 public sealed record CharacterJarStock(string ShapeId, LiquidKind Liquid, int Count);
 
 /// <summary>
-/// Per-character resource-domain configuration. ShapeId/Liquid remain the legacy primary
-/// transfer identity; JarStocks independently describe the mixed initial inventory.
+/// 按角色个体保存的资源域配置。ShapeId/Liquid 仍作为旧版
+/// 转移主身份；JarStocks 独立描述混合初始库存。
 /// </summary>
 public sealed record CharacterResourceProfile(
     string ShapeId,

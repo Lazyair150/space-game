@@ -1,8 +1,8 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Editable defensive properties owned by one ArmorInstance. The shared ArmorDefinition remains
-/// the creation template; a profile edit never mutates that template or another armor individual.
+/// 由一个 ArmorInstance 拥有的可编辑防御属性。共享 ArmorDefinition 仍然是
+/// 创建模板；编辑 Profile 不会修改该模板或其他防具个体。
 /// </summary>
 public sealed record ArmorInstanceProfile(
     string Name,

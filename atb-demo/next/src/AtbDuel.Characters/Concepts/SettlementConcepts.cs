@@ -1,19 +1,19 @@
 namespace AtbDuel.Characters;
 
-/// <summary>How a resolved damage event is applied to armor pools and true HP.</summary>
+/// <summary>已结算的伤害事件如何作用于甲池和真实 HP。</summary>
 public enum SettlementMode
 {
-    /// <summary>Standard: channel resistance, sequential armor absorption, overflow to true HP.</summary>
+    /// <summary>标准规则：先计算通道抗性，再依次由甲池吸收，溢出部分扣减真实 HP。</summary>
     ArmorAbsorption = 0,
 
-    /// <summary>Direct HP: every channel damage bypasses armor and resistance and hits true HP.</summary>
+    /// <summary>直接 HP 规则：所有通道伤害均绕过护甲和抗性，直接作用于真实 HP。</summary>
     DirectHp = 1,
 }
 
 /// <summary>
-/// Rule strategy concept: damage settlement. The kernel resolves weapon and skill effects
-/// through the compiled policy; replacing this concept changes how damage lands without
-/// touching action definitions or settlement flow.
+/// 规则策略概念：伤害结算。内核通过已编译策略处理武器和技能效果；
+/// 替换该概念即可改变伤害落地方式，而无需
+/// 修改行动定义或结算流程。
 /// </summary>
 public sealed class SettlementDefinition
 {

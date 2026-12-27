@@ -6,19 +6,19 @@ using System.Text.Json;
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Content-level ruleset metadata (structural enumeration only). It is versioned data and
-/// never used to hard-code strategy, win-rate or balance formulas into the kernel (R5).
+/// 内容层规则集元数据（仅包含结构化枚举）。它是带版本的数据，
+/// 绝不会用于向内核硬编码策略、胜率或平衡公式（R5）。
 /// </summary>
 public sealed record ContentRuleset(
     int CellsPerSide,
-    // Legacy v2 alias, always derived from CellsPerSide. Never a roster-size authority.
+    // v2 旧版别名，始终由 CellsPerSide 推导，绝不是阵容人数的权威来源。
     int UnitsPerSide,
     int WeaponsPerUnit,
     int OrderSchedulerBudget);
 
 /// <summary>
-/// Versioned content pack v2: the R2 character content model plus structural ruleset metadata.
-/// Content is data; it carries no executable mechanics and no balance/reward formula (Q5/DG5).
+/// 版本化内容包 v2：包含 R2 角色内容模型和结构化规则集元数据。
+/// 内容只承载数据，不包含可执行机制，也不包含平衡或奖励公式（Q5/DG5）。
 /// </summary>
 public sealed record ContentPackV2(
     string ContentVersion,
@@ -59,9 +59,9 @@ public sealed record ContentPackV2ParseResult(
 }
 
 /// <summary>
-/// Deterministic JSON codec for content pack v2. Parsing reports stable, path-addressed
-/// error codes (readable missing-module/field errors); serialization and hashing never
-/// depend on wall clock, culture, hash-code order or input property order.
+/// 内容包 v2 的确定性 JSON 编解码器。解析错误使用稳定且带路径定位的
+/// 错误代码（便于识别缺失模块/字段）；序列化和哈希不依赖
+/// 墙上时钟、区域性、哈希码顺序或输入属性顺序。
 /// </summary>
 public static class ContentPackV2Codec
 {
@@ -523,14 +523,14 @@ public static class ContentPackV2Codec
         writer.WriteEndObject();
     }
 
-    /// <summary>Canonical SHA-256 (lowercase hex) over the normalized serialization.</summary>
+    /// <summary>对规范化序列化内容计算的标准 SHA-256（小写十六进制）。</summary>
     public static string ComputeHash(ContentPackV2 document)
     {
         var canonical = Serialize(document);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    // ---- parsing -------------------------------------------------------------------------
+    // ---- 解析 ---------------------------------------------------------------------------
 
     private static ShapeCatalog? ReadShapeCatalog(JsonElement root, List<ContentError> errors)
     {
@@ -632,8 +632,8 @@ public static class ContentPackV2Codec
 
         var path = "$.ruleset";
         var cellsPerSide = RequirePositive(ruleset, "cellsPerSide", path, "ruleset.cellsPerSide.invalid", errors);
-        // v2.5: unitsPerSide, if present, is a read-only legacy alias. The canonical value below
-        // is always derived from cellsPerSide, so an older value can never cap the roster.
+        // v2.5：如果存在 unitsPerSide，则它只是只读旧版别名。下面的规范值
+        // 始终由 cellsPerSide 推导，因此旧值永远不能限制阵容人数。
         var weaponsPerUnit = RequirePositive(ruleset, "weaponsPerUnit", path, "ruleset.weaponsPerUnit.invalid", errors);
         var orderSchedulerBudget = RequirePositive(ruleset, "orderSchedulerBudget", path, "ruleset.orderSchedulerBudget.invalid", errors);
         if (cellsPerSide is null || weaponsPerUnit is null || orderSchedulerBudget is null)
@@ -1162,7 +1162,7 @@ public static class ContentPackV2Codec
                     index++;
                     continue;
                 }
-                // The role's field is the factory normal form of a shared, possibly wider, workbench template.
+                // 角色字段是共享工作台模板的工厂规范形态；模板能力范围可能更宽。
                 var liquidValue = liquid!.Value;
                 var normalizedWorkbench = workbench with
                 {
@@ -1302,7 +1302,7 @@ public static class ContentPackV2Codec
     {
         if (!roleItem.TryGetProperty("world", out var value) || value.ValueKind == JsonValueKind.Null)
         {
-            // No world object is a legal role shape: the role simply has no resource system.
+            // 不包含世界对象是合法角色形态：该角色只是没有资源系统。
             return null;
         }
 
@@ -1554,7 +1554,7 @@ public static class ContentPackV2Codec
             return ids;
         }
 
-        // Content < 2.6 carried one default producer. Reading it as a one-element ordered list keeps old packs loadable.
+        // 2.6 之前的内容包只携带一个默认生产器；将其读取为单元素有序列表可保持旧内容包兼容。
         var producerId = ReadString(defs, "producerId", path, errors);
         return producerId is null ? null : [producerId];
     }
@@ -1695,9 +1695,9 @@ public static class ContentPackV2Codec
 
 
     /// <summary>
-    /// Detaches every collection reachable from a parsed content document from mutable parser
-    /// arrays. The returned document is a stable content snapshot; callers receive read-only
-    /// wrappers rather than arrays that can be recovered and modified by casting.
+    /// 将解析后内容文档可访问的所有集合与可变解析器
+    /// 数组分离。返回文档是稳定的内容快照；调用方获得只读
+    /// 包装对象，而不是可通过强制转换重新取得并修改的数组。
     /// </summary>
     private static ContentPackV2 FreezeSnapshot(ContentPackV2 document)
     {

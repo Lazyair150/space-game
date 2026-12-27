@@ -23,9 +23,9 @@ internal sealed record PlayerOwnedCharacterProfile(
 }
 
 /// <summary>
-/// Persistent per-seat collection of owned character individuals. RoleCoreDefinition remains a
-/// shared template; each profile is an independently addressable individual with its own saved
-/// loadout. The battle roster stores references to these IDs and never creates ownership records.
+/// 按席位持久化管理角色个体库存。RoleCoreDefinition 始终是共享模板；
+/// 每份 Profile 对应一个可独立寻址的角色个体，并保存其独立装配关系。
+/// 战斗阵容只引用角色个体 ID，不负责创建或持有个体归属记录。
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
@@ -64,7 +64,7 @@ internal sealed class PlayerCharacterCollectionStore
     };
 
     private readonly Dictionary<string, PlayerOwnedCharacterProfile> _characters = new(StringComparer.Ordinal);
-    // Composition is persisted independently from character identity and intrinsic profile.
+    // 装配关系与角色身份、本体 Profile 分开持久化。
     private readonly Dictionary<string, PreparationSlotSelection> _compositions = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<string, RoleCoreDefinition> _roles;
     private readonly IReadOnlyDictionary<string, SkillDefinition> _skillDefinitions;
@@ -72,7 +72,7 @@ internal sealed class PlayerCharacterCollectionStore
     private readonly IReadOnlyDictionary<string, ArmorDefinition> _armorDefinitions;
     private readonly IReadOnlyCollection<string> _weaponCategoryIds;
     private readonly ShapeCatalog _shapes;
-    // Skill individuals belong to the player seat. Character/weapon compositions store references only.
+    // 技能个体归席位库存所有；角色和武器装配只保存技能实例引用。
     private readonly Dictionary<PlayerSide, List<SkillInstance>> _skillInventories = new()
     {
         [PlayerSide.Player0] = [],
@@ -98,8 +98,8 @@ internal sealed class PlayerCharacterCollectionStore
     private bool _suppressWrites;
 
     /// <summary>
-    /// Reason the on-disk collection was preserved read-only instead of being reset or rewritten.
-    /// Null when the archive loaded cleanly or no archive existed.
+    /// 磁盘库存档案被保留为只读、而没有重置或重写的原因。
+    /// 档案正常载入或原本不存在时为 null。
     /// </summary>
     public string? LoadWarning { get; private set; }
 
@@ -131,8 +131,8 @@ internal sealed class PlayerCharacterCollectionStore
             }
             catch (System.Text.Json.JsonException)
             {
-                // Never overwrite an unreadable archive: keep the file intact and use an
-                // in-memory starter collection for this session only.
+                // 不覆盖无法读取的档案：保留原文件不变，
+                // 仅为当前会话创建内存初始库存。
                 PreserveArchive("archive.unreadable");
                 SeedStarterCharacters();
             }
@@ -159,8 +159,8 @@ internal sealed class PlayerCharacterCollectionStore
             .ToArray();
 
     /// <summary>
-    /// Creates a detached in-memory copy for concept rebuild and transcript preflight. Mutations
-    /// to this copy never write the user's persistent collection.
+    /// 创建用于概念重建和转录预检的隔离内存副本。
+    /// 对副本的修改不会写入用户的持久化库存。
     /// </summary>
     public PlayerCharacterCollectionStore CreateIsolatedCopy(ContentPackV2 content)
     {
@@ -210,8 +210,8 @@ internal sealed class PlayerCharacterCollectionStore
         if (character.Owner != from)
             throw new InvalidOperationException($"Character '{characterInstanceId}' is not owned by {from}.");
 
-        // Seat-owned skill scrolls do not follow a character transfer. Detach the old seat's
-        // installation references while preserving the scroll instances in the source inventory.
+        // 席位所有的技能个体不会随角色移交。移除原席位中的安装引用，
+        // 但保留技能个体本身在来源席位库存中。
         var previousComposition = _compositions.GetValueOrDefault(characterInstanceId);
         var transferredComposition = previousComposition is null ? null : previousComposition with
         {
@@ -245,7 +245,7 @@ internal sealed class PlayerCharacterCollectionStore
         return WithComposition(transferred);
     }
 
-    /// <summary>Returns the one skill inventory owned by a player seat.</summary>
+    /// <summary>返回指定玩家席位拥有的唯一技能库存。</summary>
     public SkillLibrary GetSkillInventory(PlayerSide owner)
         => new(_skillInventories[owner]);
 
@@ -452,8 +452,8 @@ internal sealed class PlayerCharacterCollectionStore
         }
     }
 
-    // Compatibility adapter for older Host routes: the character ID identifies the seat only;
-    // it does not own or partition the returned inventory.
+    // 兼容旧版 Host 路由：角色 ID 仅用于定位所属席位，
+    // 不表示技能库存由该角色拥有或按角色拆分。
     public bool TryGetCharacterSkillLibrary(string characterInstanceId, out SkillLibrary library)
     {
         if (_characters.TryGetValue(characterInstanceId, out var character))
@@ -473,8 +473,8 @@ internal sealed class PlayerCharacterCollectionStore
     }
 
     /// <summary>
-    /// Moves one existing scroll between character inventories without changing its identity or
-    /// nested orders. The library key is the ownership relation; the SkillInstanceId is global.
+    /// 在角色技能库之间移动一个既有技能个体，不改变其身份或内部订单。
+    /// 技能库键表达当前安装归属，SkillInstanceId 则保持全局稳定。
     /// </summary>
     public bool IsSkillInstanceUniquelyHeldBy(string characterInstanceId, SkillInstanceId skillInstanceId)
     {
@@ -558,7 +558,7 @@ internal sealed class PlayerCharacterCollectionStore
         return WithComposition(character);
     }
 
-    /// <summary>Drops the independent composition after the character's lineup slot is cleared.</summary>
+    /// <summary>角色从阵容槽位清除后，删除其独立装配记录。</summary>
     public void ClearLoadout(PlayerSide owner, string characterInstanceId)
     {
         if (!TryGet(owner, characterInstanceId, out _)
@@ -1330,7 +1330,7 @@ internal sealed class PlayerCharacterCollectionStore
         LoadWarning ??= reason;
     }
 
-    /// <summary>Repairs each seat inventory while preserving intentionally empty inventories.</summary>
+    /// <summary>修复各席位库存，同时保留玩家有意设置的空库存。</summary>
     private void ReconcileSkillInventories()
     {
         var changed = false;
@@ -1379,7 +1379,7 @@ internal sealed class PlayerCharacterCollectionStore
         }
     }
 
-    /// <summary>Re-enables durable writes after a replay candidate has been verified and adopted.</summary>
+    /// <summary>回放候选会话通过验证并接管后，重新启用持久化写入。</summary>
     public void ResumePersistence()
     {
         _suppressWrites = false;

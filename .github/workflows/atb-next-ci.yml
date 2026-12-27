@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'zcode*'
+      - 'atb/**'
       - '!zcode-cleanup-*'
     paths:
       - "atb-demo/**"

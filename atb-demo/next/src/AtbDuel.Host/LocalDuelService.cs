@@ -5,11 +5,10 @@ using AtbDuel.Contracts;
 namespace AtbDuel.Host;
 
 /// <summary>
-/// Local host session coordinator. Owns the active preparation/battle session, the bound active
-/// seat and the dispatch of host-bound commands. They-key state owners are delegated: fixture
-/// composition to <see cref="HostFixtureFactory"/>, the hot-seat privacy projection to
-/// <see cref="HostStateSnapshotter"/>, and the accepted-command transcript to
-/// <see cref="HostTranscript"/>. All access is serialized by <see cref="_gate"/>.
+/// 本地 Host 会话协调器，负责当前准备/战斗会话、活动席位绑定以及 Host 命令分发。
+/// 固定测试阵容由 <see cref="HostFixtureFactory"/> 构建，热座隐私投影由
+/// <see cref="HostStateSnapshotter"/> 负责，已接受命令的转录由 <see cref="HostTranscript"/> 管理。
+/// 所有状态访问均由 <see cref="_gate"/> 串行保护。
 /// </summary>
 public sealed class LocalDuelService : IDisposable
 {
@@ -57,9 +56,9 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// Takes ownership of a verified replay session in place of the live one. Called only after
-    /// the transcript's final kernel digest matched, so the previous live session is already
-    /// known to be replaceable.
+    /// 使用已验证的回放会话替换当前实时会话。仅在转录最终内核摘要匹配后调用，
+    /// 此时才能确认候选会话可安全接管，原实时会话可以释放。
+    /// 
     /// </summary>
     private void AdoptSessionFrom(LocalDuelService replay)
     {
@@ -150,7 +149,7 @@ public sealed class LocalDuelService : IDisposable
             var owner = ActivePreparationSeat();
             var created = _characterCollection.Create(owner, request.RoleId, request.Name);
             _preparation.RegisterCharacterProfile(owner, created.CharacterInstanceId, created.RoleId, created.Profile!);
-            // Skill instances are granted to the seat, not minted per new character.
+            // 技能个体归席位库存所有；创建新角色时不会为角色重复生成技能个体。
             return Snapshot();
         }
     }
@@ -347,8 +346,8 @@ public sealed class LocalDuelService : IDisposable
                 || !_preparation.ContainsSkillInstance(owner, request.SkillInstanceId))
                 throw new InvalidOperationException("The selected skill scroll is not held by the active player's inventory and preparation state.");
 
-            // Persist the inventory mutation first. The service lock and revision check make
-            // the following Authority projection deterministic; storage failure leaves it intact.
+            // 先持久化库存变更。服务锁与 Revision 校验保证后续 Authority 投影具有确定性；
+            // 若存储失败，则保留原库存状态。
             _characterCollection.RemoveSkillInstance(owner, skillId);
             var result = _preparation.RemoveSkillInstance(owner, revision, request.SkillInstanceId);
             if (!result.Accepted)
@@ -390,7 +389,7 @@ public sealed class LocalDuelService : IDisposable
                 return new HostCharacterTransferResponse(false, "CharacterDeployed", Snapshot());
             if (ownedByTarget && !ownedBySource)
             {
-                // Idempotent replay: the persistent archive may already contain this transfer.
+                // 幂等回放：持久化档案中可能已经包含这次移交。
                 if (!_preparation.IsCharacterDeployed(target, request.CharacterInstanceId))
                 {
                     try
@@ -439,9 +438,9 @@ public sealed class LocalDuelService : IDisposable
     public HostIntentResponse Submit(HostIntentRequest request) => SubmitForSeat(_activeSeat, request);
 
     /// <summary>
-    /// Submits an intent for a specific host-bound seat through the single authority intent path.
-    /// The normal browser entry always passes <see cref="_activeSeat"/>; transcript replay and
-    /// the deterministic AI driver use this overload with their recorded/driven seat.
+    /// 将指定 Host 席位的意图统一提交到 Authority 意图处理路径。
+    /// 普通浏览器请求始终使用 <see cref="_activeSeat"/>；转录回放与确定性 AI 驱动
+    /// 则通过此重载传入记录席位或当前驱动席位。
     /// </summary>
     private HostIntentResponse SubmitForSeat(PlayerSide seat, HostIntentRequest request)
     {
@@ -482,9 +481,9 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// Export the complete owner-visible replay (initial view + projected events + current view).
-    /// Uses the same Authority projector as live state, so opponent private worlds never enter it.
-    /// The returned document is data only; Host has no import/restore operation.
+    /// 导出拥有者可见的完整只读回放，包含初始视图、投影事件和当前视图。
+    /// 使用与实时状态相同的 Authority 投影器，确保对手私有资源域不会进入导出内容。
+    /// 返回值仅包含回放数据；Host 不通过此接口导入或恢复会话。
     /// </summary>
     public HostReplayExportDto ExportReadOnlyReplay()
     {
@@ -552,9 +551,9 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// Exposes the Authority's owner-private draft methods to the local page. ADR-0006 keeps
-    /// Host independent of Transport, so this adapter binds the active seat itself and maps the
-    /// Authority's structured rejections; it never evaluates actions or mutates rule state.
+    /// 向本地页面开放 Authority 的拥有者私有行动草稿能力。根据 ADR-0006，
+    /// Host 不依赖 Transport；此适配层自行绑定活动席位并映射 Authority 的结构化拒绝结果，
+    /// 不负责评估行动，也不直接修改规则状态。
     /// </summary>
     public HostDraftResponse ApplyDraft(HostDraftRequest request)
     {
@@ -633,10 +632,10 @@ public sealed class LocalDuelService : IDisposable
             _concepts.RuleSet);
 
     /// <summary>
-    /// Replaces one or more environment/rule concepts before battle starts. Absent slots keep
-    /// their current concept. The preparation session is rebuilt from the new concepts and the
-    /// accepted preparation commands are replayed; if they no longer fit (for example a 3-seat
-    /// roster on a 1v1 arena) the request is rejected and the live session is untouched.
+    /// 在战斗开始前替换一个或多个环境/规则概念；未提供的槽位保持当前概念不变。
+    /// 系统会基于新概念重建准备会话，并重放此前已接受的准备命令。
+    /// 若原准备内容不再兼容（例如将三人阵容放入 1v1 场地），
+    /// 则拒绝请求且不触碰实时会话。
     /// </summary>
     public HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request)
     {
@@ -677,8 +676,8 @@ public sealed class LocalDuelService : IDisposable
         _concepts = selection;
         try
         {
-            // Rebuild against a detached collection rewound to the beginning of the command
-            // transcript. The live collection remains at its final state if replay is rejected.
+            // 在与实时库存隔离、且已回退到命令转录起点的副本上重建。
+            // 如果重放被拒绝，实时库存仍保持最终状态。
             var candidateCollection = _characterCollection.CreateIsolatedCopy(_content.Document);
             RewindCollectionToTranscriptStart(candidateCollection, operations);
             var candidate = CreatePreparation();
@@ -848,8 +847,8 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// Applies one Host-bound preparation command to the Authority preparation session. The
-    /// acting seat is always taken from the Authority's stage; no browser-supplied identity enters.
+    /// 将 Host 准备命令应用到 Authority 准备会话。
+    /// 操作席位始终由 Authority 当前阶段推导，不接受浏览器提交的身份信息。
     /// </summary>
     public HostPreparationResponse ApplyPreparation(HostPreparationRequest request)
     {
@@ -883,9 +882,9 @@ public sealed class LocalDuelService : IDisposable
 
                 _session = compiled.Session;
                 _activeSeat = PlayerSide.Player0;
-                // Preparation is deliberately controller-agnostic (both seats are external humans).
-                // The default local PvE host binds Player1 to the deterministic baseline AI; the
-                // opt-in hot-seat mode keeps Player1 as a second external human seat.
+                // 准备阶段刻意不绑定控制器，双方席位均作为外部玩家处理。
+                // 默认本地 PvE Host 将 Player1 绑定到确定性基线 AI；
+                // 开启热座模式时，Player1 保持为第二个人类玩家席位。
                 if (!_hotSeat)
                 {
                     _session.RebindController(PlayerSide.Player1, new BaselineAiController("pve-ai-p1"));
@@ -920,8 +919,8 @@ public sealed class LocalDuelService : IDisposable
                     PlayerOwnedCharacterProfile ownedCharacter;
                     if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
                     {
-                        // Older local clients are migrated by creating an owned individual once;
-                        // subsequent edits and matches carry the resulting stable identity.
+                        // 兼容旧版本地客户端：首次提交时创建一个归属明确的角色个体；
+                        // 后续编辑与对局均使用该个体的稳定身份。
                         ownedCharacter = _characterCollection.Create(seat, selection.RoleId, null);
                         selection = selection with { CharacterInstanceId = ownedCharacter.CharacterInstanceId };
                         _preparation.RegisterCharacterProfile(seat, ownedCharacter.CharacterInstanceId, ownedCharacter.RoleId, ownedCharacter.Profile!);
@@ -1014,7 +1013,7 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
-    /// <summary>Export the accepted-command transcript for the current started battle.</summary>
+    /// <summary>导出当前已开始战斗的已接受命令转录。</summary>
     public HostTranscriptDto ExportTranscript()
     {
         lock (_gate)
@@ -1038,9 +1037,9 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// Rebuild the battle from an accepted-command transcript. Format, API, content and mode
-    /// checks happen before any live state is touched; replay then runs through the public
-    /// host command surface and the kernel digest must match the recording.
+    /// 根据已接受命令转录重建战斗。格式、API、内容和运行模式校验均在触碰实时状态前完成；
+    /// 随后通过公开 Host 命令入口执行回放，
+    /// 并要求最终内核摘要与原记录一致。
     /// </summary>
     public HostStateDto ImportTranscript(HostTranscriptDto transcript)
     {
@@ -1117,8 +1116,8 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// Rewinds the detached replay collection to the state before its recorded character and
-    /// skill-inventory mutations. The live collection is never modified during preflight.
+    /// 将隔离的回放库存回退到转录中角色与技能库存变更发生之前的状态。
+    /// 预检期间绝不修改实时库存。
     /// </summary>
     private void RestoreStartingCollectionState(IReadOnlyList<HostTranscriptOperation> operations)
     {
@@ -1315,9 +1314,9 @@ public sealed class LocalDuelService : IDisposable
         if (!collection.TryGet(owner, target, out _)
             || !collection.GetSkillInventory(owner).Contains(new SkillInstanceId(skillId)))
             throw new InvalidOperationException($"Legacy transcript skill transfer '{skillId}' cannot be resolved in the seat inventory.");
-        // Legacy per-character transfers only changed the former ownership key. Schema 6 has
-        // merged both inventories into the same seat-owned collection, so no inventory mutation
-        // is performed during replay.
+        // 旧版按角色划分的移交只改变原有库存归属键。Schema 6 已将两侧库存合并为席位库存，
+        // 因此回放该操作时不再执行库存实体迁移。
+        // 
     }
 
     private static void ReplayTranscriptOperation(
@@ -1613,9 +1612,9 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// Local hot-seat device handoff. The pending seat is taken from the authoritative battle
-    /// view, never from a browser-supplied identity; the private draft id is dropped so the next
-    /// seat starts clean. No-op when there is no pending actor.
+    /// 本地热座设备交接。待操作席位来自 Authority 战斗视图，绝不使用浏览器提交的身份；
+    /// 同时清除私有草稿标识，确保下一席位从干净状态开始。
+    /// 当前没有待操作单位时不执行交接。
     /// </summary>
     public HostStateDto Handoff()
     {
@@ -1775,8 +1774,8 @@ public sealed class LocalDuelService : IDisposable
     private string NextFixtureIntentId() => $"host-begin-{++_intentCounter}";
 
     /// <summary>
-    /// Drives the AI through the same InvokeController → SubmitIntent path as any controller.
-    /// Stops when the AI waits (typically the human's unit is pending) or the session leaves Active.
+    /// 通过与其他控制器相同的 InvokeController → SubmitIntent 路径驱动 AI。
+    /// 当 AI 进入等待状态（通常表示轮到人类单位）或会话不再处于 Active 状态时停止。
     /// </summary>
     private void DriveAi()
     {

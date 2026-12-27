@@ -19,10 +19,10 @@ namespace AtbDuel.Authority;
 public sealed partial class AuthoritySession
 {
     /// <summary>
-    /// Owner-private, pure pre-submission preview of the pending actor's plan. It runs the same
-    /// kernel <c>ActionPipeline</c> on a clone as submission (so locks, sources, targets, ranges and
-    /// effects are the single rule source), never mutates the match, domains, public revision,
-    /// events or any open draft, and never emits events or advances RNG.
+    /// 待操作单位提交前的拥有者私有纯预览。它会在克隆状态上运行与正式提交
+    /// 相同的内核 <c>ActionPipeline</c>（因此锁、来源、目标、射程和
+    /// 效果都来自同一规则源），绝不修改对局、资源域、公开 Revision、
+    /// 事件或任何已打开的草稿，也不会发出事件或推进随机数生成器。
     /// </summary>
     public ContractPlanPreview PreviewActionPlan(PlayerSide seat, ActionPlan plan)
     {

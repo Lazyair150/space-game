@@ -1,12 +1,12 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Stable identity of one concrete combatant, distinct from its role content definition.</summary>
+/// <summary>一个具体战斗角色的稳定身份，与其引用的角色内容定义相互独立。</summary>
 public readonly record struct RoleInstanceId(string Value)
 {
     public override string ToString() => Value;
 }
 
-/// <summary>Stable address of one installation slot on one concrete owner.</summary>
+/// <summary>一个具体宿主上某个安装槽位的稳定地址。</summary>
 public sealed record SkillSlotAddress(string OwnerInstanceId, string SlotId)
 {
     public override string ToString() => $"{OwnerInstanceId}/{SlotId}";
@@ -17,7 +17,7 @@ public sealed record SkillSlotView(
     SkillKind Kind,
     SkillInstanceId? InstalledSkillId)
 {
-    /// <summary>Identity handle of the installed skill individual; null when the slot is empty.</summary>
+    /// <summary>已安装技能个体的身份句柄；槽位为空时为 null。</summary>
     public ConceptRef? Member => InstalledSkillId is { } id
         ? new ConceptRef(ConceptKind.Skill, id.Value)
         : null;
@@ -48,10 +48,10 @@ public sealed record SkillSlotChangeResult(
 }
 
 /// <summary>
-/// One seat-wide installation ledger. Every character slot and every weapon slot in the same
-/// seat shares this registry, so a SkillInstanceId can be installed in at most one slot at a
-/// time. Installing a different skill over an occupied slot moves the previous instance out;
-/// installing an already-installed instance is a move handled by preparation (clear source).
+/// 席位级统一安装账本。同一席位内的所有角色槽位和武器槽位
+/// 共用此注册表，因此一个 SkillInstanceId 最多只能安装在一个槽位中。
+/// 在已占用槽位安装其他技能时，会先移出原实例；
+/// 若安装的实例已在其他槽位，则由准备流程执行移动（先清除来源槽位）。
 /// </summary>
 public sealed class SkillInstallationRegistry
 {
@@ -99,9 +99,9 @@ public sealed class SkillInstallationRegistry
 }
 
 /// <summary>
-/// Fixed-capacity, category-constrained skill slots owned by one concrete character or weapon
-/// individual. A skill individual has exactly one location at a time: the seat inventory or a
-/// single slot. Moving a skill clears its previous slot immediately and never duplicates it.
+/// 由一个具体角色或武器个体拥有的固定容量、类型受限的技能槽集合。
+/// 一个技能个体在任意时刻只能处于一个位置：席位库存或
+/// 某一个安装槽位。移动技能时会立即清除原槽位，绝不复制个体。
 /// </summary>
 public sealed class SkillSlotCollection
 {
@@ -164,7 +164,7 @@ public sealed class SkillSlotCollection
         }
     }
 
-    /// <summary>Atomically replace a slot's reference while preserving both inventory instances.</summary>
+    /// <summary>原子替换槽位引用，同时保留新旧两个库存个体。</summary>
     public SkillSlotChangeResult Replace(int slotIndex, SkillInstanceId skillId, SkillLibrary inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
@@ -213,11 +213,11 @@ public sealed class SkillSlotCollection
         }
     }
 
-    /// <summary>Resolve installed references back to the exact objects held by the public inventory.</summary>
+    /// <summary>将安装引用解析回公开库存中对应的确切技能对象。</summary>
     public IReadOnlyList<SkillInstance> ResolveInstalled(SkillLibrary inventory)
         => ResolveInstallations(inventory).Select(installation => installation.Skill).ToArray();
 
-    /// <summary>Resolve installed slots as first-class composition relations.</summary>
+    /// <summary>将已安装槽位解析为一等装配关系。</summary>
     public IReadOnlyList<SkillInstallation> ResolveInstallations(SkillLibrary inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
@@ -254,10 +254,10 @@ public sealed class SkillSlotCollection
 }
 
 /// <summary>
-/// One complete battle-ready character individual. It composes template attributes, the
-/// character resource domain, character skill slots, and two concrete weapon individuals. The
-/// two weapon slots may reference different individuals of the same template; they must be
-/// distinct individuals because one weapon individual cannot occupy two slots at once.
+/// 一个完整的战斗就绪角色个体。它组合角色模板属性、
+/// 角色资源域、角色技能槽以及两个具体武器个体。
+/// 两个武器槽可以引用同一模板的不同个体；
+/// 但必须是不同个体，因为同一个武器个体不能同时占据两个槽位。
 /// </summary>
 public sealed class RoleInstance
 {
@@ -301,20 +301,20 @@ public sealed class RoleInstance
     public RoleInstanceId Id { get; }
     public RoleCoreDefinition Definition { get; }
 
-    /// <summary>Owned resource domain; null when the character has no resource system (legal absence).</summary>
+    /// <summary>角色拥有的资源域；角色未启用资源系统时为 null（合法缺席）。</summary>
     public CharacterDomain? ResourceSystem { get; }
     public SkillSlotCollection Skills { get; }
 
-    /// <summary>Worn armor individuals as composition relations; empty means unarmored.</summary>
+    /// <summary>以装配关系表示已穿戴的防具个体；集合为空表示未装备防具。</summary>
     public IReadOnlyList<ArmorEquipment> Armors { get; }
     public int CurrentWeaponInstanceOrdinal => _currentWeaponInstanceOrdinal;
 
-    /// <summary>Wielded weapon; null means unarmed (empty weapon slot, legal absence).</summary>
+    /// <summary>当前持有的武器；null 表示未装备武器（空武器槽，合法缺席）。</summary>
     public WeaponInstance? CurrentWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal);
 
     public WeaponInstance? ReserveWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal == 1 ? 2 : 1);
 
-    /// <summary>Switches equipment references without recreating either weapon or any installed skill.</summary>
+    /// <summary>切换装备引用，不重新创建任一武器或其已安装技能。</summary>
     public void SwitchWeapons()
     {
         if (_weaponSlot1 is null || _weaponSlot2 is null)
@@ -322,7 +322,7 @@ public sealed class RoleInstance
         SetCurrentWeaponOrdinal(_currentWeaponInstanceOrdinal == 1 ? 2 : 1);
     }
 
-    /// <summary>Synchronize the aggregate's active equipment pointer from authoritative battle state.</summary>
+    /// <summary>根据权威战斗状态同步聚合对象的当前装备指针。</summary>
     public void SetCurrentWeaponOrdinal(int ordinal)
     {
         if (ordinal is not (1 or 2))
@@ -330,7 +330,7 @@ public sealed class RoleInstance
         _currentWeaponInstanceOrdinal = ordinal;
     }
 
-    /// <summary>Resolve a weapon by its stable preparation slot ordinal (1=current at compile, 2=reserve at compile); null when that slot is empty.</summary>
+    /// <summary>按稳定的准备槽序号解析武器（1 为编译时当前武器，2 为备用武器）；槽位为空时返回 null。</summary>
     public WeaponInstance? WeaponAtOrdinal(int ordinal) => ordinal switch
     {
         1 => _weaponSlot1,
@@ -339,14 +339,14 @@ public sealed class RoleInstance
     };
 
     /// <summary>
-    /// Available skills are role-installed skills plus the current weapon's installed skills.
-    /// Reserve weapon skills remain installed and preserved, but are not combat-available.
-    /// Returned references are the exact SkillInstance objects in the public inventory.
+    /// 可用技能由角色已安装技能与当前武器已安装技能组成。
+    /// 备用武器技能仍保持安装关系，但在战斗中不可用。
+    /// 返回的引用就是公开库存中的原始 SkillInstance 对象。
     /// </summary>
     public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory)
         => ResolveAvailableSkills(inventory, _currentWeaponInstanceOrdinal);
 
-    /// <summary>Resolve availability against the authoritative weapon-slot ordinal after a battle-time switch.</summary>
+    /// <summary>武器在战斗中切换后，根据权威武器槽序号重新解析可用技能。</summary>
     public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory, int currentWeaponOrdinal)
     {
         var currentWeapon = WeaponAtOrdinal(currentWeaponOrdinal);

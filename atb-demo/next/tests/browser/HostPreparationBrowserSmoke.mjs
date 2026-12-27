@@ -420,7 +420,7 @@ try {
           id: candidate.characterInstanceId,
           roleId: candidate.roleId,
           sourceOwner: current.characterCollection?.owner,
-          notice: document.querySelector("#prepNotice")?.textContent ?? ""
+          notice: document.querySelector(".prep-notice")?.textContent ?? ""
         };
       }
       await sleep(100);
@@ -1514,10 +1514,13 @@ try {
     let phaseSelect = null;
     deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
+      const currentRuleCard = [...document.querySelectorAll(".concept-card")]
+        .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("ruleSet"));
       const phaseCard = [...document.querySelectorAll(".concept-card")]
         .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("phaseGraph"));
       const candidate = phaseCard?.querySelector("select");
-      if (candidate && !candidate.disabled) {
+      const renderedRuleSet = currentRuleCard?.querySelector(".concept-card-head .badge")?.textContent?.trim();
+      if (renderedRuleSet === "no-unarmed" && candidate && !candidate.disabled) {
         phaseSelect = candidate;
         break;
       }

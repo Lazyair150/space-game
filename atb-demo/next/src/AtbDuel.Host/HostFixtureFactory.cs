@@ -5,9 +5,9 @@ using AtbDuel.Contracts;
 namespace AtbDuel.Host;
 
 /// <summary>
-/// Builds the fixed regression fixture (3v3 PvE/hot-seat) without touching the normal
-/// preparation pipeline. It still uses the real skill-instance + order-instance compile shape:
-/// each unit owns one character skill and one current-weapon skill, each carrying its own order.
+/// 构建固定回归测试阵容（3v3 PvE/热座），不经过常规准备流程。
+/// 测试阵容仍使用真实的技能个体与订单个体编译结构：
+/// 每个单位分别拥有一个角色技能和一个当前武器技能，且每个技能均携带自己的订单配置。
 /// </summary>
 internal static class HostFixtureFactory
 {

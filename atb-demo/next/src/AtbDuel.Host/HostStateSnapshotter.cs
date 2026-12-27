@@ -15,10 +15,9 @@ internal sealed record HostSessionState(
     HostConceptSelection Concepts);
 
 /// <summary>
-/// Builds the host's owner-shaped state projection. This is the single place where the hot-seat
-/// privacy boundary is enforced: while the pending actor belongs to the other seat only the
-/// public spectator snapshot is returned, with no owner domain, draft, order readout, private
-/// events or action candidates.
+/// 构建按当前拥有者视角裁剪的 Host 状态投影。热座隐私边界统一在此处执行：
+/// 当待操作单位属于另一席位时，只返回公开观战快照，不包含拥有者资源域、行动草稿、
+/// 订单读数、私有事件或行动候选。
 /// </summary>
 internal static class HostStateSnapshotter
 {
@@ -141,8 +140,8 @@ internal static class HostStateSnapshotter
     }
 
     /// <summary>
-    /// While a hot-seat handoff is pending, the previous seat's private replay must not be
-    /// exportable through the device; only the public spectator replay is returned.
+    /// 热座交接尚未完成时，不允许通过当前设备导出上一席位的私有回放；
+    /// 此时只返回公开观战回放。
     /// </summary>
     public static ViewerScope ResolveReplayViewer(HostSessionState state)
     {

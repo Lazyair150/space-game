@@ -4,9 +4,9 @@ using AtbDuel.Contracts;
 namespace AtbDuel.Authority;
 
 /// <summary>
-/// Authority-owned pre-battle preparation. It owns player rosters, equipment, skill-slot
-/// placement, skill order configuration, formation, locking, revelation and one-shot compile
-/// into a real AuthoritySession. All state is private; callers receive seat-filtered views.
+/// 由 Authority 持有的战前准备会话，负责玩家阵容、装备、技能槽安装、
+/// 技能订单配置、阵位、锁定、揭示，以及一次性编译
+/// 为真实 AuthoritySession。全部状态均为私有；调用方只能获取按席位过滤的视图。
 /// </summary>
 public sealed class PreparationSession
 {
@@ -15,9 +15,9 @@ public sealed class PreparationSession
     public const long MaxOrderTotalJars = 99;
 
     /// <summary>
-    /// Composition owned by one character individual in a seat's roster: equipment and slot
-    /// placement. It never carries deployment (roster slot index, battlefield cell): that is a
-    /// separate relation held by <see cref="_deployments"/>.
+    /// 席位阵容中由单个角色个体拥有的装配关系，包含装备与技能槽安装。
+    /// 它不包含部署信息（阵容槽位索引、战场位置）；部署属于
+    /// 由 <see cref="_deployments"/> 单独持有的关系。
     /// </summary>
     private sealed record Composition(
         string CharacterInstanceId,
@@ -50,15 +50,15 @@ public sealed class PreparationSession
     private readonly int[] _seatCapacity;
     private readonly int[] _seatUnitOffset;
     private readonly int _maxSeatsPerSide;
-    // One composition per character individual, keyed by character instance id across the seat.
+    // 每个角色个体只有一份装配关系；在席位范围内以角色个体 ID 为键。
     private readonly Dictionary<string, Composition>[] _compositions;
-    // Deployment relation: which character individual occupies each roster slot. Slots own no
-    // equipment or configuration.
+    // 部署关系记录每个阵容槽位由哪个角色个体占据。槽位本身不拥有
+    // 装备或配置。
     private readonly string?[][] _deployments;
-    // Formation is a separate authority-owned relation: roster identity/configuration never owns a cell.
+    // 阵位是由 Authority 单独持有的关系；阵容身份与装配配置都不拥有战场位置。
     private readonly int?[][] _positions;
-    // Scroll ownership belongs to the player seat. Character/weapon compositions contain only
-    // installation references into this inventory.
+    // 技能个体归玩家席位所有。角色/武器装配只保存
+    // 指向该库存的安装引用。
     private readonly SkillLibrary[] _skillInventories;
     private readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
     private readonly Dictionary<string, WeaponInstanceProfile>[] _weaponProfiles;
@@ -174,8 +174,8 @@ public sealed class PreparationSession
 
         foreach (var role in content.Roles)
         {
-            // A null World is a legal role shape (no resource system). Only a present world must
-            // be complete enough to build an embedded resource domain from.
+            // World 为 null 是合法角色形态（未启用资源系统）；只有 World 存在时，
+            // 才要求其数据足以构建内嵌资源域。
             if (role?.World is { } world
                 && (world.Producer is null || world.Workbench is null))
             {
@@ -235,10 +235,10 @@ public sealed class PreparationSession
 
     public long Revision => _revision;
 
-    /// <summary>Advances the optimistic-concurrency token for a Host-owned collection mutation.</summary>
+    /// <summary>当 Host 修改库存数据时，推进乐观并发控制令牌。</summary>
     public void AdvanceRevisionForExternalMutation() => _revision++;
 
-    /// <summary>Returns the seat-owned inventory. The character overload is retained for source compatibility.</summary>
+    /// <summary>返回席位拥有的库存。带角色参数的重载仅为保持旧调用方兼容而保留。</summary>
     public SkillLibrary GetSkillInventory(PlayerSide seat) => _skillInventories[SeatIndex(seat)];
 
     public SkillLibrary GetSkillInventory(PlayerSide seat, string characterInstanceId)
@@ -248,7 +248,7 @@ public sealed class PreparationSession
         return GetSkillInventory(seat);
     }
 
-    /// <summary>Restores one seat-wide inventory before that seat begins its draft.</summary>
+    /// <summary>席位开始准备草稿前，恢复该席位的完整库存。</summary>
     public void RestoreSkillInventory(PlayerSide seat, SkillLibrary inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
@@ -261,7 +261,7 @@ public sealed class PreparationSession
         _skillInventories[seatIndex] = inventory;
     }
 
-    /// <summary>Legacy migration adapter: merges old per-character libraries into one seat inventory.</summary>
+    /// <summary>旧数据迁移适配器：将原先按角色划分的技能库合并为一个席位库存。</summary>
     public void RestoreSkillLibraries(PlayerSide seat, IReadOnlyDictionary<string, SkillLibrary> libraries)
     {
         ArgumentNullException.ThrowIfNull(libraries);
@@ -270,7 +270,7 @@ public sealed class PreparationSession
         RestoreSkillInventory(seat, new SkillLibrary(instances));
     }
 
-    /// <summary>Registers one character individual's persisted intrinsic profile while its seat is drafting.</summary>
+    /// <summary>席位处于准备阶段时，注册一个角色个体已持久化的本体 Profile。</summary>
     public void RegisterCharacterProfile(
         PlayerSide seat,
         string characterInstanceId,
@@ -293,7 +293,7 @@ public sealed class PreparationSession
     }
 
 
-    /// <summary>Registers one seat-owned weapon individual's editable profile for preparation compilation.</summary>
+    /// <summary>注册席位库存中一个可编辑武器个体的 Profile，供准备编译使用。</summary>
     public void RegisterWeaponProfile(
         PlayerSide seat,
         string weaponInstanceId,
@@ -313,7 +313,7 @@ public sealed class PreparationSession
     }
 
 
-    /// <summary>Registers one seat-owned armor individual's profile for preparation compilation.</summary>
+    /// <summary>注册席位库存中一个防具个体的 Profile，供准备编译使用。</summary>
     public void RegisterArmorProfile(
         PlayerSide seat,
         string armorInstanceId,
@@ -332,7 +332,7 @@ public sealed class PreparationSession
         _armorProfiles[seatIndex][armorInstanceId] = new ArmorProfileRegistration(definition, profile.Validate(definition));
     }
 
-    /// <summary>Removes a character profile from its previous seat during ownership transfer.</summary>
+    /// <summary>角色所有权移交时，从原席位移除该角色的 Profile 注册。</summary>
     public bool UnregisterCharacterProfile(PlayerSide seat, string characterInstanceId)
     {
         if (string.IsNullOrWhiteSpace(characterInstanceId))
@@ -343,7 +343,7 @@ public sealed class PreparationSession
         return _characterProfiles[seatIndex].Remove(characterInstanceId);
     }
 
-    /// <summary>Replaces the seat-owned skill inventory while the seat is drafting.</summary>
+    /// <summary>席位处于准备阶段时，替换该席位拥有的技能库存。</summary>
     public void RegisterSkillInventory(PlayerSide seat, SkillLibrary library)
     {
         ArgumentNullException.ThrowIfNull(library);
@@ -356,7 +356,7 @@ public sealed class PreparationSession
         _skillInventories[seatIndex] = library;
     }
 
-    /// <summary>Compatibility adapter for older callers; the seat inventory is not owned by a character.</summary>
+    /// <summary>旧调用方兼容适配器；技能库存归席位所有，不归某个角色所有。</summary>
     public void RegisterCharacterSkillLibrary(PlayerSide seat, string characterInstanceId, SkillLibrary library)
     {
         if (string.IsNullOrWhiteSpace(characterInstanceId))
@@ -364,7 +364,7 @@ public sealed class PreparationSession
         RegisterSkillInventory(seat, library);
     }
 
-    /// <summary>Character transfer does not transfer or unregister the player's independent skill inventory.</summary>
+    /// <summary>角色移交不会转移或注销玩家独立拥有的技能库存。</summary>
     public bool UnregisterCharacterSkillLibrary(PlayerSide seat, string characterInstanceId)
     {
         if (string.IsNullOrWhiteSpace(characterInstanceId))
@@ -387,14 +387,14 @@ public sealed class PreparationSession
         => !string.IsNullOrWhiteSpace(skillInstanceId)
             && _skillInventories[SeatIndex(seat)].Contains(new SkillInstanceId(skillInstanceId));
 
-    /// <summary>Legacy adapter: reports seat inventory membership without claiming a character owner.</summary>
+    /// <summary>旧版适配器：报告技能是否属于席位库存，不将其解释为角色所有。</summary>
     public bool TryResolveSkillLibraryOwner(PlayerSide seat, string skillInstanceId, out string characterInstanceId)
     {
         characterInstanceId = string.Empty;
         return ContainsSkillInstance(seat, skillInstanceId);
     }
 
-    /// <summary>Snapshot of one saved lineup slot for persistence by the Host.</summary>
+    /// <summary>生成一个已保存阵容槽位的快照，供 Host 持久化。</summary>
     public PreparationSlotSelection GetSelection(PlayerSide seat, int slotIndex)
     {
         var seatIndex = SeatIndex(seat);
@@ -480,7 +480,7 @@ public sealed class PreparationSession
         };
     }
 
-    /// <summary>Seat-addressed read; during preparation only the acting seat can read its own draft.</summary>
+    /// <summary>按席位读取；准备阶段只有当前行动席位可以读取自己的草稿。</summary>
     public PreparationView GetView(PlayerSide viewer)
     {
         if (DraftingSeat is { } draftingSeat && viewer != draftingSeat)
@@ -492,10 +492,10 @@ public sealed class PreparationSession
     }
 
     /// <summary>
-    /// Saves one lineup slot: character individual, two weapon individuals (same template allowed,
-    /// same individual not), producers/workbenches and the concrete skill instances installed in
-    /// character / current-weapon / reserve-weapon slots. Installing a skill that is already in
-    /// another slot of the same seat moves it out of that source slot immediately.
+    /// 保存一个阵容槽位：角色个体、两个武器个体（允许使用相同模板，
+    /// 但不允许重复使用同一武器个体）、生产器/工作台，以及安装在
+    /// 角色/当前武器/备用武器槽位中的具体技能个体。若技能已安装在
+    /// 同一席位的其他槽位，则会立即从原槽位移出。
     /// </summary>
     public PreparationCommandResult SetSlot(
         PlayerSide seat,
@@ -524,9 +524,9 @@ public sealed class PreparationSession
             ? profile.ApplyTo(role)
             : role;
 
-        // Empty weapon ids are legal: the character simply wields nothing in that slot.
-        // A non-empty id must resolve to a known template and match this individual's editable
-        // allowed weapon categories. The same rule is surfaced by the candidate projection.
+        // 武器 ID 为空是合法状态：角色在该槽位不装备武器。
+        // 非空 ID 必须能解析到已知模板，并符合该角色个体可编辑的
+        // 武器类别限制。候选投影也会呈现相同规则。
         var current = FindWeapon(selection.CurrentWeaponId, out var currentWeaponReject);
         if (currentWeaponReject is not null)
         {
@@ -585,8 +585,8 @@ public sealed class PreparationSession
             }
 
             var other = _compositions[seatIndex][otherId];
-            // A role is a reusable prototype, not a unique roster identity. Distinct character
-            // individuals may use the same role; only reuse of the same individual is rejected.
+            // 角色模板是可重复使用的原型，不是唯一阵容身份。不同角色个体
+            // 可以引用同一个角色模板；只有重复使用同一角色个体才会被拒绝。
             if (WeaponsClash(other, currentWeaponInstanceId) || WeaponsClash(other, reserveWeaponInstanceId))
             {
                 return Reject(PreparationRejectCode.DuplicateWeapon);
@@ -651,8 +651,8 @@ public sealed class PreparationSession
             return Reject(skillReject);
         }
 
-        // One seat-wide inventory can be installed only once across all character and weapon
-        // slots. The same skill instance cannot be duplicated by assigning it to another host.
+        // 同一席位库存中的一个技能个体，只能安装到一个角色或武器
+        // 槽位中；不能通过分配给另一个宿主来复制同一技能实例。
         var installedElsewhere = _compositions[seatIndex].Values
             .Where(item => !string.Equals(item.CharacterInstanceId, characterInstanceId, StringComparison.Ordinal))
             .SelectMany(item => item.AllSkillIds)
@@ -687,9 +687,9 @@ public sealed class PreparationSession
     }
 
     /// <summary>
-    /// Replaces the complete order-slot list of one owned skill instance. Each order instance
-    /// carries its own player-configured resource requirements and enabled flag; other skill
-    /// instances retain their configured orders untouched.
+    /// 替换一个已拥有技能个体的完整订单槽列表。每个订单个体
+    /// 都保存玩家独立配置的资源需求和启用状态；其他技能个体
+    /// 的订单配置保持不变。
     /// </summary>
     public PreparationCommandResult ConfigureSkillOrders(
         PlayerSide seat,
@@ -731,8 +731,8 @@ public sealed class PreparationSession
     }
 
     /// <summary>
-    /// Removes one concrete scroll from its owning character. If installed, only that instance is
-    /// detached from its slot; other instances of the same definition and their orders are intact.
+    /// 从所属角色技能库中移除一个具体技能个体。若该个体已安装，
+    /// 只拆除该实例的槽位引用；同模板的其他技能个体及其订单不受影响。
     /// </summary>
     public PreparationCommandResult RemoveSkillInstance(PlayerSide seat, long expectedRevision, string skillInstanceId)
         => RemoveSkillInstance(seat, expectedRevision, "seat-inventory", skillInstanceId);
@@ -770,9 +770,9 @@ public sealed class PreparationSession
     }
 
     /// <summary>
-    /// Moves one existing scroll between two character inventories. Its SkillInstanceId and nested
-    /// orders remain unchanged; only the owning library membership changes. Any installation on
-    /// the source character is removed as part of the transfer.
+    /// 在两个角色技能库之间移动一个既有技能个体。其 SkillInstanceId 和内部
+    /// 订单保持不变；只改变所属技能库。若该实例安装在
+    /// 来源角色上，则在移交过程中一并拆除该安装关系。
     /// </summary>
     public PreparationCommandResult TransferSkillInstance(
         PlayerSide seat,
@@ -786,7 +786,7 @@ public sealed class PreparationSession
         return Reject(PreparationRejectCode.SkillNotFound);
     }
 
-    /// <summary>Assigns a saved roster character to an independent battlefield position.</summary>
+    /// <summary>将已保存的阵容角色分配到独立的战场位置。</summary>
     public PreparationCommandResult SetPosition(
         PlayerSide seat,
         long expectedRevision,
@@ -893,9 +893,9 @@ public sealed class PreparationSession
     }
 
     /// <summary>
-    /// Compiles a Revealed preparation exactly once into a real, not-yet-started AuthoritySession.
-    /// Every installed skill instance's enabled/disabled order instances become order modules in
-    /// the carrying character's resource domain.
+    /// 将已揭示的准备配置一次性编译为真实且尚未开始的 AuthoritySession。
+    /// 每个已安装技能个体中处于启用状态的订单个体，都会转化为
+    /// 所属角色资源域中的订单模块。
     /// </summary>
     public PreparationCompileResult Compile()
     {
@@ -1033,10 +1033,10 @@ public sealed class PreparationSession
                 var role = _roles[selection.RoleId];
                 _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var characterProfile);
                 var effectiveRole = characterProfile is not null ? characterProfile.ApplyTo(role) : role;
-                // Resource modules are independent configuration individuals. A role without a
-                // resource domain may still own and persist them, but there is no runtime domain
-                // into which they can be installed. Keep the configuration in the collection and
-                // omit only the unavailable runtime projection; do not fail the whole match compile.
+                // 资源模块是独立配置个体。没有
+                // 资源域的角色仍可拥有并持久化这些配置，但运行时不存在
+                // 可供安装的资源域。应保留库存中的配置，
+                // 只省略当前不可用的运行时投影，不应因此使整场对局编译失败。
                 if (effectiveRole.World is not null)
                 {
                     foreach (var item in selection.Producers
@@ -1065,8 +1065,8 @@ public sealed class PreparationSession
                 }
 
                 var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
-                // A role without a resource system has no domain to host order modules: its
-                // skills keep their configured orders, but no order-backed action ever appears.
+                // 未启用资源系统的角色没有可承载订单模块的资源域；其
+                // 技能仍保留已配置订单，但不会生成依赖订单资源域的行动。
                 if (effectiveRole.World is not null)
                 {
                     foreach (var skillInstanceId in selection.AllSkillIds
@@ -1485,9 +1485,9 @@ public sealed class PreparationSession
         producers = [];
         workbenches = [];
 
-        // Role defaults are conveniences for a new configuration, not ownership or compatibility
-        // rules. A role without a resource-world template may still hold configured module
-        // individuals; whether they can run is decided by the resource runtime.
+        // 角色默认值仅用于创建新配置时提供便利，不构成所有权或兼容性
+        // 规则。没有资源世界模板的角色仍可持有已配置的模块
+        // 个体；这些模块能否运行由资源运行时决定。
         var world = role.World;
         var defaults = role.Defaults;
         var defaultProducers = new List<ProducerModuleDefinition>();
@@ -1559,8 +1559,8 @@ public sealed class PreparationSession
                 return false;
             }
 
-            // Preserve the workbench's own shape/liquid policy. Do not rewrite it from the
-            // role template: a mismatch is a runtime feasibility result, not a save-time error.
+            // 保留工作台自身的形状/液性策略，不要根据
+            // 角色模板重写该策略；不匹配属于运行时可行性结果，不是保存错误。
             resolvedWorkbenches.Add(item);
         }
 
@@ -1610,9 +1610,9 @@ public sealed class PreparationSession
             return false;
         }
 
-        // Empty capability sets and a stored liquid that the bench does not accept are valid
-        // player configurations. They may make the bench unusable at runtime, but are not
-        // structural corruption and must not prevent the loadout from being saved.
+        // 空能力集合，以及工作台不接受的已存储液性，都是合法的
+        // 玩家配置。它们可能导致工作台在运行时不可用，但不属于
+        // 结构损坏，不得阻止装配配置保存。
         var seenShapes = new HashSet<ShapeId>();
         foreach (var shape in definition.MainShapes.Concat(definition.ExtraShapes))
         {

@@ -1,8 +1,8 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Stable identity of one player-owned character individual. This is distinct from the shared
-/// RoleCoreDefinition it references and from the battle-local UnitId used by Authority.
+/// 一个玩家所拥有角色个体的稳定身份。它不同于所引用的共享
+/// RoleCoreDefinition，也不同于 Authority 在单场战斗中使用的 UnitId。
 /// </summary>
 public readonly record struct CharacterInstanceId(string Value) : IConceptIdentity
 {
@@ -12,8 +12,8 @@ public readonly record struct CharacterInstanceId(string Value) : IConceptIdenti
 }
 
 /// <summary>
-/// Persistent character individual: a unique identity and display name referencing a shared role
-/// definition. Match roster slots reference this identity; they do not create another individual.
+/// 可持久化的角色个体：以唯一身份和显示名称引用共享角色模板。
+/// 对局阵容槽位只引用该个体身份，不会因此创建新的角色个体。
 /// </summary>
 public sealed record CharacterInstance(
     CharacterInstanceId Id,

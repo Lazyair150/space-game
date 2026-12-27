@@ -1,6 +1,6 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Node ids of the preparation protocol's own lifecycle, distinct from battle phase graph ids.</summary>
+/// <summary>准备协议自身生命周期的节点 ID，与战斗阶段图的节点 ID 相互独立。</summary>
 public enum PreparationNode
 {
     PreparingPlayer0 = 0,
@@ -9,7 +9,7 @@ public enum PreparationNode
     Consumed = 3,
 }
 
-/// <summary>Capability ports exposed by one preparation protocol node.</summary>
+/// <summary>准备协议节点对外开放的能力端口。</summary>
 public enum PreparationCapability
 {
     DraftPlayer0 = 0,
@@ -18,7 +18,7 @@ public enum PreparationCapability
     Consumed = 3,
 }
 
-/// <summary>Events that move the preparation protocol along one of its declared transitions.</summary>
+/// <summary>推动准备协议沿已声明转换前进的事件。</summary>
 public enum PreparationTrigger
 {
     LockPlayer0 = 0,
@@ -36,10 +36,10 @@ public sealed record PreparationTransitionDefinition(
     PreparationNode To);
 
 /// <summary>
-/// Environment concept: the pre-battle preparation protocol lifecycle. It is a separate graph
-/// from the match's phase graph because private drafting and revelation have their own seat
-/// capabilities. Preparation flow asks this concept which seat may draft and which transition
-/// follows a lock or compile instead of comparing lifecycle enum names.
+/// 环境概念：战前准备协议生命周期。它与对局阶段图是两张独立的图，
+/// 因为私有草稿和揭示流程具有独立的席位
+/// 能力。准备流程通过该概念查询当前允许哪个席位编辑草稿，以及锁定或
+/// 编译后应执行哪条转换，而不是比较生命周期枚举名称。
 /// </summary>
 public sealed class PreparationProtocolDefinition
 {
@@ -110,7 +110,7 @@ public sealed class PreparationProtocolDefinition
     public bool TryNext(PreparationNode node, PreparationTrigger trigger, out PreparationNode next)
         => _transitions.TryGetValue((node, trigger), out next);
 
-    /// <summary>Executes a declared transition; an undeclared trigger is a composition error.</summary>
+    /// <summary>执行已声明的转换；未声明的触发器属于组合配置错误。</summary>
     public PreparationNode Next(PreparationNode node, PreparationTrigger trigger)
         => TryNext(node, trigger, out var next)
             ? next

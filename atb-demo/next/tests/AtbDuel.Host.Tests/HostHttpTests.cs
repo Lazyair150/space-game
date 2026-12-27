@@ -169,6 +169,27 @@ public sealed class HostHttpTests
     }
 
     [Fact]
+    public async Task Battle_only_endpoints_return_conflict_during_preparation()
+    {
+        using var host = await HostProcess.StartAsync(fixtureMode: false);
+        using var client = host.Client;
+
+        using var draft = await client.PostAsJsonAsync(
+            "/api/draft",
+            new { operation = "Open" },
+            JsonOptions,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Conflict, draft.StatusCode);
+
+        using var intent = await client.PostAsJsonAsync(
+            "/api/intent",
+            new { kind = IntentKind.AdvanceTick },
+            JsonOptions,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Conflict, intent.StatusCode);
+    }
+
+    [Fact]
     public async Task Host_draft_http_uses_the_pending_second_human_unit()
     {
         using var host = await HostProcess.StartAsync();

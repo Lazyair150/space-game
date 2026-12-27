@@ -1,6 +1,6 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Stable identity of one concrete weapon, distinct from its shared content definition.</summary>
+/// <summary>一个具体武器个体的稳定身份，与其共享内容定义相互独立。</summary>
 public readonly record struct WeaponInstanceId(string Value) : IConceptIdentity
 {
     public ConceptKind Kind => ConceptKind.Weapon;
@@ -9,8 +9,8 @@ public readonly record struct WeaponInstanceId(string Value) : IConceptIdentity
 }
 
 /// <summary>
-/// One concrete owned weapon individual: its immutable template definition, editable individual
-/// profile and its own skill slots. Two individuals may share a template without sharing state.
+/// 一个具体且归属明确的武器个体：包含不可变模板定义、可编辑个体
+/// Profile 和自身技能槽。两个个体可以共用模板，但不会共享状态。
 /// </summary>
 public sealed class WeaponInstance
 {
@@ -50,10 +50,10 @@ public sealed class WeaponInstance
 }
 
 /// <summary>
-/// One wielded-weapon composition declaration: a concrete weapon individual identity and its
-/// shared template, placed in a named equipment slot. Declaration carries handles and templates
-/// only; Authority materializes a live <see cref="WeaponInstance"/> when entering a match so the
-/// same setup can be compiled repeatedly (for example when rebuilding draft branches).
+/// 一条持有武器的装配声明：包含具体武器个体身份及其
+/// 共享模板，并将其放入指定装备槽。声明只携带身份句柄和模板，
+/// Authority 在进入对局时才实例化运行时 <see cref="WeaponInstance"/>，从而使
+/// 同一份准备配置可以重复编译（例如重建行动草稿分支）。
 /// </summary>
 public sealed record WeaponEquipment(string SlotId, WeaponInstanceId WeaponId, WeaponDefinition Definition, WeaponInstanceProfile? Profile = null)
 {
@@ -76,10 +76,10 @@ public sealed record WeaponEquipment(string SlotId, WeaponInstanceId WeaponId, W
 }
 
 /// <summary>
-/// The weapon composition of one character individual: two ordered weapon slots and a current
-/// pointer into them. Absence is legal in every degree — neither slot, one slot, or two slots
-/// referencing distinct individuals (the same template may appear in both slots). Switching
-/// changes only the pointer; both weapon individuals and their installed skills stay intact.
+/// 一个角色个体的武器装配：包含两个有序武器槽和一个当前武器
+/// 指针。各种缺席状态均合法：两个槽都为空、仅一个槽有武器，或两个槽
+/// 引用不同个体（两个槽可以引用同一模板）。切换武器只会
+/// 改变当前指针；两个武器个体及其已安装技能均保持不变。
 /// </summary>
 public sealed class WeaponComposition
 {
@@ -136,7 +136,7 @@ public sealed class WeaponComposition
     public WeaponComposition WithCurrentOrdinal(int ordinal)
         => new(_slots[0], _slots[1], ordinal);
 
-    /// <summary>Moves the current pointer when both slots are filled; otherwise stays unchanged.</summary>
+    /// <summary>两个武器槽均有装备时移动当前武器指针；否则保持不变。</summary>
     public WeaponComposition Switch()
         => Slot1 is null || Slot2 is null
             ? this
@@ -145,9 +145,9 @@ public sealed class WeaponComposition
 
 
 /// <summary>
-/// Player-seat inventory of concrete weapon individuals. Definition identity is deliberately
-/// not the inventory key: multiple owned weapons may share one template while retaining distinct
-/// instance identities and independent skill-slot aggregates.
+/// 按玩家席位管理的具体武器个体库存。库存键刻意不使用
+/// 定义身份：多个武器个体可以引用同一模板，同时保留各自独立的
+/// 个体身份和技能槽聚合对象。
 /// </summary>
 public sealed class WeaponLibrary
 {

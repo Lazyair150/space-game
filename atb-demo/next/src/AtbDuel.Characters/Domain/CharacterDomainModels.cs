@@ -1,9 +1,9 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Stable character-domain identity assigned by the authority.</summary>
+/// <summary>由 Authority 分配的稳定角色资源域身份。</summary>
 public readonly record struct CharacterDomainId(int Value);
 
-/// <summary>Stable module-instance identity inside a character domain (ordinals stay stable once created).</summary>
+/// <summary>角色资源域内部的稳定模块个体身份（创建后序号保持稳定）。</summary>
 public readonly record struct ModuleInstanceId(int Value);
 
 public enum ModuleKind
@@ -27,10 +27,10 @@ public abstract class ModuleInstance
 
     public abstract ModuleKind Kind { get; }
 
-    /// <summary>Assembly relation state: whether this instance is installed in the domain.</summary>
+    /// <summary>装配关系状态：该个体是否已安装到资源域中。</summary>
     public bool Installed { get; internal set; }
 
-    /// <summary>Assembly relation state: whether an installed module participates in domain behavior.</summary>
+    /// <summary>装配关系状态：已安装模块是否参与资源域行为。</summary>
     public bool Enabled { get; internal set; }
 }
 
@@ -46,15 +46,15 @@ public sealed class ProducerModuleInstance : ModuleInstance
 
     public override ModuleKind Kind => ModuleKind.Producer;
 
-    /// <summary>Host-side production accumulation (ticks since the last completed cycle).</summary>
+    /// <summary>Host 侧生产累计值（距离上一次完整生产周期经过的 Tick 数）。</summary>
     public int ElapsedTicks { get; internal set; }
 
-    /// <summary>Produced units waiting for delivery (bounded by the definition's buffer capacity).</summary>
+    /// <summary>等待交付的已生产单位数量（受定义中的缓冲容量限制）。</summary>
     public int Buffered { get; internal set; }
 
     /// <summary>
-    /// Last runtime reason this producer could not make progress. It suppresses duplicate
-    /// diagnostics while the same blocking condition persists; a successful delivery clears it.
+    /// 生产器最近一次无法继续运行的原因。相同阻塞条件持续期间会抑制重复
+    /// 诊断；成功交付后会清除此原因。
     /// </summary>
     public string? RuntimeBlockReason { get; internal set; }
 }
@@ -71,12 +71,12 @@ public sealed class WorkbenchModuleInstance : ModuleInstance
 
     public override ModuleKind Kind => ModuleKind.Workbench;
 
-    /// <summary>Opaque backend handle when this workbench is active in the resource runtime.</summary>
+    /// <summary>工作台在资源运行时处于激活状态时持有的不透明后端句柄。</summary>
     public BackendModuleHandle? Handle { get; internal set; }
 
     /// <summary>
-    /// Runtime activation failure for a logically installed configuration. The configuration
-    /// remains owned and visible even when the resource backend cannot activate its capabilities.
+    /// 逻辑上已安装的配置在运行时激活失败时记录的原因。即使资源后端
+    /// 无法激活其能力，该配置仍然归属明确且对用户可见。
     /// </summary>
     public string? RuntimeBlockReason { get; internal set; }
 }
@@ -103,8 +103,8 @@ public enum AssemblyChangeKind
 }
 
 /// <summary>
-/// One committed assembly/config change fact. Not a game action: it carries no action or lock
-/// cost, and its trigger source is deliberately undefined until DG3/Q4.
+/// 一条已提交的装配/配置变更事实。它不是游戏行动：不携带行动或锁
+/// 成本；其触发来源在 DG3/Q4 明确之前保持未定义。
 /// </summary>
 public sealed record AssemblyChangeRecord(
     int Sequence,
@@ -140,10 +140,10 @@ public sealed record AssemblyChangeResult(
         => new(false, code, version, null, detail);
 }
 
-/// <summary>Version stamp of a derived monitor readout (Q6 conservative default: not authority).</summary>
+/// <summary>派生监视读数的版本戳（Q6 保守默认：它不是权威事实）。</summary>
 public readonly record struct ReadoutStamp(int WorldTick, int AssemblyVersion, int BackendVersion)
 {
-    /// <summary>Opaque deterministic token transported by the action plan; authority revalidates it.</summary>
+    /// <summary>由行动计划传输的不透明确定性令牌；Authority 会在执行时重新校验。</summary>
     public string Token => FormattableString.Invariant($"{WorldTick}.{AssemblyVersion}.{BackendVersion}");
 
     public static bool TryParse(string? token, out ReadoutStamp stamp)
@@ -169,7 +169,7 @@ public readonly record struct ReadoutStamp(int WorldTick, int AssemblyVersion, i
     }
 }
 
-/// <summary>Readiness of an order action selected with a monitor readout token.</summary>
+/// <summary>使用监视读数令牌选定的订单行动的可执行状态。</summary>
 public enum OrderActionReadiness
 {
     Feasible = 0,
@@ -186,9 +186,9 @@ public sealed record OrderActionPreviewResult(OrderActionReadiness Readiness, in
 public sealed record OrderActionAttemptResult(OrderActionReadiness Readiness, OrderExecutionView? Execution);
 
 /// <summary>
-/// Replaceable order lifecycle policy (Q5 pending): decides whether an installed order may be
-/// attempted and observes terminal outcomes. The default is stateless and applies no
-/// repeat/consumption rule; custom policies can supply one without kernel changes.
+/// 可替换的订单生命周期策略（Q5 待定）：决定已安装订单是否可以
+/// 被尝试执行，并观察其终态结果。默认策略无状态，且不应用
+/// 重复执行或消耗规则；自定义策略可在不修改内核的情况下提供这些规则。
 /// </summary>
 public interface IOrderLifecyclePolicy
 {
@@ -198,15 +198,15 @@ public interface IOrderLifecyclePolicy
 }
 
 /// <summary>
-/// Optional capability for transactional character-domain forks. Stateful policies must clone
-/// their state so work performed on an abandoned branch can never leak back into the root.
+/// 事务型角色资源域分叉的可选能力。带状态的策略必须复制自身状态，
+/// 以确保废弃分支上的操作绝不会泄漏回根资源域。
 /// </summary>
 public interface IForkableOrderLifecyclePolicy : IOrderLifecyclePolicy
 {
     IOrderLifecyclePolicy CreateFork();
 }
 
-/// <summary>Missing-state default for Q5: installed+enabled orders are executable; nothing is consumed.</summary>
+/// <summary>Q5 缺省状态：已安装且启用的订单可执行，不消耗任何资源或次数。</summary>
 public sealed class StatelessOrderLifecyclePolicy : IForkableOrderLifecyclePolicy
 {
     public static StatelessOrderLifecyclePolicy Instance { get; } = new();
@@ -230,8 +230,8 @@ public enum MonitorRefreshReason
 }
 
 /// <summary>
-/// Derived order monitor readout: a cache of a backend solve, never a second authority.
-/// Legality decisions must be re-checked against the backend at action time.
+/// 派生订单监视读数：它是后端求解结果的缓存，不构成第二个权威来源。
+/// 行动执行时必须再次向后端校验合法性。
 /// </summary>
 public sealed record OrderMonitorReadout(
     ModuleInstanceId ModuleId,
@@ -245,9 +245,9 @@ public sealed record OrderMonitorReadout(
 public abstract record DomainEvent(int Sequence)
 {
     /// <summary>
-    /// Global id of the kernel event that caused this domain event; null for authority-rooted
-    /// changes (for example configuration assembly). Gives domain events the same causal anchor
-    /// as kernel events and state facts.
+    /// 引发此领域事件的全局内核事件 ID；由 Authority 自身触发的
+    /// 变更（例如配置装配）为 null。它使领域事件与内核事件、状态事实
+    /// 共享同一因果锚点。
     /// </summary>
     public int? CauseEventId { get; init; }
 }
@@ -293,8 +293,8 @@ public sealed record OrderMacroCompletedEvent(
     int TotalJars) : DomainEvent(Sequence);
 
 /// <summary>
-/// One stage transition observed at the order-macro boundary. It reports the embedded
-/// scheduler's progression to the domain; it grants no authority and consumes no resource.
+/// 在订单宏边界观察到的一次阶段转换。它向资源域报告内嵌
+/// 调度器的推进情况；该记录不授予权限，也不消耗资源。
 /// </summary>
 public sealed record OrderStageTransitionedEvent(
     int Sequence,
@@ -317,17 +317,17 @@ public sealed record DomainFrozenEvent(
 
 public enum ResourceTransferDirection
 {
-    /// <summary>Resources left this domain for the counterpart.</summary>
+    /// <summary>从当前资源域转移到对方资源域的资源。</summary>
     Outgoing = 0,
-    /// <summary>Resources arrived in this domain from the counterpart.</summary>
+    /// <summary>从对方资源域转入当前资源域的资源。</summary>
     Incoming = 1,
 }
 
 /// <summary>
-/// Owner-private record of one completed cross-domain resource transfer attached to prep.swap.
-/// Both participants record the same kernel cause so their projections can be grouped causally.
-/// MovedJars is null when the backend cannot expose a jar snapshot; it is never inferred from
-/// liquid amounts or shape changes.
+/// 绑定到 prep.swap 的一次已完成跨资源域转移的拥有者私有记录。
+/// 转移双方记录相同的内核起因，以便在投影中按因果关系归组。
+/// 后端无法提供 JAR 快照时 MovedJars 为 null；绝不会根据
+/// 液体数量或形状变化推测该值。
 /// </summary>
 public sealed record ResourceTransferredDomainEvent(
     int Sequence,
@@ -341,7 +341,7 @@ public sealed record OrderMacroResult(
     string? DetailCode,
     OrderExecutionView? Execution);
 
-/// <summary>One physical JAR placed in the character resource zone at battle bootstrap.</summary>
+/// <summary>战斗初始化时放入角色资源区的一个实体 JAR。</summary>
 public sealed record CharacterInitialJar(ShapeId Shape, LiquidKind Liquid);
 
 public sealed record CharacterDomainSetup(
@@ -356,9 +356,9 @@ public sealed record CharacterDomainSetup(
     IReadOnlyList<CharacterInitialJar>? InitialJars = null)
 {
     /// <summary>
-    /// Defaults: capacities come from the public role attribute; accepted liquids default to
-    /// both Yin and Yang. They are domain configuration, never a global restriction derived
-    /// from the role's single shape/liquid (Q2).
+    /// 默认值：容量来自公开角色属性；可接收液性默认同时包含
+    /// 阴液与阳液。它们属于资源域配置，绝不是从角色的单一形状/液性
+    /// 推导出的全局限制（Q2）。
     /// </summary>
     public static CharacterDomainSetup ForRole(
         CharacterDomainId id,

@@ -2,7 +2,7 @@ namespace AtbDuel.Characters;
 
 public sealed record ContentError(string Code, string Path, string Message);
 
-/// <summary>Deterministic content validation (stable error codes; no wall clock, no culture).</summary>
+/// <summary>确定性内容校验（错误代码稳定，不依赖墙上时钟或区域性）。</summary>
 public static class ContentValidation
 {
     public static IReadOnlyList<ContentError> Validate(RoleCoreDefinition role, ShapeCatalog shapes)
@@ -38,8 +38,8 @@ public static class ContentValidation
     }
 
     /// <summary>
-    /// Identity, attributes and the role's Yin/Yang + shape axes. Shared modules are validated
-    /// once in the library, not once per role that happens to reference them as defaults.
+    /// 校验身份、属性，以及角色的阴阳与形状轴。共享模块
+    /// 在模块库中只校验一次，不会因多个角色将其作为默认值引用而重复校验。
     /// </summary>
     private static List<ContentError> ValidateRoleIntrinsic(RoleCoreDefinition role, ShapeCatalog shapes)
     {
@@ -73,7 +73,7 @@ public static class ContentValidation
 
         if (role.World is null)
         {
-            // A role may have no resource system at all: absence is a legal role shape, not a missing field.
+            // 角色可以完全不启用资源系统：缺席是合法角色形态，不是字段缺失。
             return errors;
         }
 
@@ -114,7 +114,7 @@ public static class ContentValidation
         return errors;
     }
 
-    /// <summary>Validates a role and its weapon-category references against the declared catalog.</summary>
+    /// <summary>根据已声明目录校验角色及其武器类别引用。</summary>
     public static IReadOnlyList<ContentError> Validate(
         RoleCoreDefinition role,
         ShapeCatalog shapes,
@@ -386,9 +386,9 @@ public static class ContentValidation
         var path = "producer";
         if (string.IsNullOrWhiteSpace(producer.DefinitionId)) errors.Add(new("producer.id.empty", path + ".definitionId", "Producer definition id is required."));
         if (producer.IntervalTicks <= 0) errors.Add(new("producer.interval.invalid", path + ".intervalTicks", "IntervalTicks must be positive."));
-        // Zero is a legal saved configuration: the producer remains an explicit instance,
-        // but its runtime will report that it cannot make progress. Negative values remain
-        // malformed data and are rejected at the structural boundary.
+        // 零是合法的已保存配置：生产器仍然是一个明确存在的个体，
+        // 但运行时会报告它无法继续生产。负数仍属于
+        // 格式错误的数据，必须在结构边界拒绝。
         if (producer.AmountPerCycle < 0) errors.Add(new("producer.amount.invalid", path + ".amountPerCycle", "AmountPerCycle cannot be negative."));
         if (producer.BufferCapacity < 0) errors.Add(new("producer.buffer.invalid", path + ".bufferCapacity", "BufferCapacity cannot be negative."));
         if (!Enum.IsDefined(producer.OutputKind))
@@ -433,9 +433,9 @@ public static class ContentValidation
         var errors = new List<ContentError>();
         var path = "workbench";
         if (string.IsNullOrWhiteSpace(workbench.DefinitionId)) errors.Add(new("workbench.id.empty", path + ".definitionId", "Workbench definition id is required."));
-        // Zero capacity and empty capability sets are legal saved configurations. They
-        // describe an installed module that may be unable to process resources at runtime.
-        // Negative capacities and null collections remain malformed structure.
+        // 零容量和空能力集合都是合法的已保存配置；它们
+        // 描述的是一个已安装、但运行时可能无法处理资源的模块。
+        // 负容量和 null 集合仍属于结构错误。
         if (workbench.JarCapacity < 0 || workbench.LiquidCapacity < 0)
         {
             errors.Add(new("workbench.capacity.invalid", path + ".capacities", "Capacities cannot be negative."));
@@ -501,8 +501,8 @@ public static class ContentValidation
         {
             errors.Add(new("workbench.stored.invalid", path + ".storedLiquidType", "Stored liquid type is not a registered enum value."));
         }
-        // A stored liquid that the workbench does not accept is a runtime incompatibility,
-        // not malformed configuration. Preserve it so the runtime can report the blockage.
+        // 工作台不接受某种已存储液性，属于运行时不兼容，
+        // 而不是配置格式错误。应保留该配置，由运行时报告阻塞原因。
 
         return errors;
     }
@@ -562,15 +562,15 @@ public static class ContentValidation
             hasYang |= requirement.Liquid == LiquidKind.Yang;
         }
 
-        // Compatibility with the v3 order demand rule: one order cannot mix Yin and Yang
-        // liquids; split it into two orders instead of deferring the rejection to runtime.
+        // 与既有订单资源需求规则保持兼容：一个订单不能混合阴液和阳液，
+        // 应拆分为两个订单，而不是把拒绝延迟到运行时。
         if (hasYin && hasYang)
         {
             errors.Add(new("order.liquid.mixed", $"{path}.requirements", "Order must not mix Yin and Yang liquids; split into separate orders."));
         }
 
-        // The game-template rule is 1–9 JarType lines and 1–9 total jars. Keep it at the content
-        // boundary so an oversized definition can never reach the solver as a valid order.
+        // 游戏模板规则要求 JarType 条目为 1–9 项、JAR 总数为 1–9 个；必须在内容
+        // 边界执行校验，避免超限定义作为合法订单进入求解器。
         if (order.Requirements.Count > MaxOrderTypes)
         {
             errors.Add(new("order.requirements.tooManyTypes", $"{path}.requirements",
@@ -757,8 +757,8 @@ public static class ContentValidation
                     }
                     if (role.World is null)
                     {
-                        // A role without a resource system has no producer/workbench defaults to
-                        // reference; non-empty entries would point at modules it cannot host.
+                        // 未启用资源系统的角色没有可引用的生产器/工作台默认项；
+                        // 非空引用会指向该角色无法承载的模块。
                         if (defs.ProducerIds is { Count: > 0 })
                         {
                             errors.Add(new("role.default.producer.unexpected", p + ".producerIds", "A role without a resource world cannot declare default producers."));
@@ -792,8 +792,8 @@ public static class ContentValidation
                     if (role.World is not null && !workbenchIds.Contains(defs.WorkbenchId)) errors.Add(new("role.default.workbench.unknown", p + ".workbenchId", $"Unknown workbench '{defs.WorkbenchId}'."));
                     foreach (var (key, weaponId) in new[] { ("currentWeaponId", defs.CurrentWeaponId), ("reserveWeaponId", defs.ReserveWeaponId) })
                     {
-                        // An empty default is a first-class unarmed state; only non-empty IDs
-                        // must resolve to a registered weapon template.
+                        // 空默认值代表正式的未装备状态；只有非空 ID
+                        // 才必须解析为已注册的武器模板。
                         if (string.IsNullOrWhiteSpace(weaponId))
                         {
                             continue;
@@ -865,8 +865,8 @@ public static class ContentValidation
     }
 
     /// <summary>
-    /// Cross-checks armor library uniqueness and role default armor references. Default loadout
-    /// references are editor prefill hints, so only existence is required here.
+    /// 交叉校验防具库身份唯一性以及角色默认防具引用。默认装配
+    /// 引用只是编辑器预填提示，因此此处只要求引用对象存在。
     /// </summary>
     private static void ValidateArmors(CharacterContentPack pack, List<ContentError> errors)
     {
@@ -913,9 +913,9 @@ public static class ContentValidation
     }
 
     /// <summary>
-    /// Cross-checks the exclusive-role ownership declared on skills: every listed role id must
-    /// be a role template present in the pack. General skills (null or empty ownership) are
-    /// open to every role and are not recorded here.
+    /// 交叉校验技能声明的专属角色归属：每个列出的角色 ID
+    /// 都必须对应内容包中存在的角色模板。通用技能（归属为 null 或空）
+    /// 对所有角色开放，不在此处记录专属归属。
     /// </summary>
     private static void ValidateSkillExclusiveRoles(CharacterContentPack pack, List<ContentError> errors)
     {

@@ -1,47 +1,47 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Capability port granted by a phase node. Rules ask what the current phase allows instead of
-/// comparing phase names, so replacing the graph changes flow without touching kernel or
-/// authority code.
+/// 阶段节点授予的能力端口。规则查询当前阶段允许执行什么，
+/// 而不是比较阶段名称；因此替换阶段图即可改变流程，无需修改内核或
+/// Authority 代码。
 /// </summary>
 [Flags]
 public enum PhaseCapability
 {
     None = 0,
 
-    /// <summary>Configuration commands are accepted (register order abilities, begin battle).</summary>
+    /// <summary>允许配置命令（注册订单能力、开始战斗）。</summary>
     Configure = 1,
 
-    /// <summary>Combat commands, the action pipeline and round settlement are active.</summary>
+    /// <summary>战斗命令、行动管线和回合结算处于启用状态。</summary>
     Combat = 2,
 
-    /// <summary>No further commands are accepted; the encounter has ended.</summary>
+    /// <summary>不再接受新命令；本场对局已经结束。</summary>
     Terminal = 4,
 }
 
-/// <summary>Named cause that requests a transition in a phase graph.</summary>
+/// <summary>请求阶段图执行转换的具名起因。</summary>
 public enum PhaseTrigger
 {
-    /// <summary>The begin-battle command moves the match out of its configuration phase.</summary>
+    /// <summary>BeginBattle 命令使对局离开配置阶段。</summary>
     BeginBattle = 0,
 
-    /// <summary>The round outcome policy reported a decided outcome.</summary>
+    /// <summary>回合结果策略报告了已确定的对局结果。</summary>
     OutcomeDecided = 1,
 }
 
-/// <summary>One immutable phase node of a phase graph: identity, display name and capability port.</summary>
+/// <summary>阶段图中的一个不可变阶段节点：包含身份、显示名称和能力端口。</summary>
 public sealed record PhaseNodeDefinition(string Id, string Name, PhaseCapability Capabilities);
 
-/// <summary>One directed transition of a phase graph, keyed by its source phase and trigger.</summary>
+/// <summary>阶段图中的一条有向转换，以来源阶段和触发器作为键。</summary>
 public sealed record PhaseTransitionDefinition(string FromPhaseId, string ToPhaseId, PhaseTrigger Trigger);
 
 /// <summary>
-/// Environment concept: phase graph. Declares the phases an encounter moves through, the
-/// capabilities each phase grants, and the allowed transitions keyed by triggers. Kernel flow
-/// asks this concept for capabilities and transition targets instead of comparing a hard-coded
-/// phase enum, so replacing the graph changes the encounter's stage structure without changing
-/// flow code.
+/// 环境概念：阶段图。声明一场对局经历的阶段、
+/// 每个阶段授予的能力，以及由触发器索引的合法转换。内核流程
+/// 通过该概念查询能力和转换目标，而不是比较硬编码的
+/// 阶段枚举；因此替换阶段图即可改变对局阶段结构，而无需修改
+/// 流程代码。
 /// </summary>
 public sealed class PhaseGraphDefinition
 {
@@ -173,13 +173,13 @@ public sealed class PhaseGraphDefinition
     public PhaseNodeDefinition? FindPhase(string? phaseId)
         => !string.IsNullOrEmpty(phaseId) && _phases.TryGetValue(phaseId, out var node) ? node : null;
 
-    /// <summary>Whether the phase node declares every capability in <paramref name="capability"/>.</summary>
+    /// <summary>阶段节点是否声明了 <paramref name="capability"/> 中的全部能力。</summary>
     public bool Allows(string? phaseId, PhaseCapability capability)
         => FindPhase(phaseId) is { } node && (node.Capabilities & capability) == capability;
 
     public bool IsTerminal(string? phaseId) => Allows(phaseId, PhaseCapability.Terminal);
 
-    /// <summary>Resolves the single target phase for a trigger from a source phase; false when undeclared.</summary>
+    /// <summary>根据来源阶段和触发器解析唯一目标阶段；未声明时返回 false。</summary>
     public bool TryTransition(string? fromPhaseId, PhaseTrigger trigger, out string toPhaseId)
     {
         if (!string.IsNullOrEmpty(fromPhaseId)
@@ -193,7 +193,7 @@ public sealed class PhaseGraphDefinition
         return false;
     }
 
-    /// <summary>The baseline three-phase encounter: Setup (configure) → Battle (combat) → GameOver (terminal).</summary>
+    /// <summary>基线三阶段对局：Setup（配置）→ Battle（战斗）→ GameOver（终态）。</summary>
     public static PhaseGraphDefinition Standard { get; } = new(
         "standard",
         "Setup",

@@ -1,11 +1,11 @@
 namespace AtbDuel.Kernel;
 
 /// <summary>
-/// R1.2–R1.5 kernel entry (internal only). Commands run on a working copy and commit
-/// atomically; rejected commands leave state, revision and event log untouched.
-/// Plans go through the generic action pipeline: submission validation, pure preview
-/// simulation and resolution with execution-time revalidation/skips. Accepted commands
-/// are recorded for deterministic replay; export/rebuild never depends on wall time or threads.
+/// R1.2–R1.5 内核入口（仅内部使用）。命令在工作副本上执行并原子提交；
+/// 被拒绝的命令不会改变状态、Revision 或事件日志。
+/// 计划统一经过通用行动管线：提交校验、纯预览模拟，
+/// 以及执行时重新校验/跳过后的结算。已接受的命令
+/// 会被记录以支持确定性回放；导出/重建不依赖墙上时钟或线程调度。
 /// </summary>
 internal sealed class KernelMatch
 {
@@ -71,9 +71,9 @@ internal sealed class KernelMatch
     public ActionRegistry Actions => _actions;
     public CapabilityRegistry Capabilities => _capabilities;
     public ModuleKindRegistry Modules => _modules;
-    /// <summary>Current phase node id of the injected phase graph concept.</summary>
+    /// <summary>当前注入的阶段图概念所对应的阶段节点 ID。</summary>
     public string PhaseId => _state.Battle.PhaseId;
-    /// <summary>Capability query against the current phase node; never compares phase names.</summary>
+    /// <summary>根据当前阶段节点查询能力；绝不通过比较阶段名称判断规则。</summary>
     public bool PhaseAllows(KernelPhaseCapability capability) => _state.Battle.PhaseAllows(capability);
 
     public static KernelMatch Create(
@@ -223,8 +223,8 @@ internal sealed class KernelMatch
     }
 
     /// <summary>
-    /// Rebuilds a match from an authoritative replay log and verifies version, ruleset,
-    /// configuration digest, every command result, and the final revision/result digest.
+    /// 根据权威回放日志重建对局，并校验版本、规则集、
+    /// 配置摘要、每条命令的结果，以及最终 Revision/结果摘要。
     /// </summary>
     public static ReplayResult Replay(ReplayLog log, KernelRuleset ruleset)
     {
@@ -349,8 +349,8 @@ internal sealed class KernelMatch
     }
 
     /// <summary>
-    /// Authoritative export: initial configuration, accepted commands and digests.
-    /// Contains hidden facts; projection filtering belongs to the later authority/projection layer.
+    /// 权威导出内容包括初始配置、已接受命令和摘要。
+    /// 该数据包含隐藏事实；按观察者过滤必须由上层 Authority 投影层执行。
     /// </summary>
     public ReplayLog ExportReplay()
     {
@@ -408,7 +408,7 @@ internal sealed class KernelMatch
                 return false;
             }
 
-            // The phase graph decides which phase combat runs in; the kernel does not assume names.
+            // 阶段图决定战斗运行在哪个阶段；内核不假设或硬编码阶段名称。
             if (!battle.PhaseGraph.TryTransition(battle.PhaseId, KernelPhaseTrigger.BeginBattle, out var combatPhase)
                 || !battle.PhaseGraph.Allows(combatPhase, KernelPhaseCapability.Combat))
             {
@@ -425,8 +425,8 @@ internal sealed class KernelMatch
         new KernelCommandRecord(KernelCommandIds.BeginBattle));
 
     /// <summary>
-    /// Pushes an installed order ability as an owner-private source slot before the single
-    /// BeginBattle registration batch. No dynamic registration is accepted after battle starts.
+    /// 在唯一一次
+    /// BeginBattle 注册批次前，将已安装订单能力推入拥有者私有来源槽。战斗开始后不接受动态注册。
     /// </summary>
     public bool RegisterOrderAbility(int unitId, int orderId) => RegisterOrderAbility(new UnitId(unitId), orderId);
 
@@ -447,19 +447,19 @@ internal sealed class KernelMatch
     }
 
     /// <summary>
-    /// Derives executable source slots for the current state/actor. This is candidate-source
-    /// derivation only; ActionPipeline remains the single legality validator and simulator.
+    /// 根据当前状态和行动者推导可执行来源槽。此处只负责来源候选
+    /// 推导；合法性校验与模拟仍统一由 ActionPipeline 负责。
     /// </summary>
     public IReadOnlyList<DerivedActionSource> DeriveActionSources(UnitId actorId)
         => ActionSourceDeriver.Derive(_state, _actions, actorId);
 
     /// <summary>
-    /// Read-only death query for composition layers. The state-fact ledger is authoritative;
-    /// Battle.Unit.Dead is only a compatibility mirror.
+    /// 供组合层使用的只读死亡状态查询。状态事实账本才是权威来源；
+    /// Battle.Unit.Dead 仅为兼容性镜像字段。
     /// </summary>
     public bool IsDead(UnitId id) => _state.Facts.Query(StateSubjects.Unit(id)).Dead;
 
-    /// <summary>Authoritative frozen fact; no new player-facing management operation is added.</summary>
+    /// <summary>权威冻结事实；不因此增加新的玩家管理操作。</summary>
     public bool SetFrozen(UnitId id, bool frozen) => RecordIf(
         Run(ctx =>
         {
@@ -531,9 +531,9 @@ internal sealed class KernelMatch
     }
 
     /// <summary>
-    /// G3 kernel base: open a pure, owner-private simulation trail for the pending actor.
-    /// Bound to the current turn only; no legal turn yields null. The trail runs on a cloned
-    /// root and never writes to this match, emits events or advances RNG.
+    /// G3 内核基础能力：为待操作单位开启纯粹的拥有者私有模拟轨迹。
+    /// 轨迹仅绑定当前回合；不存在合法回合时返回 null。模拟轨迹运行在克隆的
+    /// 根状态上，不会写入当前对局、发出事件或推进随机数生成器。
     /// </summary>
     public SimulationSession? BeginSimulation()
     {
@@ -563,8 +563,8 @@ internal sealed class KernelMatch
             return new PlanSubmission(false, rejection);
         }
 
-        // Root identity is derived from the next accepted kernel revision, not the
-        // transport IntentId. Equivalent draft rebuilds therefore produce the same id.
+        // 根身份由下一次被接受的内核 Revision 推导，而不是由
+        // 传输层 IntentId 推导。因此，相同草稿重建会得到相同身份。
         if (generateRootOperationId && rootOperationId is null)
         {
             rootOperationId = new OperationId(
@@ -650,10 +650,10 @@ internal sealed class KernelMatch
         new KernelCommandRecord(KernelCommandIds.RescheduleTarget, UnitId: id, NewTarget: newTarget));
 
     /// <summary>
-    /// Authoritative commit of an assembly/config change fact for a unit's character domain.
-    /// It is not an action: it consumes no action or lock, does not clear a pending actor,
-    /// does not alter timing state, and no timing reconciliation is triggered. Trigger sources
-    /// are intentionally not defined here (DG3/Q4).
+    /// 权威提交单位角色资源域的装配/配置变更事实。
+    /// 该操作不是战斗行动：不消耗行动或锁，不清除待操作单位，
+    /// 不改变时序状态，也不会触发时序协调。触发来源
+    /// 按设计不在此处定义（DG3/Q4）。
     /// </summary>
     public bool CommitAssemblyChange(
         UnitId unitId,
@@ -709,9 +709,9 @@ internal sealed class KernelMatch
         }
 
         working.Meta.Revision++;
-        // The callback observes the would-be committed state (already-revised) but the live
-        // state and event log are untouched until it returns successfully. A throwing observer
-        // tick consumer therefore aborts the whole command without partial kernel state.
+        // 回调观察的是即将提交的状态（Revision 已推进），但实时
+        // 状态和事件日志在回调成功返回前不会改变。若观察者
+        // Tick 消费者抛出异常，整个命令会被中止，不会留下部分内核状态。
         beforeCommit?.Invoke(working);
         _state = working;
         _rng = rng;
@@ -905,10 +905,10 @@ internal sealed class KernelMatch
                     Revealed: weapon.Revealed), facts);
             }
 
-            // Skill instances are registered against both concrete weapon instances so a
-            // prep.switch can expose the newly-current weapon without synthesizing identities.
-            // ActionSourceDeriver filters against UnitState.Current, so reserve skills are never
-            // offered while that weapon remains in reserve.
+            // 技能个体会分别注册到两个具体武器个体上，使得
+            // prep.switch 能切换当前武器，而无需临时合成身份。
+            // ActionSourceDeriver 根据 UnitState.Current 过滤，因此备用武器技能
+            // 在武器仍处于备用状态时不会被提供为行动候选。
             foreach (var weapon in new[] { unit.Current, unit.Reserve })
             {
                 if (weapon is null) continue;
@@ -946,8 +946,8 @@ internal sealed class KernelMatch
                 StateFactVisibility.OwnerPrivate,
                 AbilityKind: AbilitySourceKind.OrderSkill,
                 OrderId: pending.OrderId), facts);
-            // The installed order instance gets its own owner-private subject so its observed
-            // execution stages accrue on a registered subject instead of being dynamically invented.
+            // 已安装订单个体拥有独立的拥有者私有观察主体，使其观测到的
+            // 执行阶段记录在已注册主体上，而不是运行时临时创建主体。
             registry.Register(new RegistryRecord(
                 StateSubjects.OrderRun(pending.Owner, pending.OrderId),
                 RegistryRecordKind.OrderExecution,

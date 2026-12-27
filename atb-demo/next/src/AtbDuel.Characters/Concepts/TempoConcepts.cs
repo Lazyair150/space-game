@@ -1,23 +1,23 @@
 namespace AtbDuel.Characters;
 
-/// <summary>How ready units are ordered when several reach their tick target on the same tick.</summary>
+/// <summary>多个单位在同一 Tick 达到读条目标时的行动排序规则。</summary>
 public enum TempoTieBreak
 {
-    /// <summary>Deterministic RNG tie-break (the baseline encounter pace).</summary>
+    /// <summary>使用确定性随机数打破平局（基线对局节奏）。</summary>
     Random = 0,
 
-    /// <summary>Lowest unit id acts first; no RNG is consumed.</summary>
+    /// <summary>单位 ID 最小者先行动；不消耗随机数。</summary>
     LowestUnitId = 1,
 
-    /// <summary>Highest unit id acts first; no RNG is consumed.</summary>
+    /// <summary>单位 ID 最大者先行动；不消耗随机数。</summary>
     HighestUnitId = 2,
 }
 
 /// <summary>
-/// Environment concept: tempo. Describes how an encounter paces charge time: how much progress
-/// a unit gains per tick, how simultaneous readiness is ordered, and whether a unit's tick target
-/// can be rescheduled mid-round. Kernel flow asks the compiled policy set; replacing this concept
-/// changes pacing without touching command, action or settlement flow.
+/// 环境概念：节奏。描述对局如何推进读条时间：单位每个 Tick 获得多少进度、
+/// 同时就绪时如何排序，以及是否允许在回合中途
+/// 重新安排单位的 Tick 目标。内核流程查询已编译策略集；替换该概念
+/// 即可改变节奏，而无需修改命令、行动或结算流程。
 /// </summary>
 public sealed class TempoDefinition
 {
@@ -42,15 +42,15 @@ public sealed class TempoDefinition
 
     public string Id { get; }
 
-    /// <summary>Charge progress gained by an eligible unit per world tick (default 1).</summary>
+    /// <summary>符合条件的单位每个世界 Tick 获得的读条进度（默认 1）。</summary>
     public int ProgressPerTick { get; }
 
-    /// <summary>Ordering rule for units that become ready together.</summary>
+    /// <summary>同时就绪的单位之间的排序规则。</summary>
     public TempoTieBreak TieBreak { get; }
 
-    /// <summary>Whether a reschedule intent may rewrite a unit's tick target mid-round.</summary>
+    /// <summary>是否允许通过重新安排意图在回合中途改写单位的 Tick 目标。</summary>
     public bool AllowReschedule { get; }
 
-    /// <summary>Baseline pace: one progress per tick, random tie-break, locked targets.</summary>
+    /// <summary>基线节奏：每 Tick 增加 1 点进度、随机打破平局、锁定目标值。</summary>
     public static TempoDefinition Standard { get; } = new("standard");
 }

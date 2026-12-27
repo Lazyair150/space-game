@@ -1,9 +1,9 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// How a combatant without a current weapon behaves under the unarmed capability.
-/// NoAttack makes the absence of a weapon a real absence: the basic attack action is
-/// illegal instead of silently falling back to a fictional weapon.
+/// 战斗单位没有当前武器时，在徒手能力规则下应如何行动。
+/// NoAttack 会让武器缺席真正生效：普通攻击行动
+/// 将被判定为非法，而不是静默回退到虚构武器。
 /// </summary>
 public enum UnarmedMode
 {
@@ -12,9 +12,9 @@ public enum UnarmedMode
 }
 
 /// <summary>
-/// Environment/rule concept: the unarmed strike capability granted when a unit has no
-/// current weapon. Replacing this concept changes bare-handed combat without adding a
-/// hidden weapon instance or editing the kernel action pipeline.
+/// 环境/规则概念：单位没有当前武器时授予的徒手攻击能力。
+/// 替换该概念即可改变徒手战斗规则，而无需添加
+/// 隐藏武器个体或修改内核行动管线。
 /// </summary>
 public sealed record UnarmedDefinition
 {
@@ -47,7 +47,7 @@ public sealed record UnarmedDefinition
 
     public static UnarmedDefinition Standard { get; } = new("unarmed-basic", UnarmedMode.BasicStrike, 1, 1, 1);
 
-    /// <summary>No unarmed capability: a weaponless unit cannot perform the basic attack.</summary>
+    /// <summary>不授予徒手能力：未装备武器的单位不能执行普通攻击。</summary>
     public static UnarmedDefinition None { get; } = new("unarmed-none", UnarmedMode.NoAttack);
 
     public string Signature => $"{Id}:{Mode}:{DamagePerHit}:{Range}:{HitCount}";

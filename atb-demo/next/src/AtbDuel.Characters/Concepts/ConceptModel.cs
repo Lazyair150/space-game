@@ -1,9 +1,9 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Identity kinds in the concept layer. Every individual has exactly one kind, and each kind
-/// has its own typed identity struct (law L7: template ids, individual ids, seats and
-/// match-local handles never share a type).
+/// 概念层的身份种类。每个个体恰好属于一种身份类型；每种类型
+/// 都有自己的强类型身份结构（规则 L7：模板 ID、个体 ID、席位和
+/// 对局局部句柄不得共用同一类型）。
 /// </summary>
 public enum ConceptKind
 {
@@ -15,8 +15,8 @@ public enum ConceptKind
 }
 
 /// <summary>
-/// Five-facet metamodel, identity facet: a stable handle to one concrete individual.
-/// Implemented by the typed identity structs (never by templates or context handles).
+/// 五面元模型中的身份面：指向一个具体个体的稳定句柄。
+/// 由强类型身份结构实现（绝不由模板或上下文句柄实现）。
 /// </summary>
 public interface IConceptIdentity
 {
@@ -26,8 +26,8 @@ public interface IConceptIdentity
 }
 
 /// <summary>
-/// Five-facet metamodel, template facet: a read-only shared definition that describes what a
-/// kind of thing is. Templates never hold runtime state and never enter a context (law L1/L3).
+/// 五面元模型中的模板面：描述某一类事物是什么的只读共享定义。
+/// 模板不持有运行时状态，也不会进入上下文（规则 L1/L3）。
 /// </summary>
 public interface IConceptTemplate
 {
@@ -37,8 +37,8 @@ public interface IConceptTemplate
 }
 
 /// <summary>
-/// Typed handle to a concept individual. A handle carries identity only: it never copies
-/// state or derived attributes across layers (law L3/L6).
+/// 指向概念个体的强类型句柄。句柄只携带身份，不会跨层复制
+/// 状态或派生属性（规则 L3/L6）。
 /// </summary>
 public readonly record struct ConceptRef(ConceptKind Kind, string InstanceId, string? DefinitionId = null)
 {

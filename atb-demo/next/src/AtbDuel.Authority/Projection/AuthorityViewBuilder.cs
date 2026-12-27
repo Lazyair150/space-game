@@ -17,9 +17,9 @@ internal sealed record AuthorityViewState(
     IReadOnlyDictionary<ViewerScope, PlayerView>? QuarantinedViews);
 
 /// <summary>
-/// Pure projection of authoritative match/domain state into viewer-scoped contracts. It holds
-/// no mutable state of its own: every view is derived from an <see cref="AuthorityViewState"/>
-/// snapshot plus the single event/reveal filter in <see cref="AuthorityProjector"/>.
+/// 将权威对局/领域状态纯投影为按观察者范围裁剪的契约对象。
+/// 本类型不持有可变状态；每个视图均由 <see cref="AuthorityViewState"/> 快照
+/// 与 <see cref="AuthorityProjector"/> 的统一事件/揭示过滤规则推导。
 /// </summary>
 internal static class AuthorityViewBuilder
 {
@@ -41,8 +41,8 @@ internal static class AuthorityViewBuilder
         IReadOnlyList<OwnerUnitProjection>? own = null;
         if (side is KernelSide ownSide)
         {
-            // Own units come from the authoritative side table, not from the domain set: a unit
-            // whose role has no resource system still projects as an own unit with Domain = null.
+            // 自有单位来自 Authority 侧表，而不是资源域集合：
+            // 即使角色没有资源系统，仍必须投影为自有单位，只是 Domain = null。
             own = state.Sides
                 .Where(p => p.Value == ownSide)
                 .OrderBy(p => p.Key)
@@ -66,8 +66,8 @@ internal static class AuthorityViewBuilder
     }
 
     /// <summary>
-    /// Role identity comes from the role template alone (embedded in the character domain when
-    /// present, otherwise on the domain-less unit). The projection keeps no second label copy.
+    /// 角色身份只从角色模板读取（存在角色资源域时嵌入角色领域对象，
+    /// 否则保存在无资源域单位上）。投影层不再保存第二份角色名称副本。
     /// </summary>
     private static RoleCoreDefinition? RoleTemplateFor(AuthorityViewState state, UnitId unitId)
         => state.Setup.Units
@@ -116,9 +116,9 @@ internal static class AuthorityViewBuilder
                         TickTarget = u.TickTarget,
                         RoleId = role?.Id,
                         RoleName = role?.Name,
-                        // Public weapon identity follows the battle's reveal state: an undisclosed
-                        // current weapon is omitted from the public snapshot, while the owner's
-                        // own-unit projection still carries it.
+                        // 公开武器身份遵循战斗揭示状态：尚未公开的当前武器
+                        // 不会出现在公共快照中，但拥有者自己的单位投影
+                        // 仍保留该身份。
                         CurrentWeaponId = u.Current is { Revealed: true } currentWeapon
                             ? currentWeapon.Profile.Id
                             : null,
@@ -203,8 +203,8 @@ internal static class AuthorityViewBuilder
         }
 
         var unit = state.Match.State.Battle.Find(unitId);
-        // Weapon read models derive from the compiled profile held by the authoritative battle
-        // state, never from a second copy of the weapon template on the setup.
+        // 武器只读模型来自 Authority 战斗状态中已编译的 Profile，
+        // 不从准备配置中的另一份武器模板副本重新推导。
         var currentWeapon = unit?.Current?.Profile is { } currentProfile
             ? WeaponCompiler.ToProjectedWeapon(currentProfile)
             : null;

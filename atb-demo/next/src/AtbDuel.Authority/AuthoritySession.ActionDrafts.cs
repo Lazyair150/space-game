@@ -10,9 +10,9 @@ public sealed partial class AuthoritySession
     private ActionDraftState? _draft;
 
     /// <summary>
-    /// Opens (or returns) the pending actor's private draft. The draft forks the whole authority
-    /// from the last confirmed state: ATB kernel, character domains and embedded v3 backends.
-    /// Nothing public changes here.
+    /// 打开（或返回）待操作单位的私有草稿。草稿会从最近一次已确认状态
+    /// 分叉整个 Authority，包括 ATB 内核、角色资源域和内嵌资源域后端。
+    /// 此操作不会改变任何公开状态。
     /// </summary>
     public ActionDraftResult OpenActionDraft(PlayerSide seat)
     {
@@ -72,10 +72,10 @@ public sealed partial class AuthoritySession
     }
 
     /// <summary>
-    /// Executes one additional real step on the owner's private branch. The whole confirmed
-    /// prefix is rebuilt from the authority's accepted-operation log, then the extended plan is
-    /// run as a genuine SubmitPlan on the fresh branch (including v3 order execution).
-    /// A rejected step leaves the previous draft frame and the public authority untouched.
+    /// 在拥有者私有分支上执行一个额外的真实步骤。系统会根据 Authority 已接受的
+    /// 操作日志重建完整已确认前缀，再将扩展后的计划
+    /// 作为真实 SubmitPlan 在新分支上执行（包括资源域订单执行）。
+    /// 被拒绝的步骤不会改变上一份草稿帧或公开 Authority 状态。
     /// </summary>
     public ActionDraftResult TryAppendActionDraftStep(PlayerSide seat, string draftId, ActionPlanStep step)
     {
@@ -114,9 +114,9 @@ public sealed partial class AuthoritySession
     }
 
     /// <summary>
-    /// Rebuilds a fresh branch containing only the first <paramref name="depth"/> draft steps.
-    /// Depth zero is the confirmed root. Discarded draft effects are never undone in place;
-    /// they cease to exist because the retained branch is executed from the confirmed history.
+    /// 重建一条只包含前 <paramref name="depth"/> 个草稿步骤的新分支。
+    /// 深度为零表示已确认根状态。被丢弃的草稿效果不会在原分支中撤销；
+    /// 保留分支会从已确认历史重新执行，因此这些效果自然不再存在。
     /// </summary>
     public ActionDraftResult RollbackActionDraft(PlayerSide seat, string draftId, int depth)
     {
@@ -153,7 +153,7 @@ public sealed partial class AuthoritySession
         return AcceptedDraft(draft);
     }
 
-    /// <summary>Owner-only lookup of the private draft projection. Other seats get null.</summary>
+    /// <summary>仅供拥有者查询私有草稿投影；其他席位返回 null。</summary>
     public ActionDraftProjection? GetActionDraftView(PlayerSide seat, string draftId)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -167,7 +167,7 @@ public sealed partial class AuthoritySession
         return BuildDraftProjection(_draft);
     }
 
-    /// <summary>Discards the owner's draft. The public authority never saw it.</summary>
+    /// <summary>丢弃拥有者的草稿；公开 Authority 从未接触该草稿。</summary>
     public ActionDraftResult CancelActionDraft(PlayerSide seat, string draftId)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -182,10 +182,10 @@ public sealed partial class AuthoritySession
     }
 
     /// <summary>
-    /// Atomically confirms the current draft through the normal public SubmitPlan path. On any
-    /// rejection (for example a stale expected revision) the draft remains open and unchanged.
-    /// A null <paramref name="intentId"/> generates a fresh id; a null revision uses the current
-    /// public revision.
+    /// 通过常规公开 SubmitPlan 路径原子确认当前草稿。若出现任何
+    /// 拒绝（例如预期 Revision 已过期），草稿仍保持打开且内容不变。
+    /// <paramref name="intentId"/> 为 null 时生成新 ID；Revision 为 null 时使用当前
+    /// 公开 Revision。
     /// </summary>
     public IntentAck ConfirmActionDraft(
         PlayerSide seat,
@@ -216,8 +216,8 @@ public sealed partial class AuthoritySession
             Plan = new ActionPlan { Steps = draft.Steps.Select(AuthorityIntentLedger.CloneStep).ToArray() },
         };
 
-        // Detach before the public command so OnPublicCommandAccepted does not dispose the
-        // draft we are about to promote; restore it if the authority rejects the confirmation.
+        // 在提交公开命令前先解除草稿关联，避免 OnPublicCommandAccepted 释放
+        // 即将提升为正式状态的草稿；若 Authority 拒绝确认，则恢复该草稿。
         _draft = null;
         IntentAck ack;
         try
@@ -238,8 +238,8 @@ public sealed partial class AuthoritySession
         {
             if (ack.Reject == AuthorityRejectCode.SessionFaulted)
             {
-                // The canonical command path already invalidated the draft and quarantined the
-                // session. Never resurrect a working branch onto a terminal authority.
+                // 规范命令路径已经使草稿失效并隔离了
+                // 会话。绝不能在终态 Authority 上复活工作分支。
                 draft.Working.Dispose();
                 return ack;
             }
@@ -253,8 +253,8 @@ public sealed partial class AuthoritySession
     }
 
     /// <summary>
-    /// Non-mutating draft validation for the transport gateway. A non-active session still
-    /// invalidates an existing draft, exactly as a regular draft operation would.
+    /// 供传输网关使用的无副作用草稿校验。若会话已不处于活动状态，
+    /// 仍会像普通草稿操作一样使现有草稿失效。
     /// </summary>
     internal ActionDraftRejectCode? PeekActionDraftReject(PlayerSide seat, string draftId)
     {
@@ -324,9 +324,9 @@ public sealed partial class AuthoritySession
             draft.Working.GetView(SeatViewer(draft.Owner)));
 
     /// <summary>
-    /// Builds an unobserved authority at the current confirmed state by replaying the accepted
-    /// public operation log onto a fresh composition. Controller bindings are not game state,
-    /// so each seat the real authority admits is bound to an inert local controller here.
+    /// 通过在全新组合上重放已接受的
+    /// 公开操作日志，在当前已确认状态上构建一个未被观察的 Authority。控制器绑定不属于游戏状态，
+    /// 因此此处会为真实 Authority 接纳的每个席位绑定一个惰性本地控制器。
     /// </summary>
     private AuthoritySession RebuildConfirmedState()
     {
@@ -360,10 +360,10 @@ public sealed partial class AuthoritySession
     }
 
     /// <summary>
-    /// Captures the deterministic, authority-owned state that a confirmed-state replay must
-    /// reproduce. Controller bindings and private drafts are deliberately absent: neither is
-    /// confirmed game state. This is a fail-closed integrity check, not a way to repair a
-    /// missing history entry.
+    /// 捕获已确认状态回放必须复现的确定性 Authority 自有状态。
+    /// 控制器绑定和私有草稿被有意排除：两者都不属于
+    /// 已确认的游戏状态。这是失败即关闭的完整性检查，不是修复
+    /// 缺失历史记录的手段。
     /// </summary>
     private string CaptureConfirmedFingerprint()
         => JsonSerializer.Serialize(new

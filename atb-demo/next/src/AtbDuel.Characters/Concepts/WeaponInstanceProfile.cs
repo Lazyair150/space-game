@@ -1,8 +1,8 @@
 namespace AtbDuel.Characters;
 
 /// <summary>
-/// Editable combat parameters owned by one WeaponInstance. Category and skill-slot capacity remain
-/// template-structural in the first profile version; derived values are never stored independently.
+/// 由一个 WeaponInstance 拥有的可编辑战斗参数。第一版 Profile 仍将武器类别和
+/// 技能槽容量视为模板结构字段；派生值不会作为独立数据保存。
 /// </summary>
 public sealed record WeaponInstanceProfile(
     string Name,

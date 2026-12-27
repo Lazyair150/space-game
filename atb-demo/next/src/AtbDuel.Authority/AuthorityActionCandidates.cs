@@ -5,20 +5,20 @@ using AtbDuel.Kernel;
 namespace AtbDuel.Authority;
 
 /// <summary>
-/// One concrete, owner-visible next action admitted by the authoritative rule pipeline. A null
-/// target means the action is targetless (for example a group or random weapon attack); the UI
-/// must not invent a single target for it. Skill metadata is projected for both direct and order-backed skill candidates.
+/// 由权威规则管线准入、且拥有者可见的一个具体下一步行动。target 为 null
+/// 表示该行动不需要指定目标（例如群体攻击或随机武器攻击）；界面
+/// 不得为其虚构单体目标。直接技能与订单技能候选都会投影技能元数据。
 /// </summary>
 public sealed record AuthorityActionCandidate
 {
     public required string ActionId { get; init; }
     public int? TargetUnitId { get; init; }
-    /// <summary>Stable battlefield position selected by prep.swap; occupied and empty positions share one operation.</summary>
+    /// <summary>由 prep.swap 选择的稳定战场位置；占用位置与空位置共用同一操作。</summary>
     public string? TargetPositionId { get; init; }
     public ProjectedOrderSkill? Skill { get; init; }
-    /// <summary>Order module instance selected by the <c>combat.use_skill</c> plan; null for other actions.</summary>
+    /// <summary>由 <c>combat.use_skill</c> 计划选中的订单模块个体；其他行动为 null。</summary>
     public int? OptionId { get; init; }
-    /// <summary>Owner-domain monitor readout token required by resource-backed skill actions.</summary>
+    /// <summary>资源型技能行动所需的拥有者资源域监视读数令牌。</summary>
     public string? OptionVersion { get; init; }
     public string? SkillInstanceId { get; init; }
     public string? SkillOrderInstanceId { get; init; }
@@ -27,14 +27,14 @@ public sealed record AuthorityActionCandidate
 public sealed partial class AuthoritySession
 {
     /// <summary>
-    /// Lists the next actions accepted by the same ActionPipeline that executes plans. Sources are
-    /// read from the pushed registry/facts derivation (never from a global category lookup) after
-    /// replaying an accepted owner-private draft prefix; each source is then put through the one
-    /// authoritative simulator. No rule is reimplemented in the Host or page, and a query never
-    /// advances a revision or emits an event.
-    /// Targetless actions are tried first; unit-targeted actions and position-targeted actions
-    /// are then enumerated from the simulation snapshot and admitted by the same kernel pipeline.
-    /// No candidates are exposed to a seat other than the pending actor.
+    /// 列出与实际执行计划相同的 ActionPipeline 所接受的下一步行动。行动来源
+    /// 来自已推送的注册表/事实推导（绝不通过全局类别表查询），并在
+    /// 重放已接受的拥有者私有草稿前缀后，逐一交给唯一的
+    /// 权威模拟器校验。Host 与页面不会重复实现规则，查询也不会
+    /// 推进 Revision 或产生事件。
+    /// 首先尝试无目标行动；随后枚举单位目标行动和位置目标行动，
+    /// 并通过同一内核管线准入。
+    /// 不向待操作单位所属席位以外的席位暴露行动候选。
     /// </summary>
     public IReadOnlyList<AuthorityActionCandidate> GetActionCandidates(PlayerSide seat)
     {
@@ -58,9 +58,9 @@ public sealed partial class AuthoritySession
             return [];
         }
 
-        // A draft prefix containing prep.swap creates private preview domain forks through
-        // IPrepSwapPreviewPort. Order candidates must read those same forks (not the confirmed
-        // root domains) and the forks must not outlive this query.
+        // 包含 prep.swap 的草稿前缀会通过
+        // IPrepSwapPreviewPort 创建私有预览资源域分叉。订单候选必须读取相同分叉，
+        // 而不是已确认的根资源域；这些分叉不得超出本次查询的生命周期。
         _orderBridge.BeginPreviewSimulation();
         try
         {
@@ -78,8 +78,8 @@ public sealed partial class AuthoritySession
                         step.TargetPositionId));
                     if (simulation.Frames.Count == 0 || simulation.Frames[^1].Reject is not null)
                     {
-                        // Accepted drafts are executable by construction; fail closed if that invariant
-                        // is ever broken instead of exposing candidates for a phantom state.
+                        // 已接受的草稿按构造应当可执行；若该不变量
+                        // 被破坏，应拒绝继续并关闭候选输出，不能为虚构状态暴露行动候选。
                         return [];
                     }
                 }

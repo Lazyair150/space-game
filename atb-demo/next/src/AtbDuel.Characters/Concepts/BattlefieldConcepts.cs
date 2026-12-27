@@ -2,14 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace AtbDuel.Characters;
 
-/// <summary>Side axis of the battlefield environment concept (values mirror the seat axis).</summary>
+/// <summary>战场环境概念中的阵营轴（取值与席位轴对应）。</summary>
 public enum BattlefieldSide
 {
     Player0 = 0,
     Player1 = 1,
 }
 
-/// <summary>One immutable position node of a battlefield layout.</summary>
+/// <summary>战场布局中的一个不可变位置节点。</summary>
 public sealed record BattlefieldPositionDefinition(
     string Id,
     BattlefieldSide Side,
@@ -18,11 +18,11 @@ public sealed record BattlefieldPositionDefinition(
     IReadOnlyList<string> AdjacentPositionIds);
 
 /// <summary>
-/// Environment concept: battlefield layout. Owns seat arrangement (home positions in
-/// front-first order per side), position topology, adjacency and distance operators, and the
-/// mapping from a deployed home cell to its position node. Rules ask this concept instead of
-/// assuming a symmetric line or a cells-per-side scalar; replacing this concept changes the
-/// match shape without touching kernel flow.
+/// 环境概念：战场布局。负责席位排列（各方从前到后的
+/// 己方阵位）、位置拓扑、邻接与距离运算，以及
+/// 已部署己方战场格到位置节点的映射。规则查询该概念，
+/// 而不是假设战场必然是对称直线或使用单一的每方格数；替换该概念
+/// 即可改变对局空间形状，而无需修改内核流程。
 /// </summary>
 public sealed class BattlefieldDefinition
 {
@@ -74,7 +74,7 @@ public sealed class BattlefieldDefinition
             copied.Add(position with { AdjacentPositionIds = Array.AsReadOnly(position.AdjacentPositionIds.ToArray()) });
         }
 
-        // Adjacency is a symmetric relation: A lists B iff B lists A; self adjacency is nonsense.
+        // 邻接关系必须对称：A 包含 B 当且仅当 B 包含 A；节点不能与自身相邻。
         foreach (var position in copied)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -131,16 +131,16 @@ public sealed class BattlefieldDefinition
 
     public string Id { get; }
 
-    /// <summary>All position nodes in declaration order.</summary>
+    /// <summary>按声明顺序排列的全部位置节点。</summary>
     public IReadOnlyList<BattlefieldPositionDefinition> Positions { get; }
 
-    /// <summary>Front-first home position ids per side, exposed for read models and clients.</summary>
+    /// <summary>各方从前到后的己方阵位 ID，供只读模型和客户端使用。</summary>
     public IReadOnlyDictionary<BattlefieldSide, IReadOnlyList<string>> HomeOrder { get; }
 
-    /// <summary>Number of deployable seats on one side (its declared home positions).</summary>
+    /// <summary>单方可部署席位数量（即其声明的己方阵位数量）。</summary>
     public int SeatCapacity(BattlefieldSide side) => _home[side].Count;
 
-    /// <summary>Home positions of one side in front-first order (the compaction order).</summary>
+    /// <summary>一方从前到后的己方阵位顺序（即压紧排列顺序）。</summary>
     public IReadOnlyList<BattlefieldPositionDefinition> HomePositions(BattlefieldSide side) => _home[side];
 
     public BattlefieldPositionDefinition? FindPosition(string positionId)
@@ -149,13 +149,13 @@ public sealed class BattlefieldDefinition
     public BattlefieldPositionDefinition? FindByCell(int cell)
         => _byCell.TryGetValue(cell, out var position) ? position : null;
 
-    /// <summary>Returns the deployable home node at a cell for a side, or null when that cell is not a seat there.</summary>
+    /// <summary>返回指定阵营在某个战场格上的可部署己方节点；该格不是该方席位时返回 null。</summary>
     public BattlefieldPositionDefinition? HomePositionForCell(BattlefieldSide side, int cell)
         => _homeByCell[side].TryGetValue(cell, out var position) ? position : null;
 
     public bool IsHomeCell(BattlefieldSide side, int cell) => _homeByCell[side].ContainsKey(cell);
 
-    /// <summary>Adjacency operator: whether two position nodes are neighbours in this topology.</summary>
+    /// <summary>邻接运算：判断两个位置节点在当前拓扑中是否相邻。</summary>
     public bool AreAdjacent(string fromPositionId, string toPositionId)
     {
         var from = FindPosition(fromPositionId)
@@ -170,7 +170,7 @@ public sealed class BattlefieldDefinition
         return position.AdjacentPositionIds.Count > 0;
     }
 
-    /// <summary>Distance operator between two existing position nodes.</summary>
+    /// <summary>计算两个已存在位置节点之间的距离。</summary>
     public int DistanceBetween(string fromPositionId, string toPositionId)
     {
         var from = FindPosition(fromPositionId)
@@ -180,10 +180,10 @@ public sealed class BattlefieldDefinition
         return _distance(from, to);
     }
 
-    /// <summary>The default symmetric line arena: N seats per side, adjacency among neighbours on the same side.</summary>
+    /// <summary>默认对称直线战场：每方 N 个席位，同侧相邻节点彼此邻接。</summary>
     public static BattlefieldDefinition Standard { get; } = Linear(3);
 
-    /// <summary>The 1v1 line arena: one seat per side, two positions, no same-side adjacency.</summary>
+    /// <summary>1v1 直线战场：每方一个席位，共两个位置，不存在同侧邻接。</summary>
     public static BattlefieldDefinition Duel() => Linear(1, "duel-1v1");
 
     public static BattlefieldDefinition Linear(int positionsPerSide, string? id = null)
@@ -208,8 +208,8 @@ public sealed class BattlefieldDefinition
             }
         }
 
-        // Front-first compaction order: player 0's front is the highest cell of its half,
-        // player 1's front is the lowest cell of its half.
+        // 从前到后的压紧顺序：玩家 0 的前排是其半场中编号最大的格，
+        // 玩家 1 的前排是其半场中编号最小的格。
         var player0Home = Enumerable.Range(1, positionsPerSide)
             .Reverse()
             .Select(slot => StablePositionId(BattlefieldSide.Player0, slot))

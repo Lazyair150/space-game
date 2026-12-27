@@ -1,18 +1,18 @@
 namespace AtbDuel.Characters;
 
-/// <summary>How survivors are arranged when a round ends.</summary>
+/// <summary>回合结束时如何重新排列存活单位。</summary>
 public enum MovementMode
 {
-    /// <summary>Standard: compact survivors toward the enemy in front-first home order.</summary>
+    /// <summary>标准规则：按前排优先的己方阵位顺序，将存活单位向敌方方向压紧。</summary>
     CompactFrontFirst = 0,
 
-    /// <summary>Hold positions: dead units are removed but survivors keep their cells.</summary>
+    /// <summary>保持位置：移除死亡单位，存活单位保留原有战场格。</summary>
     HoldPositions = 1,
 }
 
 /// <summary>
-/// Rule strategy concept: round-end movement. The kernel's Compaction stage delegates to the
-/// compiled policy; a hold policy is a legal absence of movement, not a missing rule.
+/// 规则策略概念：回合结束移动。内核的 Compaction 阶段将行为委托给
+/// 已编译策略；保持位置是合法的不移动状态，不代表规则缺失。
 /// </summary>
 public sealed class MovementDefinition
 {

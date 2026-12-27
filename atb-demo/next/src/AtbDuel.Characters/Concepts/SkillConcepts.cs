@@ -1,6 +1,6 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Stable identity of one concrete owned skill, distinct from its shared definition.</summary>
+/// <summary>一个具体技能个体的稳定身份，与其共享定义相互独立。</summary>
 public readonly record struct SkillInstanceId(string Value) : IConceptIdentity
 {
     public ConceptKind Kind => ConceptKind.Skill;
@@ -8,7 +8,7 @@ public readonly record struct SkillInstanceId(string Value) : IConceptIdentity
     public override string ToString() => Value;
 }
 
-/// <summary>Installation category: a skill instance belongs in either a character slot or a weapon slot.</summary>
+/// <summary>安装类别：技能个体只能安装在角色槽位或武器槽位中。</summary>
 public enum SkillKind
 {
     Weapon = 0,
@@ -16,9 +16,9 @@ public enum SkillKind
 }
 
 /// <summary>
-/// One player-configured order instance living in a concrete SkillInstance's order slots.
-/// Its requirements are freely configured by the player; its total Jar count selects the
-/// skill's effect level when the order is delivered.
+/// 一个由玩家配置的订单个体，存在于某个具体 SkillInstance 的订单槽位中。
+/// 其资源需求由玩家自由配置；订单 JAR 总量决定
+/// 订单交付时触发的技能效果等级。
 /// </summary>
 public sealed record SkillOrderInstance(
     string Id,
@@ -48,9 +48,9 @@ public sealed record SkillOrderInstance(
 }
 
 /// <summary>
-/// One concrete skill individual owned by a player. The definition supplies the Lv.1/2/3 effect
-/// table; this instance owns the order slots the player configures. Availability at runtime is
-/// determined solely by where the instance is installed (character slot or current weapon slot).
+/// 一个归玩家所有的具体技能个体。技能定义提供 Lv.1/2/3 效果
+/// 表；该个体拥有玩家配置的订单槽。运行时是否可用
+/// 完全由其安装位置决定（角色槽位或当前武器槽位）。
 /// </summary>
 public sealed record SkillInstance(
     SkillInstanceId Id,
@@ -89,9 +89,9 @@ public sealed record SkillInstance(
 }
 
 /// <summary>
-/// One skill installation composition relation: a concrete skill individual is installed into a
-/// named slot on a character or weapon owner. The member is a handle to the individual, never a
-/// copy of its definition or order slots.
+/// 一条技能安装装配关系：将一个具体技能个体安装到
+/// 角色或武器宿主的指定槽位。成员是技能个体的身份句柄，绝不是
+/// 其定义或订单槽位的副本。
 /// </summary>
 public sealed record SkillInstallation(string SlotId, SkillInstance Skill)
 {
@@ -109,9 +109,9 @@ public sealed record SkillInstallation(string SlotId, SkillInstance Skill)
 }
 
 /// <summary>
-/// Player-owned inventory of concrete skill individuals. The library is the stable identity
-/// registry for a seat's skills; installation moves a skill's slot placement (one skill instance
-/// can be installed in at most one slot at a time) and never clones the instance.
+/// 归玩家所有的具体技能个体库存。该技能库是席位技能的稳定身份
+/// 注册表；安装操作改变技能的槽位位置（一个技能个体
+/// 同时最多安装在一个槽位），绝不会复制该个体。
 /// </summary>
 public sealed class SkillLibrary
 {
@@ -162,9 +162,9 @@ public sealed class SkillLibrary
 }
 
 /// <summary>
-/// Authoritative level resolution for the new skill model: a skill defines exactly Lv.1, Lv.2
-/// and Lv.3 with strictly increasing total-Jar thresholds; a delivered order triggers the
-/// highest level whose threshold is met (>=) by that order's configured total Jar count.
+/// 新技能模型的权威等级解析规则：技能必须明确定义 Lv.1、Lv.2
+/// 和 Lv.3，且 JAR 总量阈值严格递增；订单交付时，
+/// 触发该订单配置的 JAR 总量所满足的最高等级（大于等于阈值）。
 /// </summary>
 public static class SkillPowerTierResolver
 {

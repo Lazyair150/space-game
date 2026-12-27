@@ -20,13 +20,13 @@ public sealed record AuthorityChangeResult(
     long Revision);
 
 /// <summary>
-/// Authoritative match runtime (R4.1–R4.6). It coordinates the pure deterministic kernel with
-/// one <see cref="AuthorityDomainStore"/> of character domains, a single intent path, optimistic
-/// concurrency, lifecycle/quarantine and the single projection filter. Concrete ownership is
-/// delegated to focused collaborators (controller registry, intent ledger, preview forks,
-/// order port, view builder), none of which holds an independent copy of authoritative state.
-/// Every state-changing game operation is an intent; rejected intents and duplicates never
-/// mutate state, revision or event streams.
+/// 权威对局运行时（R4.1–R4.6）。负责协调纯确定性内核与
+/// 唯一的角色资源域 <see cref="AuthorityDomainStore"/>、统一意图入口、乐观
+/// 并发控制、生命周期/隔离机制以及统一投影过滤器。具体职责委托给
+/// 专职协作对象（控制器注册表、意图账本、预览分叉、
+/// 订单端口、视图构建器）；这些协作对象都不持有独立的权威状态副本。
+/// 所有会改变游戏状态的操作都必须作为意图提交；被拒绝或重复的意图
+/// 绝不会修改状态、Revision 或事件流。
 /// </summary>
 public sealed partial class AuthoritySession : IDisposable
 {
@@ -76,9 +76,9 @@ public sealed partial class AuthoritySession : IDisposable
                     nameof(setup));
             }
 
-            // The role template is the single fact source for identity and base seed values:
-            // either the embedded domain role or the domain-less unit's role; no flattened
-            // BaseTick / MaxHp / RoleId / RoleName copies exist in the setup.
+            // 角色模板是身份与基础种子值的唯一事实来源：
+            // 来源可以是内嵌资源域中的角色，也可以是无资源域单位自身的角色；
+            // Setup 中不再保留 BaseTick / MaxHp / RoleId / RoleName 的扁平副本。
             var role = unit.Domain?.Role ?? unit.Role
                 ?? throw new ArgumentException(
                     $"Unit {unit.UnitId} must carry a role definition when it has no character domain.",
@@ -99,8 +99,8 @@ public sealed partial class AuthoritySession : IDisposable
             var defense = ArmorComposition.Evaluate(unit.EquippedArmors);
             _sides[id] = kernelSide;
             _weapons[id] = unit.Weapons;
-            // Absence of a resource domain is a legal unit shape: no domain is created, no module
-            // or order actions exist for it, and the character individual simply has no ResourceSystem.
+            // 没有资源域属于合法单位形态：不会创建资源域，也不会生成
+            // 模块或订单行动；该角色个体仅是不具备 ResourceSystem。
             var resourceDomain = unit.Domain is null
                 ? null
                 : CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
@@ -110,8 +110,8 @@ public sealed partial class AuthoritySession : IDisposable
             }
             var registry = new SkillInstallationRegistry();
             var (slot1, slot2) = WeaponCompiler.Materialize(unit.Weapons, registry);
-            // A character individual always exists in the match even when either or both weapon
-            // slots are empty (absence of a weapon is a legal state, not a missing role).
+            // 即使一个或两个武器槽位为空，角色个体仍始终存在于对局中；
+            // 未装备武器是合法状态，不代表角色缺失。
             var roleInstance = new RoleInstance(
                 new RoleInstanceId(unit.RoleInstanceId?.Value ?? $"unit:{unit.UnitId}"),
                 role,
@@ -145,8 +145,8 @@ public sealed partial class AuthoritySession : IDisposable
             setup.Seed,
             seeds,
             policies: TempoCompiler.ToKernel(setup.Tempo),
-            // Typed SkillInstanceId handles stop at the kernel boundary: the pure kernel only
-            // knows neutral string ids for its compiled skill profiles.
+            // 强类型 SkillInstanceId 句柄止于内核边界：纯内核只认识
+            // 编译后技能 Profile 的中立字符串 ID。
             skills: AuthoritySkillCatalog.BuildKernelSkills(_skillInventory, setup.Skills)
                 .ToDictionary(pair => pair.Key.Value, pair => pair.Value),
             orderActions: _orderBridge,
@@ -301,7 +301,7 @@ public sealed partial class AuthoritySession : IDisposable
         return new AuthoritySession(setup);
     }
 
-    /// <summary>Public revision: advances only on publicly observable authoritative transitions.</summary>
+    /// <summary>公开 Revision：仅在外部可观察的权威状态转换时推进。</summary>
     public long Revision => _publicRevision;
 
     public AuthoritySessionStatus Status => _status;
@@ -318,10 +318,10 @@ public sealed partial class AuthoritySession : IDisposable
     public ControllerBinding? GetControllerBinding(PlayerSide seat) => _controllers.GetBinding(seat);
 
     /// <summary>
-    /// Replaces the controller bound to one seat before play starts. A compiled preparation
-    /// session defaults both seats to external human control; an embedding host may install a
-    /// deterministic opponent controller before submitting BeginBattle without changing drafts
-    /// or the prepared roster. Rebinding is rejected once the session leaves Setup.
+    /// 在对局开始前替换指定席位绑定的控制器。编译后的准备
+    /// 会话默认将双方席位设为外部人类控制；宿主可在提交 BeginBattle 前
+    /// 安装确定性对手控制器，而无需改变准备草稿
+    /// 或已准备阵容。会话离开 Setup 阶段后拒绝重新绑定。
     /// </summary>
     public AuthoritySession RebindController(PlayerSide seat, IPlayerController controller, bool allowPeek = false)
     {
@@ -335,7 +335,7 @@ public sealed partial class AuthoritySession : IDisposable
         return this;
     }
 
-    /// <summary>Invokes the bound controller with its legal projection (and audited peek if explicitly allowed).</summary>
+    /// <summary>向已绑定控制器提供其合法投影；仅在明确授权时附带经过审计的窥视信息。</summary>
     public ControllerInvocation InvokeController(PlayerSide seat)
     {
         EnsureNotClosed();
@@ -376,8 +376,8 @@ public sealed partial class AuthoritySession : IDisposable
 
     public void Close()
     {
-        // Faulted is a non-recoverable quarantine terminal (ADR-0028). Closing the host must
-        // not relabel it as an ordinary close, even through Dispose().
+        // Faulted 是不可恢复的隔离终态（ADR-0028）。关闭 Host 时
+        // 不得将其重新标记为普通关闭，即使通过 Dispose() 也一样。
         if (_status is not (AuthoritySessionStatus.Closed or AuthoritySessionStatus.Faulted))
         {
             _status = AuthoritySessionStatus.Closed;
@@ -386,7 +386,7 @@ public sealed partial class AuthoritySession : IDisposable
         InvalidateActionDraft();
     }
 
-    /// <summary>Single intent entry shared by local drivers, controllers, transport and tests.</summary>
+    /// <summary>本地驱动器、控制器、传输层和测试共用的唯一意图入口。</summary>
     public IntentAck SubmitIntent(PlayerSide seat, IntentEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -461,7 +461,7 @@ public sealed partial class AuthoritySession : IDisposable
         return _projector.EventsAfter(viewer, afterSequence);
     }
 
-    /// <summary>Exports the viewer's projected history through the same projection filter as live views.</summary>
+    /// <summary>使用与实时视图相同的投影过滤器导出当前观察者可见的历史。</summary>
     public ProjectedReplay ExportProjectedReplay(ViewerScope viewer)
     {
         EnsureValidViewer(viewer);
@@ -475,12 +475,12 @@ public sealed partial class AuthoritySession : IDisposable
         };
     }
 
-    /// <summary>Deterministic digest of the authoritative internal replay log (diagnostics/host only).</summary>
+    /// <summary>权威内部回放日志的确定性摘要（仅供诊断与 Host 使用）。</summary>
     public string ExportReplayDigest() => _match.ExportReplay().FinalDigest;
 
     public string ExportReplayConfigurationDigest() => _match.ExportReplay().ConfigurationDigest;
 
-    // ---- Host-level composition/configuration operations --------------------------------
+    // ---- Host 层组合/配置操作 -----------------------------------------------------------
 
     public ProducerModuleInstance CreateProducer(int unitId, ProducerModuleDefinition definition)
         => _configuration.CreateProducer(unitId, definition);
@@ -517,7 +517,7 @@ public sealed partial class AuthoritySession : IDisposable
 
     public bool AdminKill(int unitId) => _configuration.AdminKill(unitId);
 
-    // ---- Intent processing --------------------------------------------------------------
+    // ---- 意图处理 ----------------------------------------------------------------------
 
     private IntentAck ProcessIntent(PlayerSide seat, IntentEnvelope envelope)
     {
@@ -583,11 +583,11 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.AlreadyStarted);
         }
 
-        // Configuration is frozen at BeginBattle. Push only orders that are installed and enabled
-        // at that moment into the kernel's source registry; no combat-time registration is opened.
-        // Validate the whole batch first: RegisterOrderAbility appends an irreversible kernel
-        // command, so discovering a bad entry mid-loop would leave orphan registrations on a
-        // rejected intent and make every later retry fail on the same stale entry.
+        // 配置在 BeginBattle 时冻结。只将该时刻已安装且启用的订单
+        // 推入内核来源注册表；战斗期间不再开放注册。
+        // 必须先校验整个批次：RegisterOrderAbility 会追加不可逆的内核
+        // 命令；若循环中途才发现无效条目，会在被拒绝的
+        // 意图中留下孤立注册，并使后续重试持续被同一条目阻断。
         var registrations = new List<(UnitId Unit, int Order)>();
         var seen = new HashSet<(UnitId, int)>();
         foreach (var pair in _domains.ConfirmedDomainsInOrder)
@@ -619,8 +619,8 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
         }
 
-        // D1: the accepted kernel begin is the boundary. This lock is distinct from domain
-        // lifecycle freeze: world ticks, production and orders continue; configuration does not.
+        // D1：内核接受 BeginBattle 的时刻就是配置边界。该锁不同于资源域
+        // 生命周期冻结：世界 Tick、生产和订单仍会继续；配置不再允许改变。
         foreach (var domain in _domains.ConfirmedDomainsInOrder)
         {
             domain.Value.LockConfiguration();
@@ -809,8 +809,8 @@ public sealed partial class AuthoritySession : IDisposable
         ProjectNewEvents();
         if (_domains.IsWorldFaulted)
         {
-            // CommitFaulted is a non-recoverable quarantine terminal (ADR-0026). It must win
-            // over the ordinary Active/Completed projection derived from the kernel phase.
+            // CommitFaulted 是不可恢复的隔离终态（ADR-0026），其优先级必须
+            // 高于根据内核阶段推导出的普通 Active/Completed 投影。
             _status = AuthoritySessionStatus.Faulted;
             InvalidateActionDraft();
             return;
@@ -835,9 +835,9 @@ public sealed partial class AuthoritySession : IDisposable
         };
 
     /// <summary>
-    /// A failure after the kernel accepted a cross-domain command is an unprovable partial
-    /// commit. Quarantine the live session and keep serving the last complete public projection
-    /// (with only the terminal Faulted status changed); never expose half-adopted domains.
+    /// 内核接受跨资源域命令后若发生故障，就会形成无法证明完整性的部分
+    /// 提交。此时应隔离实时会话，并继续提供最后一份完整的公开投影，
+    /// 只将终态状态改为 Faulted；绝不暴露只接管了一半的资源域。
     /// </summary>
     private IntentAck Quarantine(
         string intentId,
@@ -877,8 +877,8 @@ public sealed partial class AuthoritySession : IDisposable
 
     private void UpdateStatusFromKernel()
     {
-        // Session status is derived from phase capabilities, not phase names: a terminal phase
-        // completes an active or paused session; entering a combat phase activates a setup session.
+        // 会话状态根据阶段能力推导，而不是比较阶段名称：终态阶段
+        // 会结束 Active 或 Paused 会话；进入战斗阶段则激活 Setup 会话。
         if (_match.PhaseAllows(KernelPhaseCapability.Terminal))
         {
             if (_status is AuthoritySessionStatus.Active or AuthoritySessionStatus.Paused)
@@ -917,7 +917,7 @@ public sealed partial class AuthoritySession : IDisposable
             Replayed = false,
         };
 
-    // ---- Projection ----------------------------------------------------------------------
+    // ---- 投影 --------------------------------------------------------------------------
 
     private PlayerView BuildView(ViewerScope viewer)
         => AuthorityViewBuilder.BuildView(new AuthorityViewState(

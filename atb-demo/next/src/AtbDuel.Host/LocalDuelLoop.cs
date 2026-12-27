@@ -4,15 +4,16 @@ using AtbDuel.Contracts;
 namespace AtbDuel.Host;
 
 /// <summary>
-/// Serializes every authority/v3 call onto one dedicated thread. v3 sessions are thread-affine
-/// (v3 docs 06: "会话创建线程是唯一读写线程"); the HTTP host therefore never touches v3 from
-/// request threads. All host state stays on this loop; callers only enqueue work and wait.
+/// 将所有 Authority 与资源域会话调用串行调度到专用线程。
+/// 资源域会话具有线程亲和性，因此 HTTP 请求线程不得直接访问会话对象。
+/// Host 状态只在线程循环中读写；其他线程通过队列提交操作并等待结果。
 /// </summary>
 public sealed class LocalDuelLoop : IDisposable
 {
     private readonly BlockingCollection<Action> _queue = new();
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _ready = new(false);
+    private readonly object _lifecycleGate = new();
     private readonly HostContentRuntime _content;
     private readonly bool _fixtureMode;
     private readonly bool _hotSeat;
@@ -34,6 +35,9 @@ public sealed class LocalDuelLoop : IDisposable
         _ready.Wait();
         if (_startError is not null)
         {
+            _thread.Join();
+            _queue.Dispose();
+            _ready.Dispose();
             throw new InvalidOperationException("Local host session could not start.", _startError);
         }
     }
@@ -95,23 +99,35 @@ public sealed class LocalDuelLoop : IDisposable
 
     private T Invoke<T>(Func<LocalDuelService, T> operation)
     {
+        ArgumentNullException.ThrowIfNull(operation);
+
         if (Thread.CurrentThread == _thread)
         {
+            lock (_lifecycleGate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+            }
+
             return operation(_service!);
         }
 
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _queue.Add(() =>
+        lock (_lifecycleGate)
         {
-            try
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _queue.Add(() =>
             {
-                completion.SetResult(operation(_service!));
-            }
-            catch (Exception exception)
-            {
-                completion.SetException(exception);
-            }
-        });
+                try
+                {
+                    completion.SetResult(operation(_service!));
+                }
+                catch (Exception exception)
+                {
+                    completion.SetException(exception);
+                }
+            });
+        }
+
         return completion.Task.GetAwaiter().GetResult();
     }
 
@@ -140,15 +156,25 @@ public sealed class LocalDuelLoop : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Thread.CurrentThread == _thread)
         {
-            return;
+            throw new InvalidOperationException("The session loop cannot be disposed from its own thread.");
         }
 
-        _disposed = true;
-        _queue.CompleteAdding();
-        _thread.Join(3000);
-        _queue.Dispose();
-        _ready.Dispose();
+        lock (_lifecycleGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _queue.CompleteAdding();
+
+            // 等待已入队操作全部完成，再释放队列与启动信号，避免后台线程仍在枚举队列时资源被提前释放。
+            _thread.Join();
+            _queue.Dispose();
+            _ready.Dispose();
+        }
     }
 }

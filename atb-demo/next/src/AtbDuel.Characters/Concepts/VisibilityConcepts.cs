@@ -1,26 +1,26 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Which weapon identities of a unit are publicly known when a battle starts.</summary>
+/// <summary>战斗开始时，单位的哪些武器身份对外公开。</summary>
 public enum InitialWeaponVisibility
 {
-    /// <summary>The current weapon is public; the reserve weapon stays hidden until the rules reveal it.</summary>
+    /// <summary>当前武器公开；备用武器在规则揭示前保持隐藏。</summary>
     CurrentOnly = 0,
 
-    /// <summary>Both the current and reserve weapon identities are public from the start.</summary>
+    /// <summary>当前武器和备用武器身份从战斗开始时就全部公开。</summary>
     All = 1,
 
-    /// <summary>Neither weapon identity is public until a reveal rule discloses it.</summary>
+    /// <summary>在揭示规则公开之前，两把武器的身份都不公开。</summary>
     None = 2,
 }
 
 /// <summary>
-/// Environment concept: visibility. Describes how information about weapon identities is
-/// disclosed during an encounter: which weapon slots start out publicly known, whether a weapon
-/// becomes public when it is used to attack, and whether switching weapons discloses the weapons
-/// involved. The kernel stores the resulting reveal state on the battle and only asks this
-/// concept when a reveal trigger occurs; projection then withholds identities that are still
-/// unrevealed from non-owner views and event payloads. Replacing this concept changes disclosure
-/// rules without changing kernel flow, command handling or projection code.
+/// 环境概念：可见性。描述对局过程中如何公开武器身份信息：
+/// 哪些武器槽在开始时公开、武器是否会在
+/// 用于攻击时公开，以及切换武器是否会公开
+/// 参与切换的武器身份。内核会将最终揭示状态保存在对局中，只有在
+/// 发生揭示触发器时才查询该概念；随后投影层会对非拥有者
+/// 视图和事件负载隐藏仍未揭示的身份。替换该概念可以改变信息公开
+/// 规则，而无需修改内核流程、命令处理或投影代码。
 /// </summary>
 public sealed class VisibilityDefinition
 {
@@ -45,16 +45,16 @@ public sealed class VisibilityDefinition
 
     public string Id { get; }
 
-    /// <summary>Public knowledge of weapon identities at battle start.</summary>
+    /// <summary>战斗开始时公开可知的武器身份范围。</summary>
     public InitialWeaponVisibility InitialWeapons { get; }
 
-    /// <summary>Whether switching weapons discloses the incoming and outgoing weapon identities.</summary>
+    /// <summary>切换武器时是否公开切入和切出的武器身份。</summary>
     public bool RevealOnSwitch { get; }
 
-    /// <summary>Whether attacking with the current weapon discloses that weapon's identity.</summary>
+    /// <summary>使用当前武器攻击时是否公开该武器身份。</summary>
     public bool RevealOnUse { get; }
 
-    /// <summary>Baseline disclosure: current weapons are public, reserves are hidden; use and switch reveal.</summary>
+    /// <summary>基线公开规则：当前武器公开、备用武器隐藏；使用和切换都会触发揭示。</summary>
     public static VisibilityDefinition Standard { get; } =
         new("standard", InitialWeaponVisibility.CurrentOnly, revealOnSwitch: true, revealOnUse: true);
 }

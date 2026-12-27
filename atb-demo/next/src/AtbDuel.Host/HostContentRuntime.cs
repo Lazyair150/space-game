@@ -2,7 +2,7 @@ using AtbDuel.Characters;
 
 namespace AtbDuel.Host;
 
-/// <summary>Read-only identity of the one content pack admitted to the local Host at startup.</summary>
+/// <summary>本地 Host 启动时准入的唯一内容包只读身份信息。</summary>
 public sealed record HostContentMetaDto(
     string ContentVersion,
     string PackId,
@@ -16,10 +16,10 @@ public sealed record HostContentMetaDto(
     int SkillCount);
 
 /// <summary>
-/// Startup admission for Host content. This first slice only loads, validates and identifies
-/// the next ContentPackV2; it deliberately leaves the existing 3v3 fixture and its rules unchanged.
-/// There is no embedded fallback pack: a missing, malformed or semantically invalid pack prevents
-/// the Host from starting.
+/// Host 内容启动准入入口。当前阶段只负责加载、校验并标识
+/// Next ContentPackV2；刻意保持现有 3v3 固定阵容及其规则不变。
+/// 不提供内嵌备用内容包：内容包缺失、格式错误或语义无效时，
+/// Host 必须停止启动。
 /// </summary>
 public sealed class HostContentRuntime
 {
@@ -49,8 +49,8 @@ public sealed class HostContentRuntime
         Document.Skills.Count);
 
     /// <summary>
-    /// Resolve from an explicit environment path when supplied, otherwise walk up from the
-    /// content root (and process directory) to the first content/base.v2.json.
+    /// 如果配置了显式环境路径，则优先使用；否则从
+    /// 内容根目录（以及进程工作目录）逐级向上查找第一个 content/base.v2.json。
     /// </summary>
     public static string ResolvePath(string contentRoot, string? configuredPath = null)
     {

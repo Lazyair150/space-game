@@ -5,14 +5,14 @@ using AtbDuel.Contracts;
 namespace AtbDuel.Host;
 
 /// <summary>
-/// Stores and serializes accepted host commands. It is data-only and does not execute
-/// replay or manage the host session lifecycle.
+/// 保存并序列化已接受的 Host 命令。该类型只管理转录数据，不执行回放，
+/// 也不负责 Host 会话生命周期。
 /// </summary>
 internal sealed class HostTranscript
 {
     private readonly List<HostTranscriptOperation> _operations = [];
 
-    /// <summary>True while the host is replaying; accepted commands must not be recorded again.</summary>
+    /// <summary>Host 正在回放时为 true；此时不得重复记录已接受命令。</summary>
     public bool Suppress { get; private set; }
 
     public IReadOnlyList<HostTranscriptOperation> Operations => _operations.ToArray();

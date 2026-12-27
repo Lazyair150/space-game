@@ -1,9 +1,9 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Weapon category catalog entry. Categories are content data, never kernel constants.</summary>
+/// <summary>武器类别目录项。类别属于内容数据，不是内核常量。</summary>
 public sealed record WeaponCategoryDefinition(string Id, string Name, string? Note = null);
 
-/// <summary>Target selection vocabulary shared by weapon attacks and skill levels.</summary>
+/// <summary>武器攻击与技能等级共用的目标选择词汇。</summary>
 public enum WeaponTargetMode
 {
     Single = 0,
@@ -12,10 +12,10 @@ public enum WeaponTargetMode
 }
 
 /// <summary>
-/// Damage channel vocabulary. Strike and Slash are the two physical channels consumed by the
-/// physical armor pool; the five remaining channels reuse the jar shape ids (wood/fire/earth/
-/// metal/water) as the provisional elemental set and are consumed by the magic armor pool.
-/// Channel identities are stable data keys; names and eventual element semantics are content.
+/// 伤害通道词汇。Strike 和 Slash 是两种物理通道，由
+/// 物理甲池抵扣；其余五种通道暂时复用 JAR 形状 ID（wood/fire/earth/
+/// metal/water）作为元素通道集合，并由法术甲池抵扣。
+/// 通道身份是稳定的数据键；名称及最终元素语义由内容定义。
 /// </summary>
 public enum DamageChannel
 {
@@ -42,7 +42,7 @@ public enum WeaponAttackKind
 
 public static class DamageChannelRules
 {
-    /// <summary>Resistance values are fixed-point basis points; 10000 = 1.00 (baseline k_c = 1).</summary>
+    /// <summary>抗性使用定点基点表示；10000 = 1.00（基线 k_c = 1）。</summary>
     public const int ResistanceScale = 10000;
     public const int BaselineResistance = ResistanceScale;
     public const int MaxChannelCount = 7;
@@ -54,7 +54,7 @@ public static class DamageChannelRules
 
     public static bool IsPhysical(DamageChannel channel) => LayerOf(channel) == ArmorLayer.Physical;
 
-    /// <summary>Elemental channels are temporarily anchored to the jar shape catalog ids.</summary>
+    /// <summary>元素通道当前暂时锚定到 JAR 形状目录 ID。</summary>
     public static ShapeId? ShapeOf(DamageChannel channel) => channel switch
     {
         DamageChannel.Wood => new ShapeId("wood"),
@@ -92,16 +92,16 @@ public static class DamageChannelRules
     public static int IndexOf(DamageChannel channel) => (int)channel;
 }
 
-/// <summary>One channel contribution on a weapon's per-segment damage panel.</summary>
+/// <summary>武器每段伤害面板中的一项通道贡献。</summary>
 public sealed record WeaponDamageComponent(DamageChannel Channel, int Amount);
 
-/// <summary>One additive resistance grant provided by an armor item, in basis points (1000 = +0.10).</summary>
+/// <summary>防具提供的一项加算抗性，使用基点表示（1000 = +0.10）。</summary>
 public sealed record ChannelResistance(DamageChannel Channel, int BonusBasisPoints);
 
 /// <summary>
-/// Armor definition: supplies base physical/magic armor pools and per-channel k_c bonuses.
-/// An armor item covers 1-3 channels of one layer only (physical or magic); the two layers
-/// never mix on the same item.
+/// 防具定义：提供基础物理/法术甲池，以及各通道的 k_c 加成。
+/// 一件防具只能覆盖一个层级（物理或法术）中的 1–3 个通道；
+/// 同一件防具不能混合两个层级。
 /// </summary>
 public sealed record ArmorDefinition(
     string Id,
@@ -136,17 +136,17 @@ public sealed record ArmorDefinition(
 }
 
 /// <summary>
-/// Static weapon template. A weapon template carries only shared attributes; concrete owned
-/// weapons are independent WeaponInstance individuals referencing this template. Weapons may
-/// repeat both across a lineup and within one character's two weapon slots.
+/// 静态武器模板只携带共享属性；具体且归属明确的
+/// 武器是独立的 WeaponInstance 个体，并引用该模板。武器可以
+/// 在不同阵容成员之间重复使用模板，也可以在同一角色的两个武器槽中重复使用模板。
 /// <para>
-/// Normal-attack semantics: <see cref="TargetMode"/> selects the target set for a segment
-/// (Single = the chosen target, Group = every legal enemy in range, Random = one random legal
-/// enemy); <see cref="HitCount"/> is the number of segments each selected target receives.
-/// Only Single-target weapons may have more than one segment; Group and Random weapons are
-/// single-segment. Each segment's damage comes from <see cref="DamagePanel"/>: its components
-/// sum to base damage B, are distributed by ratio r_c = amount_c / B, and scale with the
-/// holder's physical or magic attack through the matching basis-point coefficient.
+/// 普通攻击语义：<see cref="TargetMode"/> 决定每一段攻击的目标集合，
+/// （Single = 指定目标，Group = 射程内所有合法敌人，Random = 随机选择一个合法
+/// 敌人）；<see cref="HitCount"/> 表示每个选中目标受到的攻击段数。
+/// 只有单体目标武器允许多段攻击；群体和随机目标武器
+/// 只能有一段。每段伤害来自 <see cref="DamagePanel"/>：其中各通道分量
+/// 之和构成基础伤害 B，并按 r_c = amount_c / B 的比例分配，再乘以
+/// 持有者对应的物理或法术攻击及相应基点系数进行缩放。
 /// </para>
 /// </summary>
 public sealed record WeaponDefinition(
@@ -169,15 +169,15 @@ public sealed record WeaponDefinition(
 
     public string DefinitionId => Id;
 
-    /// <summary>Per-segment combo multipliers mu (basis points, 10000 = 1.00); null means all 1.00.</summary>
+    /// <summary>每段连击倍率 μ（基点，10000 = 1.00）；null 表示所有倍率均为 1.00。</summary>
     public IReadOnlyList<int> SegmentMultipliers => SegmentMultipliersBasisPoints is { Count: > 0 }
         ? SegmentMultipliersBasisPoints
         : Enumerable.Repeat(10000, Math.Max(1, HitCount)).ToArray();
 
-    /// <summary>Per-segment channel panel; null is normalised to an empty panel for validation.</summary>
+    /// <summary>每段伤害通道面板；null 在校验前会规范化为空面板。</summary>
     public IReadOnlyList<WeaponDamageComponent> Panel => DamagePanel ?? [];
 
-    /// <summary>Base damage B per segment: sum of all channel panel amounts.</summary>
+    /// <summary>每段基础伤害 B：所有通道面板数值之和。</summary>
     public int BaseDamage
     {
         get
@@ -192,7 +192,7 @@ public sealed record WeaponDefinition(
         }
     }
 
-    /// <summary>Compatibility summary used by projections and legacy display: per-segment base damage.</summary>
+    /// <summary>供投影和旧版显示使用的兼容性摘要：每段基础伤害。</summary>
     public int DamagePerHit => BaseDamage;
 }
 
@@ -209,9 +209,9 @@ public enum SkillTargetSide
 }
 
 /// <summary>
-/// One complete authored effect level (Lv.1/Lv.2/Lv.3) of a skill. A level carries its own
-/// complete effect semantics and the minimum total Jar demand that activates it. There is no
-/// difficulty key, no instance level and no per-order effect override.
+/// 技能中一个完整定义的效果等级（Lv.1/Lv.2/Lv.3）。每个等级都有自己的
+/// 完整效果语义，以及激活该等级所需的最低 JAR 总量。不存在
+/// 难度键、技能个体等级或按订单覆盖效果。
 /// </summary>
 public sealed record SkillPowerTierDefinition(
     int Level,
@@ -226,9 +226,9 @@ public sealed record SkillPowerTierDefinition(
     IReadOnlyList<SkillEffectComponent>? Effects = null)
 {
     /// <summary>
-    /// Canonical effect list for this level. New content authors <see cref="Effects"/>; legacy
-    /// single-value tiers normalize to one direct-HP component (damage positive, heal negative,
-    /// no channel) so the kernel has a single Effect[] path.
+    /// 当前等级的规范效果列表。新内容应填写 <see cref="Effects"/>；旧版
+    /// 单值等级会规范化为一个直接 HP 分量（正数表示伤害，负数表示治疗，
+    /// 不指定通道），使内核统一使用 Effect[] 路径。
     /// </summary>
     public IReadOnlyList<SkillEffectComponent> EffectiveEffects => Effects is { Count: > 0 }
         ? Effects
@@ -236,21 +236,21 @@ public sealed record SkillPowerTierDefinition(
 }
 
 /// <summary>
-/// One unified effect entry: a signed amount (positive damage, negative heal). A null channel
-/// is the direct-HP mode (true damage or healing); non-null channels pass through the matching
-/// armor pool and k_c. This is the content-side counterpart of the settlement Effect[] model.
+/// 一个统一效果条目：使用带符号的数值（正数为伤害，负数为治疗）。通道为 null
+/// 表示直接 HP 模式（真实伤害或治疗）；非 null 通道会经过对应的
+/// 甲池和 k_c 计算。这是内容侧与结算 Effect[] 模型对应的数据结构。
 /// </summary>
 public sealed record SkillEffectComponent(DamageChannel? Channel, int Amount);
 
 /// <summary>
-/// Shared skill template. Effects are defined as three explicit levels (Lv.1, Lv.2, Lv.3)
-/// with strictly increasing Jar thresholds; a concrete SkillInstance owns its own order slots
-/// and the delivered order's configured total Jar count selects the matching level.
+/// 共享技能模板。效果明确划分为三个等级（Lv.1、Lv.2、Lv.3），
+/// JAR 阈值严格递增；具体 SkillInstance 个体拥有自己的订单槽，
+/// 交付订单所配置的 JAR 总量决定触发的效果等级。
 /// <para>
-/// <see cref="ExclusiveRoleIds"/> is the single ownership hook for role-exclusive character
-/// skills: null or empty means a general skill installable by any role; a non-empty list names
-/// the role templates that may install it (several roles may share one exclusive skill).
-/// Only Character-kind skills may declare exclusive roles.
+/// <see cref="ExclusiveRoleIds"/> 是角色专属技能唯一的归属约束入口：
+/// null 或空列表表示通用技能，任何角色都可安装；非空列表表示
+/// 允许安装该技能的角色模板（多个角色可以共享同一个专属技能）。
+/// 只有 Character 类型的技能可以声明专属角色。
 /// </para>
 /// </summary>
 public sealed record SkillDefinition(
@@ -262,8 +262,8 @@ public sealed record SkillDefinition(
     IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null,
     IReadOnlyList<string>? ExclusiveRoleIds = null) : IConceptTemplate
 {
-    // SkillDefinition.Kind is the installation category (weapon/character), so the template
-    // kind is implemented explicitly to keep the two vocabularies apart.
+    // SkillDefinition.Kind 表示安装类别（武器/角色），因此模板
+    // 显式实现该属性，以区分两套词汇。
     ConceptKind IConceptTemplate.Kind => ConceptKind.Skill;
 
     public string DefinitionId => Id;
@@ -277,8 +277,8 @@ public enum ProducerOutputKind
 }
 
 /// <summary>
-/// Producer module definition. Numbers are content parameters; the mechanism itself is
-/// producer accumulation, buffering and delivery into the owning character's resource domain.
+/// 生产器模块定义。数值属于内容参数；具体机制负责生产器的
+/// 累积、缓冲，以及向所属角色资源域交付资源。
 /// </summary>
 public sealed record ProducerModuleDefinition(
     string DefinitionId,
@@ -298,7 +298,7 @@ public enum WorkbenchSlot
     Secondary = 1,
 }
 
-/// <summary>Workbench module definition mapped onto a v3 workbench installed in Main/Secondary.</summary>
+/// <summary>工作台模块定义，对应安装在 Main/Secondary 槽位中的既有资源域工作台。</summary>
 public sealed record WorkbenchModuleDefinition(
     string DefinitionId,
     WorkbenchSlot Slot,
@@ -322,10 +322,10 @@ public enum OrderType
 public sealed record OrderRequirement(ShapeId Shape, LiquidKind Liquid, int Count);
 
 /// <summary>
-/// Resource order recipe used by the character domain executor. In the current rules an order
-/// instance belongs to a concrete SkillInstance and carries player-configured requirements;
-/// this record is the materialized runtime recipe passed to the domain backend (and the shape
-/// of optional content order presets offered by the editor).
+/// 角色资源域执行器使用的资源订单配方。当前规则下，订单
+/// 个体属于一个具体 SkillInstance，并携带玩家配置的资源需求；
+/// 此记录是传递给资源域后端的运行时配方实例（同时也是编辑器可提供的
+/// 可选内容订单预设的数据形状）。
 /// </summary>
 public sealed record OrderModuleDefinition(
     string DefinitionId,
@@ -336,9 +336,9 @@ public sealed record OrderModuleDefinition(
 }
 
 /// <summary>
-/// Intrinsic resource-domain parameters plus factory-default module templates for one role
-/// template. Runtime module instances are created per unit during compile from preparation
-/// configuration; this template owns no runtime state and no order configuration.
+/// 一个角色模板的资源域本体参数及工厂默认模块模板。
+/// 运行时模块个体会在编译阶段根据准备配置为每个单位创建；该模板
+/// 不拥有运行时状态，也不拥有订单配置。
 /// </summary>
 public sealed record RoleWorldConstructDefinition(
     ShapeId Shape,
@@ -347,7 +347,7 @@ public sealed record RoleWorldConstructDefinition(
     ProducerModuleDefinition Producer,
     WorkbenchModuleDefinition Workbench);
 
-/// <summary>Factory default loadout references used to prefill preparation editors.</summary>
+/// <summary>用于预填准备编辑器的工厂默认装配引用。</summary>
 public sealed record RoleConstructDefaults(
     IReadOnlyList<string> ProducerIds,
     string WorkbenchId,
@@ -356,10 +356,10 @@ public sealed record RoleConstructDefaults(
     IReadOnlyList<string>? ArmorIds = null);
 
 /// <summary>
-/// Role template. Public battle-card attributes, optional embedded resource-world parameters,
-/// and editor default loadout references. <see cref="World"/> is null when the role has no
-/// resource system; absence is a legal role shape, not a missing field. It owns no character
-/// instances, weapon instances, skills, order instances, module runtime state or resource stock.
+/// 角色模板：公开战斗卡属性、可选的内嵌资源世界参数，
+/// 以及编辑器默认装配引用。角色未启用资源系统时，<see cref="World"/> 为 null；
+/// 这是合法的角色形态，不代表字段缺失。角色模板不拥有任何角色
+/// 个体、武器个体、技能、订单个体、模块运行时状态或资源库存。
 /// </summary>
 public sealed record RoleCoreDefinition(
     string Id,
@@ -385,7 +385,7 @@ public sealed record RoleCoreDefinition(
     public int? ResourceZoneInitialCapacity => World?.ResourceZoneInitialCapacity;
 }
 
-/// <summary>Versioned content pack v2 (part 2): shared templates and catalogs.</summary>
+/// <summary>版本化内容包 v2（第二部分）：共享模板与目录。</summary>
 public sealed record CharacterContentPack(
     string PackId,
     string Version,

@@ -58,6 +58,20 @@ public sealed class CharacterDomainTests
     }
 
     [Fact]
+    public void Public_collection_properties_are_read_only_views_not_mutable_list_leaks()
+    {
+        var (domain, _) = NewDomain();
+        using var _ = domain;
+
+        var producer = domain.CreateProducer(DomainFixtures.Producer(interval: 1, amount: 1, buffer: 1));
+        Assert.True(domain.Install(producer.Id).Accepted);
+
+        Assert.True(((IList<ModuleInstance>)domain.Modules).IsReadOnly);
+        Assert.True(((IList<AssemblyChangeRecord>)domain.AssemblyChanges).IsReadOnly);
+        Assert.True(((IList<DomainEvent>)domain.Events).IsReadOnly);
+    }
+
+    [Fact]
     public void Domain_events_carry_the_causing_kernel_event_id_when_supplied()
     {
         var (domain, _) = NewDomain();
