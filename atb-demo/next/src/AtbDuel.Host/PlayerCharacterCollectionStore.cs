@@ -31,37 +31,11 @@ internal sealed class PlayerCharacterCollectionStore
 {
     private const int CurrentSchemaVersion = 11;
 
-    private sealed record PersistedDocument(
-        int SchemaVersion,
-        List<PlayerOwnedCharacterProfile> Characters,
-        List<PersistedCharacterSkillLibrary>? CharacterSkillLibraries = null,
-        List<PersistedSeatSkillInventory>? SeatSkillInventories = null,
-        List<PersistedCharacterComposition>? Compositions = null,
-        List<PersistedSeatWeaponInventory>? SeatWeaponInventories = null,
-        List<PersistedSeatArmorInventory>? SeatArmorInventories = null);
-
-    private sealed record PersistedCharacterSkillLibrary(string CharacterInstanceId, List<SkillInstance> Instances);
-    private sealed record PersistedSeatSkillInventory(PlayerSide Owner, List<SkillInstance> Instances);
-    private sealed record PersistedCharacterComposition(string CharacterInstanceId, PreparationSlotSelection Selection);
-    private sealed record PersistedWeaponInstance(
-        string InstanceId,
-        string DefinitionId,
-        List<string?>? SkillSlotInstanceIds = null,
-        WeaponInstanceProfile? Profile = null);
-    private sealed record PersistedSeatWeaponInventory(PlayerSide Owner, List<PersistedWeaponInstance> Instances);
-    private sealed record PersistedArmorInstance(string InstanceId, string DefinitionId, ArmorInstanceProfile? Profile = null);
-    private sealed record PersistedSeatArmorInventory(PlayerSide Owner, List<PersistedArmorInstance> Instances);
     private sealed record WeaponInstanceSeed(
         WeaponInstanceId Id,
         WeaponDefinition Definition,
         IReadOnlyList<string?> SkillSlotInstanceIds,
         WeaponInstanceProfile? Profile = null);
-
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
 
     private readonly Dictionary<string, PlayerOwnedCharacterProfile> _characters = new(StringComparer.Ordinal);
     // 装配关系与角色身份、本体 Profile 分开持久化。
@@ -646,8 +620,7 @@ internal sealed class PlayerCharacterCollectionStore
 
     private void Load()
     {
-        var json = File.ReadAllText(_path!);
-        var document = JsonSerializer.Deserialize<PersistedDocument>(json, SerializerOptions);
+        var document = PlayerCharacterCollectionFileAdapter.Read(_path!);
         if (document is null || document.Characters is null)
         {
             PreserveArchive("archive.incomplete");
@@ -1391,10 +1364,6 @@ internal sealed class PlayerCharacterCollectionStore
         if (_path is null || _archivePreserved || _suppressWrites)
             return;
 
-        var directory = Path.GetDirectoryName(_path);
-        if (!string.IsNullOrWhiteSpace(directory))
-            Directory.CreateDirectory(directory);
-
         var document = new PersistedDocument(CurrentSchemaVersion, _characters.Values
             .Select(character => character with { Loadout = null })
             .OrderBy(character => character.Owner)
@@ -1420,16 +1389,6 @@ internal sealed class PlayerCharacterCollectionStore
                     .Select(instance => new PersistedArmorInstance(instance.Id.Value, instance.Definition.Id, instance.Profile))
                     .ToList()))
                 .ToList());
-        var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(document, SerializerOptions));
-            File.Move(temporaryPath, _path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
-        }
+        PlayerCharacterCollectionFileAdapter.WriteAtomic(_path, document);
     }
 }
