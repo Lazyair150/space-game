@@ -657,7 +657,15 @@ try {
   })()`);
   if (!movementPreview.accepted || movementPreview.targetPositionId !== boardTarget.positionId)
     throw new Error("Clicking an adjacent battlefield position did not create an accepted Authority preview: " + JSON.stringify({ boardTarget, movementPreview }));
-  await evaluate(`(() => {
+  await evaluate(`(async () => {
+    const stableDeadline = Date.now() + 5000;
+    while (Date.now() < stableDeadline &&
+        (window.__ATB_TEST_HOOKS__.battleUi.syncing || !window.__ATB_TEST_HOOKS__.state.draft?.draftId)) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (window.__ATB_TEST_HOOKS__.battleUi.syncing || !window.__ATB_TEST_HOOKS__.state.draft?.draftId) {
+      throw new Error("Accepted movement preview did not settle into a confirmable draft.");
+    }
     const confirm = document.querySelector("#actionPanel #submitPlanBtn");
     if (!confirm || confirm.disabled) throw new Error("Accepted movement preview has no enabled confirmation control.");
     confirm.click();
