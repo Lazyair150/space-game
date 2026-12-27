@@ -50,7 +50,6 @@ const DRAFT_REJECT_LABELS = {
   EmptyDraft: "空草稿不能确认",
 };
 
-let setState( null);
 let busy = false;
 let apiVersion = "-";
 let lastSeed = null;
