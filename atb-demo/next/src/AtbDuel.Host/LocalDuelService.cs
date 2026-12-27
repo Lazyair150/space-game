@@ -437,29 +437,15 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            if (request.Revision is not { } revision)
-                throw new ArgumentException("A preparation revision is required.", nameof(request));
-            if (_preparation is null)
-                return new HostConceptResponse(false, "BattleStarted", Snapshot());
-            if (revision != _preparation.Revision)
-                return new HostConceptResponse(false, "StaleRevision", Snapshot());
-
-            var selected = HostConceptCatalog.Resolve(request, _concepts, out var unknownSlot, out var unknownId);
-            if (selected is null)
-                throw new ArgumentException($"Unknown concept '{unknownId}' for slot '{unknownSlot}'.");
-
-            try
-            {
-                var rebuilt = RebuildPreparation(selected, _transcript.Operations);
-                _preparation = rebuilt;
-                _concepts = selected;
-                _transcript.RecordConcepts(HostConceptCatalog.StateOf(selected).Ids);
-                return new HostConceptResponse(true, null, Snapshot());
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
-            {
-                return new HostConceptResponse(false, "IncompatibleWithPreparation", Snapshot());
-            }
+            return LocalDuelPreparationUseCases.ApplyConcepts(
+                request,
+                _preparation,
+                _concepts,
+                _transcript,
+                RebuildPreparation,
+                preparation => _preparation = preparation,
+                concepts => _concepts = concepts,
+                Snapshot);
         }
     }
 
