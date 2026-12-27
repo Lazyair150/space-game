@@ -123,7 +123,7 @@ function renderHandoff() {
   if (getPrepNotice()) root.appendChild(el("div", "prep-notice", getPrepNotice()));
   const wrap = el("div", "handoff");
   const card = el("div", "handoff-card");
-  if (!handoff) {
+  if (!getHandoff()) {
     card.appendChild(el("h2", "", "等待开始一局双人热座"));
     card.appendChild(el("p", "", "新对局创建后，由当前准备协议指定首个编成席位；双方按协议顺序完成编成与交接。"));
     wrap.appendChild(card);
