@@ -48,11 +48,7 @@ internal sealed class PlayerCharacterCollectionStore
     // Skill instances and weapon-skill installation indexes are owned by their subdomain.
     private readonly PlayerSkillInventory _skillInventory;
     private readonly PlayerArmorInventory _armorInventory;
-    private readonly Dictionary<PlayerSide, WeaponLibrary> _weaponInventories = new()
-    {
-        [PlayerSide.Player0] = new WeaponLibrary(),
-        [PlayerSide.Player1] = new WeaponLibrary(),
-    };
+    private readonly PlayerWeaponInventory _weaponInventory = new();
     private readonly string? _path;
     private bool _archivePreserved;
     private bool _suppressWrites;
@@ -140,7 +136,7 @@ internal sealed class PlayerCharacterCollectionStore
                 new ArmorInstance(instance.Id, instance.Definition, instance.Profile)));
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            var seeds = _weaponInventories[owner].Instances.Select(instance =>
+            var seeds = _weaponInventory.Inventories[owner].Instances.Select(instance =>
                 new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance), instance.Profile));
             copy.RebuildWeaponInventory(owner, seeds);
         }
@@ -221,7 +217,7 @@ internal sealed class PlayerCharacterCollectionStore
         => _skillInventory.Save(owner, library, _archivePreserved, Save);
 
     public WeaponLibrary GetWeaponInventory(PlayerSide owner)
-        => _weaponInventories[owner];
+        => _weaponInventory.Get(owner);
 
     public ArmorLibrary GetArmorInventory(PlayerSide owner)
         => _armorInventory.Get(owner);
@@ -258,37 +254,10 @@ internal sealed class PlayerCharacterCollectionStore
     }
 
     public IReadOnlyList<HostOwnedWeaponDto> GetWeaponsFor(PlayerSide owner)
-        => _weaponInventories[owner].Instances
-            .Select(instance => new HostOwnedWeaponDto(
-                instance.Id.Value,
-                instance.Definition.Id,
-                instance.Profile.Name,
-                instance.Definition.Category,
-                instance.Definition.SkillSlotCapacity,
-                GetWeaponSkillIds(instance),
-                instance.Profile))
-            .ToArray();
-
+        => _weaponInventory.GetFor(owner, GetWeaponSkillIds);
 
     public WeaponInstance UpdateWeaponProfile(PlayerSide owner, WeaponInstanceId id, WeaponInstanceProfile profile)
-    {
-        if (_archivePreserved)
-            throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
-        if (!_weaponInventories[owner].TryGet(id, out var instance))
-            throw new InvalidOperationException($"Weapon instance '{id}' is not in the {owner} inventory.");
-        var previous = instance.Profile;
-        instance.UpdateProfile(profile);
-        try
-        {
-            Save();
-            return instance;
-        }
-        catch
-        {
-            instance.UpdateProfile(previous);
-            throw;
-        }
-    }
+        => _weaponInventory.UpdateProfile(owner, id, profile, _archivePreserved, Save);
 
     public WeaponInstance CreateWeaponInstance(
         PlayerSide owner,
@@ -304,11 +273,11 @@ internal sealed class PlayerCharacterCollectionStore
         var id = new WeaponInstanceId(string.IsNullOrWhiteSpace(instanceId)
             ? $"weapon:{Guid.NewGuid():N}"
             : instanceId.Trim());
-        if (_weaponInventories[owner].Contains(id)
-            || _weaponInventories[owner == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0].Contains(id))
+        if (_weaponInventory.Inventories[owner].Contains(id)
+            || _weaponInventory.Inventories[owner == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0].Contains(id))
             throw new InvalidOperationException($"Weapon instance '{id}' already exists in a player inventory.");
 
-        var previous = _weaponInventories[owner];
+        var previous = _weaponInventory.Inventories[owner];
         var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var seeds = previous.Instances.Select(instance =>
             new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance), instance.Profile))
@@ -320,11 +289,11 @@ internal sealed class PlayerCharacterCollectionStore
         }
         catch
         {
-            _weaponInventories[owner] = previous;
+            _weaponInventory.Inventories[owner] = previous;
             _skillInventory.WeaponRegistries[owner] = previousRegistry;
             throw;
         }
-        _weaponInventories[owner].TryGet(id, out var created);
+        _weaponInventory.Inventories[owner].TryGet(id, out var created);
         return created;
     }
 
@@ -332,13 +301,13 @@ internal sealed class PlayerCharacterCollectionStore
     {
         if (_archivePreserved)
             throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
-        if (!_weaponInventories[owner].TryGet(id, out _))
+        if (!_weaponInventory.Inventories[owner].TryGet(id, out _))
             throw new InvalidOperationException($"Weapon instance '{id}' is not in the {owner} inventory.");
         if (_compositions.Values.Any(selection =>
             selection.CurrentWeaponInstanceId == id.Value || selection.ReserveWeaponInstanceId == id.Value))
             throw new InvalidOperationException($"Weapon instance '{id}' is still installed in a character composition.");
 
-        var previous = _weaponInventories[owner];
+        var previous = _weaponInventory.Inventories[owner];
         var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var seeds = previous.Instances.Where(instance => instance.Id != id).Select(instance =>
             new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance), instance.Profile));
@@ -349,7 +318,7 @@ internal sealed class PlayerCharacterCollectionStore
         }
         catch
         {
-            _weaponInventories[owner] = previous;
+            _weaponInventory.Inventories[owner] = previous;
             _skillInventory.WeaponRegistries[owner] = previousRegistry;
             throw;
         }
@@ -403,7 +372,7 @@ internal sealed class PlayerCharacterCollectionStore
 
         var previousInventory = _skillInventory.Inventories[owner];
         var previousCompositions = _compositions.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var previousWeapons = _weaponInventories[owner];
+        var previousWeapons = _weaponInventory.Inventories[owner];
         var previousRegistry = _skillInventory.WeaponRegistries[owner];
         _skillInventory.Inventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
         foreach (var pair in _compositions.ToArray())
@@ -417,7 +386,7 @@ internal sealed class PlayerCharacterCollectionStore
             _compositions[pair.Key] = composition with { CharacterSkillInstanceIds = characterSkillIds };
         }
 
-        var weaponSeeds = _weaponInventories[owner].Instances.Select(instance =>
+        var weaponSeeds = _weaponInventory.Inventories[owner].Instances.Select(instance =>
             new WeaponInstanceSeed(
                 instance.Id,
                 instance.Definition,
@@ -433,7 +402,7 @@ internal sealed class PlayerCharacterCollectionStore
         catch
         {
             _skillInventory.Inventories[owner] = previousInventory;
-            _weaponInventories[owner] = previousWeapons;
+            _weaponInventory.Inventories[owner] = previousWeapons;
             _skillInventory.WeaponRegistries[owner] = previousRegistry;
             _compositions.Clear();
             foreach (var pair in previousCompositions)
@@ -485,7 +454,7 @@ internal sealed class PlayerCharacterCollectionStore
             throw new InvalidOperationException("A character's role template cannot be changed by editing its composition.");
 
         var previous = _compositions.GetValueOrDefault(character.CharacterInstanceId);
-        var previousWeapons = _weaponInventories[owner];
+        var previousWeapons = _weaponInventory.Inventories[owner];
         var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var previousArmors = _armorInventory.Inventories[owner];
         try
@@ -512,7 +481,7 @@ internal sealed class PlayerCharacterCollectionStore
         }
         catch
         {
-            _weaponInventories[owner] = previousWeapons;
+            _weaponInventory.Inventories[owner] = previousWeapons;
             _skillInventory.WeaponRegistries[owner] = previousRegistry;
             _armorInventory.Inventories[owner] = previousArmors;
             if (previous is null) _compositions.Remove(character.CharacterInstanceId);
@@ -768,7 +737,7 @@ internal sealed class PlayerCharacterCollectionStore
                 catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
                 {
                     PreserveArchive("archive.weaponInventory.profileOrSkillSlotsInvalid");
-                    _weaponInventories[persisted.Owner] = new WeaponLibrary();
+                    _weaponInventory.Inventories[persisted.Owner] = new WeaponLibrary();
                     _skillInventory.WeaponRegistries[persisted.Owner] = new SkillInstallationRegistry();
                 }
             }
@@ -877,7 +846,7 @@ internal sealed class PlayerCharacterCollectionStore
 
     private IReadOnlyList<string> ResolveWeaponSkills(PlayerSide owner, string? instanceId)
         => !string.IsNullOrWhiteSpace(instanceId)
-            && _weaponInventories[owner].TryGet(new WeaponInstanceId(instanceId), out var weapon)
+            && _weaponInventory.Inventories[owner].TryGet(new WeaponInstanceId(instanceId), out var weapon)
                 ? GetWeaponSkillIds(weapon)
                 : [];
 
@@ -906,14 +875,14 @@ internal sealed class PlayerCharacterCollectionStore
             if (_compositions.Any(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
                 && (pair.Value.CurrentWeaponInstanceId == id || pair.Value.ReserveWeaponInstanceId == id)))
                 throw new InvalidOperationException($"Weapon instance '{id}' is already installed on another character.");
-            if (_weaponInventories[owner].TryGet(key, out var existing))
+            if (_weaponInventory.Inventories[owner].TryGet(key, out var existing))
             {
                 if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
                     throw new InvalidOperationException($"Weapon instance '{id}' points to a different definition.");
             }
             else
             {
-                _weaponInventories[owner] = _weaponInventories[owner].Add(
+                _weaponInventory.Inventories[owner] = _weaponInventory.Inventories[owner].Add(
                     new WeaponInstance(key, definition, _skillInventory.WeaponRegistries[owner]));
             }
             return id;
@@ -966,7 +935,7 @@ internal sealed class PlayerCharacterCollectionStore
         var inventory = GetSkillInventory(owner);
         var instances = seeds.Select(seed => BuildWeaponInstance(owner, seed, registry, inventory)).ToArray();
         _skillInventory.WeaponRegistries[owner] = registry;
-        _weaponInventories[owner] = new WeaponLibrary(instances);
+        _weaponInventory.Inventories[owner] = new WeaponLibrary(instances);
     }
 
     private void ValidateCompositionSkillInstallation(
@@ -1008,7 +977,7 @@ internal sealed class PlayerCharacterCollectionStore
         var selectedWeapons = new HashSet<string>(StringComparer.Ordinal);
         if (selection.CurrentWeaponInstanceId is { } current) selectedWeapons.Add(current);
         if (selection.ReserveWeaponInstanceId is { } reserve) selectedWeapons.Add(reserve);
-        var installedOnOtherWeapons = _weaponInventories[owner].Instances
+        var installedOnOtherWeapons = _weaponInventory.Inventories[owner].Instances
             .Where(instance => !selectedWeapons.Contains(instance.Id.Value))
             .SelectMany(GetWeaponSkillIds)
             .ToHashSet(StringComparer.Ordinal);
@@ -1018,13 +987,13 @@ internal sealed class PlayerCharacterCollectionStore
 
     private void SetWeaponSkillSlots(PlayerSide owner, WeaponInstanceId weaponId, IReadOnlyList<string>? skillInstanceIds)
     {
-        if (!_weaponInventories[owner].TryGet(weaponId, out var target))
+        if (!_weaponInventory.Inventories[owner].TryGet(weaponId, out var target))
             throw new InvalidOperationException($"Weapon instance '{weaponId}' is not in the {owner} inventory.");
         var ids = (skillInstanceIds ?? []).Select(id => (string?)id).ToArray();
         if (ids.Length > target.Skills.Capacity)
             throw new InvalidOperationException($"Weapon instance '{weaponId}' has only {target.Skills.Capacity} skill slots.");
 
-        var seeds = _weaponInventories[owner].Instances.Select(instance =>
+        var seeds = _weaponInventory.Inventories[owner].Instances.Select(instance =>
             new WeaponInstanceSeed(
                 instance.Id,
                 instance.Definition,
@@ -1171,7 +1140,7 @@ internal sealed class PlayerCharacterCollectionStore
                 if (string.IsNullOrWhiteSpace(definitionId) && string.IsNullOrWhiteSpace(instanceId))
                     continue;
                 if (string.IsNullOrWhiteSpace(definitionId) || string.IsNullOrWhiteSpace(instanceId)
-                    || !_weaponInventories[host.Owner].TryGet(new WeaponInstanceId(instanceId), out var weapon)
+                    || !_weaponInventory.Inventories[host.Owner].TryGet(new WeaponInstanceId(instanceId), out var weapon)
                     || !string.Equals(weapon.Definition.Id, definitionId, StringComparison.Ordinal)
                     || !equipped.Add(weapon.Id))
                     PreserveArchive("archive.composition.weaponReferenceInvalid");
@@ -1211,7 +1180,7 @@ internal sealed class PlayerCharacterCollectionStore
 
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            foreach (var weapon in _weaponInventories[owner].Instances)
+            foreach (var weapon in _weaponInventory.Inventories[owner].Instances)
             {
                 foreach (var slot in weapon.Skills.Slots)
                 {
@@ -1304,7 +1273,7 @@ internal sealed class PlayerCharacterCollectionStore
             Compositions: _compositions.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => new PersistedCharacterComposition(pair.Key, pair.Value))
                 .ToList(),
-            SeatWeaponInventories: _weaponInventories.OrderBy(pair => pair.Key)
+            SeatWeaponInventories: _weaponInventory.Inventories.OrderBy(pair => pair.Key)
                 .Select(pair => new PersistedSeatWeaponInventory(pair.Key, pair.Value.Instances
                     .Select(instance => new PersistedWeaponInstance(
                         instance.Id.Value,
