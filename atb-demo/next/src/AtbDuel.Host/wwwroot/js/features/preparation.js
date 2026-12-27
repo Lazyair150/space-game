@@ -113,7 +113,7 @@ export function prepSkillLevelsText(definition) {
 // Preparation workbench feature. UI state and application commands are injected;
 // this module owns preparation-specific view composition and catalog interactions.
 export function createPreparationFeature(dependencies) {
-  const { $, el, button, getState, isBusy, showPrepSurface, battlefieldSeatPositions, seatDisplayName, getPrepNotice, setPrepNotice, getPrepEditing, getPrepActiveTab, setPrepActiveTab, getPrepCompositionSubTab, setPrepCompositionSubTab, render, submitPreparation, buildCharacterCollectionPanel, buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor, submitConceptSelection, conceptSlots, prepChannelName, prepSkillLevelsText, prepShapeName, prepLiquidName, producerOutputLabel, getPrototypeCatalogFilters, getHandoff, getLastSeed, resumeForPreparationSeat, battlefieldDefaultCell, getFormationEditing, prepSelect } = dependencies;
+  const { $, el, button, getState, isBusy, showPrepSurface, seatDisplayName, getPrepNotice, setPrepNotice, getPrepEditing, getPrepActiveTab, setPrepActiveTab, getPrepCompositionSubTab, setPrepCompositionSubTab, render, submitPreparation, buildCharacterCollectionPanel, buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor, submitConceptSelection, conceptSlots, prepChannelName, prepSkillLevelsText, prepShapeName, prepLiquidName, producerOutputLabel, getPrototypeCatalogFilters, getHandoff, getLastSeed, resumeForPreparationSeat, getFormationEditing } = dependencies;
   function absentBox(label) {
     return el("div", "absent-state", label);
   }
