@@ -50,6 +50,7 @@ public sealed class HostHttpTests
             Assert.Contains("/api/intent", apiSource, StringComparison.Ordinal);
             Assert.Contains("/api/draft", apiSource, StringComparison.Ordinal);
             Assert.Contains("/api/collection/create", apiSource, StringComparison.Ordinal);
+            Assert.Contains("/api/concepts", apiSource, StringComparison.Ordinal);
             Assert.Contains("requestJson", apiSource, StringComparison.Ordinal);
         }
 
@@ -71,7 +72,6 @@ public sealed class HostHttpTests
             Assert.Contains("个体与组成", js, StringComparison.Ordinal);
             Assert.Contains("characterInstanceId", js, StringComparison.Ordinal);
             Assert.Contains("部署与阵位", js, StringComparison.Ordinal);
-            Assert.Contains("/api/concepts", js, StringComparison.Ordinal);
             Assert.Contains("renderConceptPanel", js, StringComparison.Ordinal);
             Assert.Contains("buildFormationMap", js, StringComparison.Ordinal);
             Assert.Contains("SetPosition", js, StringComparison.Ordinal);
