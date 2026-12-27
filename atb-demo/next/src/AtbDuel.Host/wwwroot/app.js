@@ -2968,7 +2968,7 @@ async function startNewGame() {
     battleActiveTab = "battle";
     prepNotice = "";
     resetBattleRuntime();
-    replayDocument = null;
+    replayFeature.reset();
     if ($("replayDialog")?.open) $("replayDialog").close();
     if ($("replayText")) $("replayText").value = "";
     setNotice("");
@@ -2978,60 +2978,6 @@ async function startNewGame() {
   } finally {
     busy = false;
     updateBattleControls();
-  }
-}
-
-async function exportSessionTranscript() {
-  try {
-    const response = await fetch(API.exportTranscript);
-    const text = await response.text();
-    let data = null;
-    try { data = text ? JSON.parse(text) : null; } catch { /* keep raw */ }
-    if (!response.ok) {
-      setNotice(`导出回放失败：${data?.error ?? `HTTP ${response.status}`}`);
-      return;
-    }
-    $("replayText").value = JSON.stringify(data ?? JSON.parse(text), null, 2);
-    setNotice("回放已导出到文本框。", true);
-  } catch (error) {
-    setNotice(`导出回放失败：${error.message}`);
-  }
-}
-
-async function importSessionTranscript() {
-  if (busy || isPublicView()) return;
-  const raw = $("replayText")?.value?.trim() ?? "";
-  if (!raw) { setNotice("请先粘贴回放 JSON。"); return; }
-  let parsed;
-  try { parsed = JSON.parse(raw); } catch { setNotice("回放 JSON 语法无效。"); return; }
-  try {
-    const response = await fetch(API.importTranscript, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(parsed),
-    });
-    const text = await response.text();
-    let data = null;
-    try { data = text ? JSON.parse(text) : null; } catch { /* raw */ }
-    if (!response.ok) {
-      setNotice(`回放被拒绝：${data?.error ?? `HTTP ${response.status}`}`);
-      return;
-    }
-    setState( data);
-    lastSeed = state.seed ?? null;
-    replayDocument = null;
-    if ($("replayDialog")?.open) $("replayDialog").close();
-    handoff = null;
-    prepEditing = {};
-    formationEditing = {};
-    prepActiveTab = "individuals";
-    prepCompositionSubTab = "identity";
-    prepNotice = "";
-    resetBattleRuntime();
-    setNotice("回放已导入并重建对局。", true);
-    render();
-  } catch (error) {
-    setNotice(`回放导入失败：${error.message}`);
   }
 }
 
@@ -3114,6 +3060,22 @@ const domainFeature = createDomainFeature({
 const { renderEvents, renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
 
 const replayFeature = createReplayFeature({
+  API,
+  setState,
+  isBusy: () => busy,
+  isPublicView,
+  onTranscriptImported: importedState => {
+    lastSeed = importedState.seed ?? null;
+    handoff = null;
+    prepEditing = {};
+    formationEditing = {};
+    prepActiveTab = "individuals";
+    prepCompositionSubTab = "identity";
+    prepNotice = "";
+    resetBattleRuntime();
+    setNotice("回放已导入并重建对局。", true);
+    render();
+  },
   $, el, getState: () => state, setNotice, fetchReadOnlyReplay,
   statusLabels: STATUS_LABELS, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
   sideName, appendDomain, formatEvent,
@@ -3123,8 +3085,8 @@ async function boot() {
   $("newGameBtn").addEventListener("click", () => { void startNewGame(); });
   $("togglePublicViewBtn").addEventListener("click", () => { void togglePublicView(); });
   $("resultNewBtn").addEventListener("click", () => { void startNewGame(); });
-  $("exportReplayBtn").addEventListener("click", () => { void exportSessionTranscript(); });
-  $("importReplayBtn").addEventListener("click", () => { void importSessionTranscript(); });
+  $("exportReplayBtn").addEventListener("click", () => { void replayFeature.exportSessionTranscript(); });
+  $("importReplayBtn").addEventListener("click", () => { void replayFeature.importSessionTranscript(); });
   $("openReadOnlyReplayBtn").addEventListener("click", () => { void replayFeature.openReplayDialog(); });
   $("exportReadOnlyReplayBtn").addEventListener("click", () => { void replayFeature.exportReadOnlyReplay(); });
   $("closeReplayDialogBtn").addEventListener("click", () => $("replayDialog").close());
