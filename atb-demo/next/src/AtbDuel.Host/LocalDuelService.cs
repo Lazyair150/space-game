@@ -679,7 +679,7 @@ public sealed class LocalDuelService : IDisposable
             // 在与实时库存隔离、且已回退到命令转录起点的副本上重建。
             // 如果重放被拒绝，实时库存仍保持最终状态。
             var candidateCollection = _characterCollection.CreateIsolatedCopy(_content.Document);
-            RewindCollectionToTranscriptStart(candidateCollection, operations);
+            HostCollectionTranscriptRewinder.RewindToTranscriptStart(candidateCollection, operations);
             var candidate = CreatePreparation();
             RestoreSkillInventories(candidate, candidateCollection);
             foreach (var operation in operations)
@@ -1138,7 +1138,7 @@ public sealed class LocalDuelService : IDisposable
         HostTranscriptOperation operation)
     {
         var owner = operation.Seat
-            ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
+            ?? HostCollectionTranscriptRewinder.HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var instance = operation.SkillInstance
             ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
         if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
@@ -1159,7 +1159,7 @@ public sealed class LocalDuelService : IDisposable
         HostTranscriptOperation operation)
     {
         var owner = operation.Seat
-            ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
+            ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var skillId = operation.SkillInstanceId
             ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance id.");
         var result = preparation.RemoveSkillInstance(owner, preparation.Revision, skillId);
@@ -1179,7 +1179,7 @@ public sealed class LocalDuelService : IDisposable
             ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its target character.");
         var skillId = operation.SkillInstanceId
             ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its scroll identity.");
-        var owner = operation.Seat ?? ResolveLegacySkillOwner(collection, source);
+        var owner = operation.Seat ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, source);
         if (!collection.TryGet(owner, target, out _)
             || !collection.GetSkillInventory(owner).Contains(new SkillInstanceId(skillId)))
             throw new InvalidOperationException($"Legacy transcript skill transfer '{skillId}' cannot be resolved in the seat inventory.");
