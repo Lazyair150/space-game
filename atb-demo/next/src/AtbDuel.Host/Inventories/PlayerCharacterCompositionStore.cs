@@ -16,6 +16,18 @@ internal sealed class PlayerCharacterCompositionStore
     public void Save(string characterInstanceId, PreparationSlotSelection selection)
         => Selections[characterInstanceId] = selection;
 
+    public void Add(string characterInstanceId, PreparationSlotSelection selection)
+        => Selections.Add(characterInstanceId, selection);
+
+    public bool TryAdd(string characterInstanceId, PreparationSlotSelection selection)
+        => Selections.TryAdd(characterInstanceId, selection);
+
+    public PreparationSlotSelection? GetOrDefault(string characterInstanceId)
+        => Selections.GetValueOrDefault(characterInstanceId);
+
+    public bool TryRemove(string characterInstanceId, out PreparationSlotSelection selection)
+        => Selections.Remove(characterInstanceId, out selection!);
+
     public bool Remove(string characterInstanceId)
         => Selections.Remove(characterInstanceId);
 
