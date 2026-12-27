@@ -2,7 +2,7 @@ import { $, el, button, setNotice } from "/js/core/dom.js";
 import { sideName, orderStageLabel, liquidLabel, producerOutputLabel, capacityLabel, htmlEscape } from "/js/core/format.js";
 import { createReplayFeature } from "/js/features/replay.js";
 import { createDomainFeature } from "/js/features/domain.js";
-import { createPreparationFeature } from "/js/features/preparation.js";
+import { createPreparationFeature, prepShapeId, prepShapeValue, prepShapeName, prepLiquidName, prepNextKey, prepResetLoadout, prepUnwrapSelections, prepNewOrderId, prepSkillOrdersWire, prepOrderLevelSummary, prepCategoryText, prepRequirementText, prepChannelName, prepSkillLevelsText } from "/js/features/preparation.js";
 import { createBattleFeature } from "/js/features/battle.js";
 import { API, requestJson, fetchReadOnlyReplay } from "/js/core/host-api.js";
 import { state, setState } from "/js/core/app-store.js";
@@ -499,51 +499,11 @@ function renderHandoff() {
   root.appendChild(wrap);
 }
 
-function prepShapeId(value) {
-  if (value == null) return "";
-  return typeof value === "string" ? value : value.value ?? "";
-}
 
-function prepShapeValue(value) {
-  const id = prepShapeId(value);
-  return id ? { value: id } : null;
-}
 
-function prepShapeName(prep, value) {
-  const id = prepShapeId(value);
-  return (prep.shapes ?? []).find((shape) => shape.id === id)?.name ?? id;
-}
 
-function prepLiquidName(value) {
-  return value === "Yin" || value === 1 ? "阴液" : value === "Yang" || value === 2 ? "阳液" : value === "Empty" || value === 0 ? "无液" : String(value ?? "");
-}
 
-function prepNextKey(prefix, list) {
-  // 模块键是角色装配内部的实例身份，不要根据当前列表长度或最大序号
-  // 推导模块键：删除最后一个模块后，旧序号可能被重新使用，
-  // 使过期引用错误地指向新创建的模块。
-  const existing = new Set(list.map(item => item.key).filter(Boolean));
-  let candidate;
-  do {
-    candidate = `${prefix}-${crypto.randomUUID()}`;
-  } while (existing.has(candidate));
-  return candidate;
-}
 
-function prepResetLoadout(editor) {
-  // 缺席是正式合法状态：清空装配时，绝不从角色模板中
-  // 静默补入默认武器、防具、模块或技能。
-  editor.producers = [];
-  editor.workbenches = [];
-  editor.characterSkillInstanceIds = [];
-  editor.currentWeaponSkillInstanceIds = [];
-  editor.reserveWeaponSkillInstanceIds = [];
-  editor.currentWeaponId = "";
-  editor.reserveWeaponId = "";
-  editor.currentWeaponInstanceId = "";
-  editor.reserveWeaponInstanceId = "";
-  editor.armorInstanceIds = [];
-}
 
 function absentBox(label) {
   return el("div", "absent-state", label);
@@ -579,12 +539,6 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, battlefield) {
   };
 }
 
-function prepUnwrapSelections(items, prefix) {
-  return (items ?? []).map((item, index) => {
-    const definition = JSON.parse(JSON.stringify(item.definition ?? item));
-    return { ...definition, key: item.key ?? prefix + (index + 1), enabled: item.enabled !== false };
-  });
-}
 
 function ensurePrepEditing(slots, seatNumber, prep, battlefield) {
   for (const slot of slots) {
@@ -824,33 +778,8 @@ async function transferSkillInstance(sourceCharacterInstanceId, targetCharacterI
   }
 }
 
-function prepNewOrderId(existingOrders) {
-  const existing = new Set((existingOrders ?? []).map(order => order.id).filter(Boolean));
-  let candidate;
-  do {
-    candidate = `order-${crypto.randomUUID()}`;
-  } while (existing.has(candidate));
-  return candidate;
-}
 
-function prepSkillOrdersWire(skill) {
-  return (skill.orders ?? []).map((order) => ({
-    id: order.id,
-    enabled: order.enabled !== false,
-    requirements: (order.requirements ?? []).map((req) => ({
-      shape: prepShapeValue(prepShapeId(req.shape)),
-      liquid: req.liquid,
-      count: Number(req.count),
-    })),
-  }));
-}
 
-function prepOrderLevelSummary(order) {
-  if (!order.resolvedLevel) return "未达 Lv.1 门槛：交付后不触发技能";
-  const effect = order.resolvedTier;
-  if (!effect) return `触发 Lv.${order.resolvedLevel}`;
-  return `触发 Lv.${order.resolvedLevel} · ${effect.effect === "Heal" ? "治疗" : "伤害"} ${effect.value} · 射程 ${effect.range} · ${effect.targetMode}/${effect.maxTargets}`;
-}
 
 function prepSeatSkillInventory(prep) {
   // 库存归当前玩家席位所有；装配宿主不负责划分库存所有权。
@@ -1626,10 +1555,6 @@ function prepWeaponDefinition(prep, id) {
   return (prep.weapons ?? []).find((weapon) => weapon.id === id) ?? null;
 }
 
-function prepCategoryText(prep, id) {
-  const category = (prep.weaponCategories ?? []).find((item) => item.id === id);
-  return category ? `${category.name}（${category.id}）` : String(id ?? "—");
-}
 
 function prepExclusiveSkillRoles(prep, definitionId) {
   const skill = (prep.skills ?? []).find((item) => item.id === definitionId);
@@ -1648,31 +1573,8 @@ function prepExclusiveSkillsForRole(prep, role) {
     Array.isArray(skill.exclusiveRoleIds) && skill.exclusiveRoleIds.includes(role?.id));
 }
 
-function prepRequirementText(prep, requirement) {
-  const liquid = typeof requirement.liquid === "number"
-    ? (requirement.liquid === 1 ? "Yin" : requirement.liquid === 2 ? "Yang" : "Empty")
-    : requirement.liquid;
-  const shape = prepShapeId(requirement.shape);
-  return `${prepShapeName(prep, shape)}×${requirement.count}（${prepLiquidName(liquid)}）`;
-}
 
-function prepChannelName(channel) {
-  const map = {
-    Strike: "打击", Slash: "斩击", Wood: "木", Fire: "火", Earth: "土", Metal: "金", Water: "水",
-  };
-  return map[channel] ?? channel;
-}
 
-function prepSkillLevelsText(definition) {
-  const tiers = [...(definition?.powerTiers ?? [])].sort((a, b) => a.level - b.level);
-  if (!tiers.length) return "未定义技能等级效果";
-  return tiers.map((tier) => {
-    const effect = tier.effect === "Heal" ? "治疗" : "伤害";
-    const side = tier.targetSide === "Ally" ? "己方" : "敌方";
-    const effects = (tier.effects ?? []).map((item) => `${item.channel ? prepChannelName(item.channel) : (item.amount < 0 ? "治疗" : "真实伤害")} ${item.amount > 0 ? "+" : ""}${item.amount}`).join(" + ");
-    return `Lv.${tier.level}（需求合计 ≥ ${tier.minimumTotalJars} Jar）：${effect} ${tier.value}${effects ? ` [${effects}]` : ""} · 射程 ${tier.range} · 目标 ${tier.targetMode}/${tier.maxTargets} · ${side}${tier.allowSelf ? " · 可对自己" : ""}`;
-  }).join("；");
-}
 
 function buildPrototypeCard(prep, role, characterInstanceId, name) {
   const box = el("section", "prototype-card");
