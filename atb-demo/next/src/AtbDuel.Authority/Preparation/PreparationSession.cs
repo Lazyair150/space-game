@@ -539,9 +539,8 @@ public sealed partial class PreparationSession
             }
         }
 
-        if (!TryResolveSkillAssignments(
-                seatIndex,
-                characterInstanceId,
+        if (!PreparationSkillAssignmentValidator.TryResolve(
+                _skillInventories[seatIndex],
                 effectiveRole,
                 current,
                 reserve,
@@ -621,7 +620,7 @@ public sealed partial class PreparationSession
         var orderIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var order in orders)
         {
-            if (order is null || !TryValidateOrder(order, out var clean) || !orderIds.Add(clean.Id))
+            if (order is null || !PreparationSkillOrderValidator.TryNormalize(_content.Shapes, order, out var clean) || !orderIds.Add(clean.Id))
             {
                 return Reject(PreparationRejectCode.InvalidLoadout);
             }
@@ -1051,128 +1050,6 @@ public sealed partial class PreparationSession
         }
 
         return composition;
-    }
-
-    private SkillLibrary GetOrCreateSkillLibrary(int seatIndex, string characterInstanceId)
-        => _skillInventories[seatIndex];
-
-    private bool TryValidateOrder(SkillOrderInstance order, out SkillOrderInstance normalized)
-    {
-        normalized = order;
-        if (string.IsNullOrWhiteSpace(order.Id)
-            || order.Requirements is null
-            || order.Requirements.Count == 0
-            || order.Requirements.Count > MaxOrderRequirements)
-        {
-            return false;
-        }
-
-        var seen = new HashSet<(ShapeId Shape, LiquidKind Liquid)>();
-        var normalizedRequirements = new List<OrderRequirement>(order.Requirements.Count);
-        long totalJars = 0;
-        foreach (var requirement in order.Requirements)
-        {
-            if (requirement is null
-                || requirement.Count <= 0
-                || !_content.Shapes.Contains(requirement.Shape)
-                || !LiquidSemantics.IsValidJarLiquid(requirement.Liquid)
-                || !seen.Add((requirement.Shape, requirement.Liquid)))
-            {
-                return false;
-            }
-
-            totalJars += requirement.Count;
-            normalizedRequirements.Add(requirement);
-        }
-
-        if (totalJars > MaxOrderTotalJars)
-        {
-            return false;
-        }
-
-        normalized = new SkillOrderInstance(order.Id, Array.AsReadOnly(normalizedRequirements.ToArray()), order.Enabled);
-        return true;
-    }
-
-    private bool TryResolveSkillAssignments(
-        int seatIndex,
-        string characterInstanceId,
-        RoleCoreDefinition role,
-        WeaponDefinition? currentWeapon,
-        WeaponDefinition? reserveWeapon,
-        PreparationSlotSelection selection,
-        out IReadOnlyList<SkillInstanceId> characterSkillIds,
-        out IReadOnlyList<SkillInstanceId> currentWeaponSkillIds,
-        out IReadOnlyList<SkillInstanceId> reserveWeaponSkillIds,
-        out PreparationRejectCode reject)
-    {
-        characterSkillIds = [];
-        currentWeaponSkillIds = [];
-        reserveWeaponSkillIds = [];
-        reject = PreparationRejectCode.None;
-        var inventory = GetOrCreateSkillLibrary(seatIndex, characterInstanceId);
-
-        var chosenCharacter = selection.CharacterSkillInstanceIds ?? [];
-        var chosenCurrent = selection.CurrentWeaponSkillInstanceIds ?? [];
-        var chosenReserve = selection.ReserveWeaponSkillInstanceIds ?? [];
-
-        if (chosenCharacter.Count > role.SkillSlotCapacity
-            || chosenCurrent.Count > (currentWeapon?.SkillSlotCapacity ?? 0)
-            || chosenReserve.Count > (reserveWeapon?.SkillSlotCapacity ?? 0))
-        {
-            reject = PreparationRejectCode.SkillSlotCapacityExceeded;
-            return false;
-        }
-
-        var assigned = new HashSet<string>(StringComparer.Ordinal);
-        if (!Resolve(chosenCharacter, SkillKind.Character, out characterSkillIds, out reject)
-            || !Resolve(chosenCurrent, SkillKind.Weapon, out currentWeaponSkillIds, out reject)
-            || !Resolve(chosenReserve, SkillKind.Weapon, out reserveWeaponSkillIds, out reject))
-        {
-            return false;
-        }
-
-        return true;
-
-        bool Resolve(
-            IReadOnlyList<string> selectedIds,
-            SkillKind expectedKind,
-            out IReadOnlyList<SkillInstanceId> resolved,
-            out PreparationRejectCode localReject)
-        {
-            localReject = PreparationRejectCode.None;
-            var values = new List<SkillInstanceId>(selectedIds.Count);
-            foreach (var selectedId in selectedIds)
-            {
-                if (string.IsNullOrWhiteSpace(selectedId)
-                    || !inventory.TryGet(new SkillInstanceId(selectedId), out var instance))
-                {
-                    localReject = PreparationRejectCode.SkillNotFound;
-                    resolved = [];
-                    return false;
-                }
-
-                if (instance.Kind != expectedKind)
-                {
-                    localReject = PreparationRejectCode.SkillKindMismatch;
-                    resolved = [];
-                    return false;
-                }
-
-                if (!assigned.Add(selectedId))
-                {
-                    localReject = PreparationRejectCode.SkillAlreadyInstalled;
-                    resolved = [];
-                    return false;
-                }
-
-                values.Add(instance.Id);
-            }
-
-            resolved = Array.AsReadOnly(values.ToArray());
-            return true;
-        }
-
     }
 
     private WeaponInstanceProfile? FindWeaponProfile(int seatIndex, string? weaponInstanceId)
