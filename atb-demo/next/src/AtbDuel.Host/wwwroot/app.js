@@ -2260,29 +2260,6 @@ function buildCharacterCollectionPanel(prep) {
   return panel;
 }
 
-function buildFormationMap(view, seatNumber) {
-  const box = el("section", "loadout-section");
-  box.appendChild(el("strong", "", `阵地节点拓扑（${seatDisplayName(seatNumber === 0 ? "Player0" : "Player1")}）`));
-  box.appendChild(el("div", "loadout-sub", "阵地节点独立于角色个体；节点自带阵营、序号、格位与邻接关系。部署＝把个体分配到节点，不是修改个体属性。"));
-  const occupantByCell = new Map((view.draftSlots ?? [])
-    .filter((slot) => slot.roleId && slot.cell != null)
-    .map((slot) => [Number(slot.cell), slot]));
-  const map = el("div", "formation-map");
-  for (const position of [...(view.battlefield?.positions ?? [])].sort((a, b) => a.slot - b.slot)) {
-    const occupant = occupantByCell.get(position.cell);
-    const node = el("div", "formation-node"
-      + (position.side === "Player0" ? " p0" : " p1")
-      + (occupant ? " occupied" : ""));
-    node.appendChild(el("div", "", `${position.id} · ${position.side === "Player0" ? "玩家一" : "玩家二"} · 槽 ${position.slot} · 格 ${position.cell}`));
-    node.appendChild(el("div", "loadout-sub", occupant
-      ? `占用：${occupant.roleName ?? occupant.roleId}（角色个体 ${occupant.characterInstanceId ?? occupant.roleInstanceId ?? "—"}）`
-      : "空节点（可部署）"));
-    node.appendChild(el("div", "concept-signature", `邻接 ${(position.adjacentPositionIds ?? []).join("、") || "无"}`));
-    map.appendChild(node);
-  }
-  box.appendChild(map);
-  return box;
-}
 
 function focusEventRow(sequence) {
   let row = document.getElementById("event-" + sequence);
@@ -3120,7 +3097,7 @@ const preparationFeature = createPreparationFeature({
   getPrepActiveTab: () => prepActiveTab, setPrepActiveTab: value => { prepActiveTab = value; },
   getPrepCompositionSubTab: () => prepCompositionSubTab,
   setPrepCompositionSubTab: value => { prepCompositionSubTab = value; },
-  render, submitPreparation, buildCharacterCollectionPanel, buildFormationMap,
+  render, submitPreparation, buildCharacterCollectionPanel,
   buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor,
   submitConceptSelection, conceptSlots: CONCEPT_SLOTS, prepChannelName, prepSkillLevelsText,
   prepShapeName, prepLiquidName, producerOutputLabel,
