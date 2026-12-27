@@ -108,6 +108,8 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 - Host 内容根目录改为按 `wwwroot/index.html` 搜索，不再要求发布目录中存在 `.csproj`；新增独立解析器和发布目录测试。
 - PreparationSession 的编译路径已开始真实拆分：聚合负责构建已验证的单位/模块编译计划并在成功后推进协议节点与 Revision；`PreparationCompiler` 负责创建 AuthoritySession、安装模块、恢复启用状态和绑定控制器。编译器不持有准备状态；模块启用状态仍逐项保留。
 - 角色库存持久化开始拆分：`PlayerCharacterCollectionFileAdapter` 与独立的持久化文档记录负责 JSON 反序列化、序列化和原子文件替换；Store 继续负责 schema 兼容、业务校验和归档保护。当前这是存储边界抽取，尚未完成角色/装备/技能库存子域拆分。
+- LocalDuelService 的转录回放库存逆向还原逻辑已移入 `HostCollectionTranscriptRewinder`。它只处理转录操作的逆序补偿，不拥有实时会话，也不负责正向重放；会话协调器仍负责在隔离候选库存上调用它。
+- 已补充草稿 AppendStep 缺少 step 负载时的 HTTP 回归测试，复用现有 Host 进程测试夹具；没有引入重复的进程启动夹具或宽泛的全局异常捕获。
 - Host 技能计划浏览器 E2E 已通过：验证按订单渲染 owner-only 预期资源读数；准备工作台浏览器 E2E 已通过：验证组合写入后的角色/武器个体 ID 与持久化库存一致。
 - 既有 HostAssetManifest、HostApiEndpoints、LocalDuelLoop 生命周期保护和 CharacterDomain 只读视图保持不变。
 
