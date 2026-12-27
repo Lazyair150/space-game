@@ -1052,6 +1052,11 @@ public sealed partial class PreparationSession
         return composition;
     }
 
+    // Compatibility name retained for callers that still carry a character context.
+    // Skill inventory ownership is seat-scoped; characterInstanceId is intentionally not an owner key.
+    private SkillLibrary GetOrCreateSkillLibrary(int seatIndex, string characterInstanceId)
+        => _skillInventories[seatIndex];
+
     private WeaponInstanceProfile? FindWeaponProfile(int seatIndex, string? weaponInstanceId)
         => weaponInstanceId is not null
             && _weaponProfiles[seatIndex].TryGetValue(weaponInstanceId, out var profile)
