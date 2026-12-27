@@ -5220,4 +5220,17 @@ async function boot() {
   }
 }
 
+if (document.body.dataset.atbTestHooks === "true") {
+  Object.defineProperty(window, "__ATB_TEST_HOOKS__", {
+    configurable: false,
+    enumerable: false,
+    value: Object.freeze({
+      get state() { return state; },
+      get battleUi() { return battleUi; },
+      get busy() { return busy; },
+      renderActionPanel,
+    }),
+  });
+}
+
 void boot();
