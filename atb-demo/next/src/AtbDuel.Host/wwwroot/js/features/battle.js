@@ -1,7 +1,7 @@
 // Battle feature: battlefield navigation, match header and board projection.
 // Live application state and cross-feature queries are injected at the composition boundary.
 export function createBattleFeature(dependencies) {
-  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, htmlEscape, roleDisplayName, weaponName } = dependencies;
+  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, getLastSeed, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, htmlEscape, roleDisplayName, weaponName } = dependencies;
 
 function renderBattleWorkspace() {
   const nav = $("battleWorkspaceNav");
@@ -138,5 +138,18 @@ function renderBoard() {
   root.innerHTML = parts.join("");
 }
 
-  return { renderBattleWorkspace, renderHeader, renderBoard };
+  function renderResultPanel() {
+    const panel = $("resultPanel");
+    if (!panel) return;
+    const view = state.view;
+    const done = view?.status === "Completed";
+    panel.hidden = !done;
+    if (!done) return;
+    const battle = view.battle;
+    $("resultTitle").textContent = "对局结束";
+    const digest = state.replayDigest ? ` · 回放摘要 ${String(state.replayDigest).slice(0, 16)}…` : "";
+    $("resultText").textContent = `结果 ${battle.outcome ?? "—"} · 第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? lastSeed ?? "—"}${digest}`;
+  }
+
+  return { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel };
 }
