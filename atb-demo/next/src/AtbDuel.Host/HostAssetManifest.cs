@@ -6,6 +6,7 @@ namespace AtbDuel.Host;
 internal sealed record HostAssetManifest(
     string IndexPath,
     string AppJsSha256,
+    string AppModulesSha256,
     string StylesCssSha256)
 {
     public static HostAssetManifest Load(string webRoot)
@@ -23,6 +24,7 @@ internal sealed record HostAssetManifest(
 
         return new HostAssetManifest(
             indexPath,
+            HashFile(appJsPath),
             HashJavaScriptAssets(webRoot),
             HashFile(stylesCssPath));
     }
