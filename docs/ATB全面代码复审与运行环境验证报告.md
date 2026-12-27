@@ -425,3 +425,22 @@ V3Integration ──> Characters
 2. 将纯格式化与 DOM 公共能力迁入 shared 模块，避免复制另一方案的全局脚本依赖。
 3. 按 Preparation、Battle、Domain、Replay 功能簇逐步迁移，模块通过显式参数接收 root、store 和 API。
 4. 继续推进 PreparationSnapshot/Projector、库存聚合子域和 LocalDuelService 用例协作者；不因前端工作而搁置后三个大型单元。
+### 17.1 资源身份契约兼容性修正
+
+第一版组合哈希实现把既有 `appJsSha256` 字段从“app.js 文件哈希”改成了“全部 JavaScript 模块哈希”，破坏了 Windows `verify-host.ps1` 与 `HostBrowserSmoke.mjs` 对该字段的既有语义。该问题由 CI 实际发现，未通过删除校验绕过。
+
+已修正为两个明确字段：
+
+- `appJsSha256`：继续表示单个入口 `app.js` 的 SHA-256，供既有文件内容完整性校验使用。
+- `appModulesSha256`：表示所有 JavaScript 文件（相对路径 + 文件内容）的组合 SHA-256；入口 HTML 的缓存版本键与此字段比较。
+
+同步更新 `HostBrowserSmoke.mjs` 与 `verify-host.ps1`：HTML 入口版本键比较 `appModulesSha256`，下载的 app.js 字节仍比较 `appJsSha256`。这保留了原有运行身份校验语义，同时新增模块级缓存身份。
+
+CI 中先后发现并修正：
+
+- run `52077896551`：旧 Smoke 仍把组合哈希当作 app.js 文件哈希，导致浏览器与 Windows 运行身份检查失败。
+- run `52078027026`：测试夹具字符串转义错误导致编译失败，且旧浏览器/Windows 校验仍按单文件哈希比较入口 URL。
+- run `52078231453`：构建已通过；剩余浏览器 E2E 与 Windows Smoke 失败原因均为入口 URL 仍与旧 appJsSha256 字段比较。
+- run `52078399667`：已在拆分双哈希字段并更新浏览器与 Windows 校验后触发；本报告更新时仍在执行，最终结论以该 run 完成状态为准。
+
+上述失败均已按真实错误原因修复；run `52078399667` 尚未完成，因此不能将本切片标记为 CI 全绿。
