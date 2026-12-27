@@ -2704,14 +2704,6 @@ const battleFeature = createBattleFeature({
 });
 const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel } = battleFeature;
 
-const preparationCommands = createPreparationCommands({
-  getState: () => state, isBusy: () => busy, setBusy: value => { busy = value; },
-  setState, setPrepEditing: value => { prepEditing = value; },
-  setPrepNotice: value => { prepNotice = value; }, render, submitPreparation, requestJson, API,
-  prepProducerWire, prepWorkbenchWire,
-});
-const { savePrepSlot, configureSkillOrders, createSkillInstance, deleteSkillInstance, transferSkillInstance } = preparationCommands;
-
 const preparationFeature = createPreparationFeature({
   $, el, button, getState: () => state, isBusy: () => busy, showPrepSurface,
   seatDisplayName, getPrepNotice: () => prepNotice,
@@ -2728,6 +2720,15 @@ const preparationFeature = createPreparationFeature({
   getFormationEditing: () => formationEditing,
 });
 const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot } = preparationFeature;
+
+const preparationCommands = createPreparationCommands({
+  getState: () => state, isBusy: () => busy, setBusy: value => { busy = value; },
+  setState, setPrepEditing: value => { prepEditing = value; },
+  setPrepNotice: value => { prepNotice = value; }, render, submitPreparation, requestJson, API,
+  prepProducerWire, prepWorkbenchWire,
+});
+const { savePrepSlot, configureSkillOrders, createSkillInstance, deleteSkillInstance, transferSkillInstance } = preparationCommands;
+
 
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow: (...args) => replayFeature.focusEventRow(...args), htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
