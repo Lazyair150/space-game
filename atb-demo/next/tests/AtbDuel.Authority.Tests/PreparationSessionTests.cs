@@ -8,6 +8,53 @@ namespace AtbDuel.Authority.Tests;
 
 public sealed class PreparationSessionTests
 {
+    [Fact]
+    public void Preparation_slot_snapshot_is_detached_and_round_trips_the_saved_selection()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 99117UL);
+        var selection = ChooseRoster(pack, PlayerSide.Player0)[0];
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection).Accepted);
+
+        var snapshot = session.GetSelectionSnapshot(PlayerSide.Player0, 0);
+        var restored = snapshot.ToSelection();
+
+        Assert.Equal(selection.RoleId, restored.RoleId);
+        Assert.Equal(selection.CharacterInstanceId, restored.CharacterInstanceId);
+        Assert.Equal(selection.CurrentWeaponInstanceId, restored.CurrentWeaponInstanceId);
+        Assert.Equal(selection.CharacterSkillInstanceIds, restored.CharacterSkillInstanceIds);
+        Assert.Equal(selection.ArmorInstanceIds, restored.ArmorInstanceIds);
+    }
+
+    [Fact]
+    public void Preparation_view_projector_preserves_the_view_contract_without_recomputing_policy()
+    {
+        var view = PreparationSession.Create(Pack.Value, 99118UL).GetCurrentView();
+        var snapshot = new PreparationViewSnapshot(
+            view.Stage,
+            view.Revision,
+            view.ActingSeat,
+            view.Player0Locked,
+            view.Player1Locked,
+            view.DraftSlots,
+            view.RevealedSlots,
+            view.CanStartBattle,
+            view.MaxUnitsPerSide,
+            view.Battlefield,
+            view.ProtocolId,
+            view.InitialActingSeat,
+            view.SkillInventory);
+
+        var projected = PreparationViewProjector.Project(snapshot);
+
+        Assert.Equal(view.Stage, projected.Stage);
+        Assert.Equal(view.Revision, projected.Revision);
+        Assert.Equal(view.ActingSeat, projected.ActingSeat);
+        Assert.Equal(view.DraftSlots, projected.DraftSlots);
+        Assert.Equal(view.RevealedSlots, projected.RevealedSlots);
+        Assert.Equal(view.SkillInventory, projected.SkillInventory);
+    }
+
     private static readonly Lazy<ContentPackV2> Pack = new(LoadPack);
     private static readonly ShapeId Wood = new("wood");
 
