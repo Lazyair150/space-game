@@ -3435,8 +3435,8 @@ const battleFeature = createBattleFeature({
   $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
   getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, getLastSeed: () => lastSeed, statusLabels: STATUS_LABELS,
   isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay,
-  getBattleUi: () => battleUi, prepOptionContext, isAwaitingHandoff,
-  htmlEscape, roleDisplayName, weaponName,
+  getBattleUi: () => battleUi, prepOptionContext, isAwaitingHandoff, cancelAutoTick,
+  htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
 });
 const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry } = battleFeature;
 
