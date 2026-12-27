@@ -106,6 +106,7 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 - 预期资源只读预测已接入角色个体详情展示；UI 明确标记为预测，并同时展示后端版本和会话修订。
 - 准备浏览器测试改为对关键状态使用 `cache: no-store`，并在成功条件中等待库存持久化的武器实例 ID，避免只看到准备投影就误判保存成功。
 - Host 内容根目录改为按 `wwwroot/index.html` 搜索，不再要求发布目录中存在 `.csproj`；新增独立解析器和发布目录测试。
+- PreparationSession 的编译路径已开始真实拆分：聚合负责构建已验证的单位/模块编译计划并在成功后推进协议节点与 Revision；`PreparationCompiler` 负责创建 AuthoritySession、安装模块、恢复启用状态和绑定控制器。编译器不持有准备状态；模块启用状态仍逐项保留。
 - 既有 HostAssetManifest、HostApiEndpoints、LocalDuelLoop 生命周期保护和 CharacterDomain 只读视图保持不变。
 
 ## 4. 错误处理边界
