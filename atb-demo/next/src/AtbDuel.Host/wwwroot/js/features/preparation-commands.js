@@ -10,7 +10,7 @@ export function createPreparationCommands(dependencies) {
     }
     if (editor.currentWeaponInstanceId && editor.reserveWeaponInstanceId
         && editor.currentWeaponInstanceId === editor.reserveWeaponInstanceId) {
-      setPrepNotice("当前武器与备用武器必须引用两个不同的武器个体；可以使用相同武器模板的两个独立个体。";
+      setPrepNotice("当前武器与备用武器必须引用两个不同的武器个体；可以使用相同武器模板的两个独立个体。");
       render();
       return;
     }
