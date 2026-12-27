@@ -114,6 +114,44 @@ export function prepSkillLevelsText(definition) {
 // this module owns preparation-specific view composition and catalog interactions.
 export function createPreparationFeature(dependencies) {
   const { $, el, button, getState, isBusy, showPrepSurface, seatDisplayName, getPrepNotice, setPrepNotice, getPrepEditing, getPrepActiveTab, setPrepActiveTab, getPrepCompositionSubTab, setPrepCompositionSubTab, render, submitPreparation, buildCharacterCollectionPanel, buildDraftSlot, conceptOptions, conceptDescriptor, submitConceptSelection, conceptSlots, prepChannelName, prepSkillLevelsText, prepShapeName, prepLiquidName, producerOutputLabel, getPrototypeCatalogFilters, getHandoff, getLastSeed, resumeForPreparationSeat, getFormationEditing } = dependencies;
+  function prepSeatSkillInventory(prep) {
+    // 库存归当前玩家席位所有；装配宿主不负责划分库存所有权。
+    return prep.view?.skillInventory?.instances ?? [];
+  }
+
+  function prepLoadoutSummary(prep, slot) {
+    const producers = slot.producers ?? [];
+    const benches = slot.workbenches ?? [];
+    const skillCount = (slot.characterSkillInstanceIds ?? []).length
+      + (slot.currentWeaponSkillInstanceIds ?? []).length
+      + (slot.reserveWeaponSkillInstanceIds ?? []).length;
+    const parts = [`生产器 ${producers.length}`, `工作台 ${benches.length}`, `技能实例 ${skillCount}`];
+    const line = `整备：${parts.join(" · ")}`;
+    const detail = producers.map((item) => item.definition?.definitionId).concat(benches.map((item) => item.definition?.definitionId)).filter(Boolean);
+    return { line, detail };
+  }
+
+  function prepWeaponDefinition(prep, id) {
+    return (prep.weapons ?? []).find((weapon) => weapon.id === id) ?? null;
+  }
+
+  function prepExclusiveSkillRoles(prep, definitionId) {
+    const skill = (prep.skills ?? []).find((item) => item.id === definitionId);
+    return Array.isArray(skill?.exclusiveRoleIds) ? skill.exclusiveRoleIds : [];
+  }
+
+  function prepExclusiveRoleNames(prep, roleIds) {
+    return (roleIds ?? []).map((id) => {
+      const role = (prep.roles ?? []).find((item) => item.id === id);
+      return role ? `${role.name}（${id}）` : id;
+    });
+  }
+
+  function prepExclusiveSkillsForRole(prep, role) {
+    return (prep.skills ?? []).filter((skill) =>
+      Array.isArray(skill.exclusiveRoleIds) && skill.exclusiveRoleIds.includes(role?.id));
+  }
+
   function absentBox(label) {
     return el("div", "absent-state", label);
   }
@@ -721,5 +759,5 @@ function renderPreparation() {
   root.appendChild(el("div", "prep-notice", `未识别的准备协议节点：${stage}`));
 }
 
-  return { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot };
+  return { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot, prepSeatSkillInventory, prepLoadoutSummary, prepWeaponDefinition, prepExclusiveSkillRoles, prepExclusiveRoleNames, prepExclusiveSkillsForRole };
 }
