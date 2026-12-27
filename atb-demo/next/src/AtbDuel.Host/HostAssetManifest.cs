@@ -66,9 +66,9 @@ internal sealed record HostAssetManifest(
         {
             var relativePath = Path.GetRelativePath(webRoot, path).Replace(Path.DirectorySeparatorChar, '/');
             hash.AppendData(Encoding.UTF8.GetBytes(relativePath));
-            hash.AppendData([0]);
+            hash.AppendData(new byte[] { 0 });
             hash.AppendData(File.ReadAllBytes(path));
-            hash.AppendData([0]);
+            hash.AppendData(new byte[] { 0 });
         }
 
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
