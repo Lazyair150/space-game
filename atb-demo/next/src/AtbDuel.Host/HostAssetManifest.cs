@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 
 namespace AtbDuel.Host;
 
@@ -22,7 +23,7 @@ internal sealed record HostAssetManifest(
 
         return new HostAssetManifest(
             indexPath,
-            HashFile(appJsPath),
+            HashJavaScriptAssets(webRoot),
             HashFile(stylesCssPath));
     }
 
@@ -51,6 +52,25 @@ internal sealed record HostAssetManifest(
         }
     }
 
+
+    private static string HashJavaScriptAssets(string webRoot)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var scriptPaths = Directory.EnumerateFiles(webRoot, "*.js", SearchOption.AllDirectories)
+            .OrderBy(path => Path.GetRelativePath(webRoot, path), StringComparer.Ordinal)
+            .ToArray();
+
+        foreach (var path in scriptPaths)
+        {
+            var relativePath = Path.GetRelativePath(webRoot, path).Replace(Path.DirectorySeparatorChar, '/');
+            hash.AppendData(Encoding.UTF8.GetBytes(relativePath));
+            hash.AppendData([0]);
+            hash.AppendData(File.ReadAllBytes(path));
+            hash.AppendData([0]);
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
 
     private static string HashFile(string path) =>
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
