@@ -144,8 +144,8 @@ try {
   console.log("Prototype catalog search and category filters passed: " + JSON.stringify(prototypeCatalog));
 
   const orderIdentity = await evaluate(`(() => {
-    const first = prepNewOrderId([]);
-    const nextAfterDeletion = prepNewOrderId([]);
+    const first = window.__ATB_TEST_HOOKS__.prepNewOrderId([]);
+    const nextAfterDeletion = window.__ATB_TEST_HOOKS__.prepNewOrderId([]);
     return { first, nextAfterDeletion };
   })()`);
   if (!orderIdentity.first.startsWith("order-") || orderIdentity.first === orderIdentity.nextAfterDeletion) {
