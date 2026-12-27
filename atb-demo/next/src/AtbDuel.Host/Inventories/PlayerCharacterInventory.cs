@@ -14,6 +14,9 @@ internal sealed class PlayerCharacterInventory
     public void Add(PlayerOwnedCharacterProfile character)
         => Records.Add(character.CharacterInstanceId, character);
 
+    public bool TryAdd(PlayerOwnedCharacterProfile character)
+        => Records.TryAdd(character.CharacterInstanceId, character);
+
     public void Replace(PlayerOwnedCharacterProfile character)
         => Records[character.CharacterInstanceId] = character;
 
