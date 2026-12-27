@@ -41,7 +41,7 @@ public sealed class HostAssetManifestTests
 
         try
         {
-            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html></html>");
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script type=\\"module\\" src=\\"/app.js\\"></script></html>");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
 
