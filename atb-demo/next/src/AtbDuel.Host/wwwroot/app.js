@@ -2509,16 +2509,6 @@ async function togglePublicView() {
 }
 
 
-const battleFeature = createBattleFeature({
-  $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
-  getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, getLastSeed: () => lastSeed, statusLabels: STATUS_LABELS,
-  isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay,
-  getBattleUi: () => battleUi, isAwaitingHandoff, cancelAutoTick,
-  htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
-  describeDamagePanel, lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor,
-  findSkillOrderInstance,
-});
-const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel, resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = battleFeature;
 
 const preparationFeature = createPreparationFeature({
   $, el, button, getState: () => state, isBusy: () => busy, showPrepSurface,
@@ -2551,6 +2541,17 @@ const domainFeature = createDomainFeature({
   eventLabels: EVENT_LABELS,
 });
 const { renderEvents, renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
+
+const battleFeature = createBattleFeature({
+  $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
+  getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, getLastSeed: () => lastSeed, statusLabels: STATUS_LABELS,
+  isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay,
+  getBattleUi: () => battleUi, isAwaitingHandoff, cancelAutoTick,
+  htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
+  describeDamagePanel, lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor,
+  findSkillOrderInstance,
+});
+const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel, resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = battleFeature;
 
 const replayFeature = createReplayFeature({
   API,
