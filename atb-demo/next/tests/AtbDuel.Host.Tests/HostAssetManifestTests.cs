@@ -74,6 +74,33 @@ public sealed class HostAssetManifestTests
     }
 
     [Fact]
+    public void Application_hash_changes_when_an_imported_module_changes()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), "atb-host-assets-" + Guid.NewGuid().ToString("N"));
+        var moduleRoot = Path.Combine(webRoot, "js", "core");
+        Directory.CreateDirectory(moduleRoot);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script type=\"module\" src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></html>");
+            File.WriteAllText(Path.Combine(webRoot, "app.js"), "import { API } from '/js/core/host-api.js';");
+            File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
+            var modulePath = Path.Combine(moduleRoot, "host-api.js");
+            File.WriteAllText(modulePath, "export const API = { state: '/api/state' };");
+
+            var firstHash = HostAssetManifest.Load(webRoot).AppJsSha256;
+            File.WriteAllText(modulePath, "export const API = { state: '/api/changed' };");
+            var secondHash = HostAssetManifest.Load(webRoot).AppJsSha256;
+
+            Assert.NotEqual(firstHash, secondHash);
+        }
+        finally
+        {
+            Directory.Delete(webRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Load_returns_hashes_for_a_complete_web_asset_set()
     {
         var webRoot = Path.Combine(Path.GetTempPath(), "atb-host-assets-" + Guid.NewGuid().ToString("N"));
@@ -84,6 +111,9 @@ public sealed class HostAssetManifestTests
             File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script type=\"module\" src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></html>");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
+
+            Directory.CreateDirectory(Path.Combine(webRoot, "js", "core"));
+            File.WriteAllText(Path.Combine(webRoot, "js", "core", "host-api.js"), "export const API = {};");
 
             var manifest = HostAssetManifest.Load(webRoot);
 
