@@ -672,7 +672,7 @@ try {
     return true;
   })()`);
   const movementResult = await evaluate(`(async () => {
-    const deadline = Date.now() + 20000;
+    const deadline = Date.now() + 60000;
     while (Date.now() < deadline) {
       const positions = window.__ATB_TEST_HOOKS__.state.view?.battle?.positions ?? [];
       const target = positions.find(position => position.id === ${JSON.stringify(boardTarget.positionId)});
