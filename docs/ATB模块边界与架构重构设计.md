@@ -1,0 +1,137 @@
+# ATB 模块边界与架构重构设计
+
+> 状态：设计已确定，分阶段实施中。本文不是“拆文件任务清单”；每次迁移必须同时证明职责归属、依赖方向、状态所有权和行为等价。
+
+## 1. 架构决策
+
+ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 六边形架构（Ports and Adapters）**作为主结构，并在应用层使用明确的命令/查询分离（CQRS-lite）。
+
+不引入微服务，不为追求架构名词增加容器、消息总线或 DI 框架，也不把所有逻辑搬进通用 Manager/Coordinator。ATB 当前是单进程游戏 Host；模块化单体能保留事务边界和调试便利，同时让领域、用例、持久化、HTTP 和浏览器展示各自独立演进。
+
+### 1.1 依赖规则
+
+依赖只能朝向稳定的业务抽象：
+
+- **Domain**：表达角色个体、资源域、准备阶段、装配与规则；不依赖 HTTP、文件系统、浏览器 DOM 或具体 V3 适配器。
+- **Application**：编排一个完整用例；依赖领域模型和端口，不直接操作 HTTP/DOM，也不自行拼 JSON 文件。
+- **Ports**：定义持久化、资源后端、时钟/ID 等外部能力的契约。
+- **Adapters**：Host HTTP、JSON 文件存储、V3 资源后端、浏览器 API 等具体实现。
+- **Presentation**：只消费只读投影并发送命令；不持有第二份权威领域状态。
+
+禁止反向依赖：Domain 不引用 Host；Authority 不引用 Host 的 JSON 存储实现；浏览器不能自行推导并写回领域事实；V3 适配器不能成为 ATB 角色/组合规则的拥有者。
+
+### 1.2 一个状态只能有一个权威拥有者
+
+- 角色个体身份、Profile 与组合关系由角色库存聚合持有。
+- 技能/武器/护甲个体库存由库存聚合持有；角色装配仅保存引用。
+- 准备阶段的部署、装配、阵位、锁定与 Revision 由 PreparationSession 聚合持有。
+- 战斗运行状态由 AuthoritySession 持有。
+- CharacterDomain 持有角色资源域内部模块、资源后端句柄和领域事件。
+- LocalDuelLoop 只串行化 Host 命令并管理生命周期；不成为新的领域状态源。
+- 前端只保存交互状态和最近一次服务端投影，不缓存可写的角色/战斗事实。
+
+## 2. 四个膨胀单元的真实职责与目标边界
+
+### 2.1 LocalDuelService（当前约 1,812 行）
+
+**当前问题不是单纯行数多，而是应用编排、角色库存用例、准备流程、战斗命令、转录导入导出和回放重建共用一个可变状态对象。** 这些职责有不同的变化原因：HTTP/Host 用例变化、准备协议变化、库存 schema 变化、转录格式变化不应迫使同一类一起修改。
+
+目标结构：
+
+- `HostSessionCoordinator`：唯一会话状态所有者，负责会话创建/重置/切换、席位、概念选择和生命周期；由现有 LocalDuelLoop 串行调用。
+- `CharacterCollectionApplicationService`：角色/武器/护甲/技能的用例编排；只通过角色库存端口提交变更。
+- `PreparationApplicationService`：创建准备会话、恢复个体库存、处理准备命令、锁定与揭示。
+- `BattleApplicationService`：战斗意图、草稿、AI 推进、交接和只读战斗投影。
+- `TranscriptService`：导出、校验、回放、重建和导入；回放使用隔离的候选会话，只有摘要验证成功后才由会话协调器接管。
+- `HostStateProjector`：把应用状态映射成 Host DTO；不执行状态变更。
+
+约束：这些服务不得各自保存同一份可变 `_session`、`_preparation` 或库存副本。共享会话状态由一个 Session Context/聚合拥有，应用服务通过受控操作访问；跨用例操作仍在同一串行边界中完成。禁止把 LocalDuelService 改名成另一个更大的 Manager。
+
+迁移顺序：先抽取只读投影与纯转录校验，再抽取转录重放，再拆库存/准备/战斗用例，最后把 LocalDuelService 降为兼容门面并删除重复状态。
+
+### 2.2 PlayerCharacterCollectionStore（当前约 1,436 行）
+
+**当前问题是单个 Store 同时承担聚合不变量、多个库存子域、schema 迁移、磁盘读写、归档保护和启动种子数据。** 角色、武器、护甲、技能的业务不变量不同；持久化格式变化也不应改变业务规则。
+
+目标结构：
+
+- `PlayerCollection`（聚合根）：持有角色个体、角色组合、席位库存引用；负责跨库存不变量与原子操作。
+- `CharacterIndividualRepository`：角色个体身份、Profile、归属迁移。
+- `EquipmentInventory`：武器/护甲实例与实例 Profile。
+- `SkillInventory`：技能实例、席位库存、角色/武器安装引用及唯一持有约束。
+- `PlayerCollectionDocument`：纯持久化 DTO，只描述 schema，不承载业务行为。
+- `PlayerCollectionFileAdapter`：JSON 序列化、schema 升级、原子写入、备份/归档与损坏档案保护。
+- `PlayerCollectionMigrator`：按 schema 版本逐级迁移，迁移结果先验证再替换正式档案。
+
+关键事务规则：组合更新必须在一次聚合操作中验证角色、武器和技能引用；持久化写失败时不能让内存状态与磁盘状态静默分叉。先构造候选状态/文档，校验通过后原子替换文件和内存快照。跨进程文件锁另列为部署风险，不以进程内 lock 冒充跨进程一致性。
+
+迁移顺序：抽取 document/migrator 与文件适配器（保留旧 Store API），再把三个库存子域变成独立内部组件，最后由聚合根协调原子操作。不能让三个新 Store 分别直接写同一 JSON 文件。
+
+### 2.3 PreparationSession（当前约 1,679 行）
+
+**它是领域聚合，不应被拆成一组能绕过它的无约束服务。** 当前聚合同时处理命令规则、视图投影、技能分配解析、装配验证和最终编译；应保留聚合根的权威状态和不变量，把纯计算移出。
+
+目标结构：
+
+- `PreparationSession`：只拥有准备状态、Revision、锁定状态及领域命令；所有写操作仍经聚合根。
+- `PreparationViewProjector`：从不可变的 `PreparationSnapshot` 生成当前席位/拥有者/公开视图。
+- `PreparationLoadoutValidator`：纯函数式校验武器、护甲、生产器、工作台和技能安装引用。
+- `SkillOrderResolver`：把技能订单配置解析成规范化分配结果；不直接修改聚合状态。
+- `PreparationCompiler`：将已锁定的不可变快照编译为 AuthoritySession；不读取正在变化的聚合内部集合。
+- `PreparationSnapshot`：聚合在投影/编译边界输出的只读快照，防止协作者拿到内部 Dictionary/Array。
+
+所有命令继续检查席位、Revision、锁定状态和状态迁移；编译必须一次性消费已锁定快照。投影和编译失败不得部分修改准备状态。
+
+迁移顺序：先引入 Snapshot 并把视图构建移到 projector；再抽取纯验证/解析；最后抽取编译器。不要先把类改成 partial 以隐藏行数，也不要允许 projector/compiler 反向改写聚合。
+
+### 2.4 浏览器 app.js（当前约 5,243 行）
+
+**当前问题是单个脚本同时充当 API 客户端、应用状态容器、战斗视图、准备工作台、角色资源域展示、事件/回放视图和 DOM 组件库。** 这让功能边界和状态更新路径无法独立测试。
+
+目标结构（原生 ES Modules，不新增前端框架）：
+
+- `app.js`：组合根，装配 store、API 和页面功能；不放业务渲染细节。
+- `core/api/host-api.js`：唯一 HTTP 客户端，统一 JSON、错误和 no-store 策略。
+- `core/state/app-store.js`：保存服务端投影与少量 UI 状态，提供订阅/更新；不复制领域规则。
+- `features/preparation/`：准备工作台、角色个体编辑、装备/技能/资源配置。
+- `features/battle/`：战斗投影、行动、回合和战斗控制。
+- `features/domain/`：个体资源域、订单读数、预期资源、领域事件。
+- `features/replay/`：会话转录、回放和导入导出。
+- `shared/dom/` 与 `shared/format/`：可复用 DOM 构建和纯格式化函数。
+
+页面模块通过显式参数接收 root、store 和 API，不依赖隐式全局变量。API 响应只更新 store；模块订阅后重新渲染自己负责的区域。迁移先保持旧入口兼容，按功能簇搬迁并建立模块测试，再把 index.html 改为 `type="module"`。不采用“一次拆成几十个文件”的大爆炸提交。
+
+## 3. 本轮已落地的相关增量
+
+- 预期资源只读预测已接入角色个体详情展示；UI 明确标记为预测，并同时展示后端版本和会话修订。
+- 准备浏览器测试改为对关键状态使用 `cache: no-store`，并在成功条件中等待库存持久化的武器实例 ID，避免只看到准备投影就误判保存成功。
+- Host 内容根目录改为按 `wwwroot/index.html` 搜索，不再要求发布目录中存在 `.csproj`；新增独立解析器和发布目录测试。
+- 既有 HostAssetManifest、HostApiEndpoints、LocalDuelLoop 生命周期保护和 CharacterDomain 只读视图保持不变。
+
+## 4. 错误处理边界
+
+不照搬“把所有 InvalidOperationException 全局映射为 409”的中间件。InvalidOperationException 既可能代表客户端阶段冲突，也可能是内部不变量被破坏。只有明确的业务冲突异常映射 409；参数/契约错误映射 400；未知异常保留 500 并记录错误。当前端点级显式映射先保留，后续在用例层引入有类型的 `HostConflictException` / `HostRequestException` 后再集中映射。
+
+## 5. 重构验收标准
+
+每个迁移切片必须满足：
+
+1. 行为等价：现有业务流程、转录确定性、个体归属和资源不变量不回退。
+2. 状态唯一：不能出现两个组件同时拥有并可写同一份权威状态。
+3. 依赖方向正确：领域层不依赖 Host/HTTP/文件系统；UI 不自行推导权威资源状态。
+4. 可独立验证：每个新协作者有针对性单元测试；跨模块行为有 Host/浏览器 E2E。
+5. 失败原子性：命令失败、编译失败、写盘失败不留下半提交状态。
+6. 可观察性：CI 结果、迁移报告和剩余风险可追溯。
+
+行数只作为预警，不作为通过条件。目标是职责和状态边界可解释、依赖可替换、变化可局部化；不以“所有文件小于 N 行”作为架构质量证明。
+
+## 6. 实施顺序
+
+1. 完成另一方案的优点吸收与回归测试。
+2. 建立 PreparationSnapshot 和只读 projector，作为第一条领域拆分垂直切片。
+3. 抽取角色库存的 document/migration/file adapter，锁定持久化事务边界。
+4. 抽取 LocalDuelService 的 transcript replay 与只读 projection，再拆用例编排。
+5. 将 app.js 逐个功能簇迁移到原生 ES Modules。
+6. 每一阶段跑对应单测、Host HTTP/E2E 和完整 CI；阶段结束更新本文与复审报告。
+
+任何阶段若发现旧代码依赖尚未被理解，不得用“先复制过去再说”的方式推进；先补调用链与行为测试。
