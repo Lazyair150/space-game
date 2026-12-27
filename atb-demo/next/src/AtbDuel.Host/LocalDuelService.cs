@@ -620,72 +620,26 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(transcript);
         lock (_gate)
         {
-            if (_fixtureMode)
-            {
-                throw new InvalidOperationException("Transcript import is not available in fixture mode.");
-            }
-
-            if (!string.Equals(transcript.Format, TranscriptFormat, StringComparison.Ordinal))
-            {
-                throw new ArgumentException($"Unsupported transcript format '{transcript.Format}'.");
-            }
-
-            if (!string.Equals(transcript.ApiVersion, AtbDuelApi.Version, StringComparison.Ordinal))
-            {
-                throw new ArgumentException(
-                    $"Transcript API version '{transcript.ApiVersion}' does not match host '{AtbDuelApi.Version}'.");
-            }
-
-            var meta = _content.ToMeta();
-            if (!string.Equals(transcript.ContentVersion, meta.ContentVersion, StringComparison.Ordinal)
-                || !string.Equals(transcript.ContentHash, _content.ContentHash, StringComparison.Ordinal))
-            {
-                throw new ArgumentException("Transcript content version/hash does not match this host.");
-            }
-
-            if (transcript.HotSeat != _hotSeat)
-            {
-                throw new ArgumentException(
-                    $"Transcript was recorded with hotSeat={transcript.HotSeat}, but this host is hotSeat={_hotSeat}.");
-            }
-
-            if (transcript.Operations is null)
-            {
-                throw new ArgumentException("Transcript operations are required.");
-            }
-
-            using var replay = new LocalDuelService(
+            return LocalDuelReplayUseCases.ImportTranscript(
+                transcript,
+                _fixtureMode,
+                _hotSeat,
                 _content,
-                fixtureMode: false,
-                hotSeat: transcript.HotSeat,
-                initialSeed: transcript.Seed,
-                suppressCollectionWrites: true);
-            replay._transcript.BeginReplay();
-            replay.RestoreStartingCollectionState(transcript.Operations);
-            try
-            {
-                for (var index = 0; index < transcript.Operations.Count; index++)
-                {
-                    var operation = transcript.Operations[index]
-                        ?? throw new ArgumentException($"Transcript operation {index} is null.");
-                    ReplayTranscriptOperation(replay, operation, index);
-                }
-
-                var digest = replay._session?.ExportReplayDigest()
-                    ?? throw new InvalidOperationException("Transcript did not reach a battle session.");
-                if (!string.Equals(digest, transcript.Digest, StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException("Transcript digest mismatch: reconstructed battle differs from the recording.");
-                }
-
-                AdoptSessionFrom(replay);
-                _transcript.ReplaceOperations(transcript.Operations);
-                return Snapshot();
-            }
-            finally
-            {
-                replay._transcript.EndReplay();
-            }
+                TranscriptFormat,
+                replay => new LocalDuelService(
+                    _content,
+                    fixtureMode: false,
+                    hotSeat: replay.HotSeat,
+                    initialSeed: replay.Seed,
+                    suppressCollectionWrites: true),
+                replay => replay._transcript.BeginReplay(),
+                (replay, operations) => replay.RestoreStartingCollectionState(operations),
+                ReplayTranscriptOperation,
+                replay => replay._session?.ExportReplayDigest(),
+                AdoptSessionFrom,
+                operations => _transcript.ReplaceOperations(operations),
+                replay => replay._transcript.EndReplay(),
+                Snapshot);
         }
     }
 
