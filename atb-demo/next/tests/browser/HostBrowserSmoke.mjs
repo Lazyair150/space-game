@@ -112,10 +112,9 @@ console.log("Independent battlefield positions verified: " + positions.map(posit
    }
  }
  console.log("Viewer privacy and causality verified: " + publicUnits.length + " public units, " + viewerEvents.length + " contiguous viewer events.");
-const appSource = fetchedAssetBytes.toString("utf8");
-const resourceVisualStart = appSource.indexOf("const RESOURCE_SHAPE_VISUALS");
-const resourceVisualEnd = appSource.indexOf("function resourceLiquidClass", resourceVisualStart);
-const resourceVisualSource = appSource.slice(resourceVisualStart, resourceVisualEnd);
+const resourceVisualStart = domainModuleSource.indexOf("const RESOURCE_SHAPE_VISUALS");
+const resourceVisualEnd = domainModuleSource.indexOf("function resourceLiquidClass", resourceVisualStart);
+const resourceVisualSource = domainModuleSource.slice(resourceVisualStart, resourceVisualEnd);
 if (resourceVisualStart < 0 || resourceVisualEnd < 0 ||
     !resourceVisualSource.includes('color: "var(--accent)"') ||
     !resourceVisualSource.includes('color: "var(--muted)"') ||
