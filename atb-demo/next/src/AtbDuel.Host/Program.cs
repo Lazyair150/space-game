@@ -59,6 +59,7 @@ var webRoot = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 var webAssets = HostAssetManifest.Load(webRoot);
 var indexPath = webAssets.IndexPath;
 var appJsSha256 = webAssets.AppJsSha256;
+var appModulesSha256 = webAssets.AppModulesSha256;
 var stylesCssSha256 = webAssets.StylesCssSha256;
 var hostAssemblyPath = typeof(Program).Assembly.Location;
 var hostAssemblySha256 = HashFile(hostAssemblyPath);
@@ -68,7 +69,7 @@ app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
     var html = File.ReadAllText(indexPath)
-        .Replace("__ATBDUEL_APP_HASH__", appJsSha256, StringComparison.Ordinal)
+        .Replace("__ATBDUEL_APP_HASH__", appModulesSha256, StringComparison.Ordinal)
         .Replace("__ATBDUEL_CSS_HASH__", stylesCssSha256, StringComparison.Ordinal);
     return Results.Content(html, "text/html; charset=utf-8");
 });
@@ -80,6 +81,7 @@ app.MapGet("/api/build", (HttpContext context) =>
 {
     buildId,
     appJsSha256,
+    appModulesSha256,
     stylesCssSha256,
     hostAssemblySha256,
     contentRoot = builder.Environment.ContentRootPath,
