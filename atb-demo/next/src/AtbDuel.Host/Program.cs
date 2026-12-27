@@ -29,6 +29,10 @@ var hotSeatMode = string.Equals(
     Environment.GetEnvironmentVariable(LocalDuelService.HotSeatModeEnvironmentVariable),
     "1",
     StringComparison.Ordinal);
+var testHooksEnabled = string.Equals(
+    Environment.GetEnvironmentVariable("ATBDUEL_HOST_TEST_HOOKS"),
+    "1",
+    StringComparison.Ordinal);
 
 builder.Services.AddSingleton(hostContent);
 builder.Services.AddSingleton(serviceProvider => new LocalDuelLoop(
@@ -71,7 +75,7 @@ app.MapGet("/", (HttpContext context) =>
     var html = File.ReadAllText(indexPath)
         .Replace("__ATBDUEL_APP_HASH__", appModulesSha256, StringComparison.Ordinal)
         .Replace("__ATBDUEL_CSS_HASH__", stylesCssSha256, StringComparison.Ordinal)
-        .Replace("__ATBDUEL_TEST_HOOKS__", fixtureMode ? "true" : "false", StringComparison.Ordinal);
+        .Replace("__ATBDUEL_TEST_HOOKS__", testHooksEnabled ? "true" : "false", StringComparison.Ordinal);
     return Results.Content(html, "text/html; charset=utf-8");
 });
 
