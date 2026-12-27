@@ -139,6 +139,7 @@ function renderBoard() {
 }
 
   function renderResultPanel() {
+    const state = getState();
     const panel = $("resultPanel");
     if (!panel) return;
     const view = state.view;
@@ -148,7 +149,7 @@ function renderBoard() {
     const battle = view.battle;
     $("resultTitle").textContent = "对局结束";
     const digest = state.replayDigest ? ` · 回放摘要 ${String(state.replayDigest).slice(0, 16)}…` : "";
-    $("resultText").textContent = `结果 ${battle.outcome ?? "—"} · 第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? lastSeed ?? "—"}${digest}`;
+    $("resultText").textContent = `结果 ${battle.outcome ?? "—"} · 第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? getLastSeed() ?? "—"}${digest}`;
   }
 
   return { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel };
