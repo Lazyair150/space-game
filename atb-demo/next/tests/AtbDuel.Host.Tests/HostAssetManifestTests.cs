@@ -41,7 +41,7 @@ public sealed class HostAssetManifestTests
 
         try
         {
-            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script type=\\"module\\" src=\\"/app.js\\"></script></html>");
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), """<html><script type="module" src="/app.js"></script></html>""");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
 
@@ -88,9 +88,9 @@ public sealed class HostAssetManifestTests
             var modulePath = Path.Combine(moduleRoot, "host-api.js");
             File.WriteAllText(modulePath, "export const API = { state: '/api/state' };");
 
-            var firstHash = HostAssetManifest.Load(webRoot).AppJsSha256;
+            var firstHash = HostAssetManifest.Load(webRoot).AppModulesSha256;
             File.WriteAllText(modulePath, "export const API = { state: '/api/changed' };");
-            var secondHash = HostAssetManifest.Load(webRoot).AppJsSha256;
+            var secondHash = HostAssetManifest.Load(webRoot).AppModulesSha256;
 
             Assert.NotEqual(firstHash, secondHash);
         }
@@ -119,6 +119,7 @@ public sealed class HostAssetManifestTests
 
             Assert.Equal(Path.Combine(webRoot, "index.html"), manifest.IndexPath);
             Assert.Equal(64, manifest.AppJsSha256.Length);
+            Assert.Equal(64, manifest.AppModulesSha256.Length);
             Assert.Equal(64, manifest.StylesCssSha256.Length);
         }
         finally
