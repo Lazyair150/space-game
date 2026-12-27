@@ -244,14 +244,14 @@ function renderBoard() {
       for (const [key, value] of entries) { const row = el("div", "telemetry-row"); row.appendChild(el("span", "", mapper(key))); row.appendChild(el("b", "", value)); details.appendChild(row); }
       root.appendChild(details);
     };
-    appendBreakdown("事件类型分布", report.eventsByKind, (key) => EVENT_LABELS[key] ?? key);
+    appendBreakdown("事件类型分布", report.eventsByKind, (key) => eventLabels[key] ?? key);
     appendBreakdown("执行动作分布", report.actionsByKind);
     appendBreakdown("订单结果分布", report.orderOutcomes, (key) => orderStageLabel(key));
     const concepts = el("details", "telemetry-breakdown");
     concepts.appendChild(el("summary", "", "本局概念签名"));
     const ids = state?.concepts?.ids ?? {};
     const signatures = state?.concepts?.signatures ?? {};
-    for (const slot of CONCEPT_SLOTS) {
+    for (const slot of conceptSlots) {
       const row = el("div", "telemetry-row");
       row.appendChild(el("span", "", `${slot.label} · ${ids[slot.id] ?? "—"}`));
       row.appendChild(el("code", "", signatures[slot.id] ?? "—"));
