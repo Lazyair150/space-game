@@ -242,36 +242,17 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            if (_hotSeat && seat != _activeSeat)
-            {
-                throw new InvalidOperationException(
-                    $"Hot-seat authority is assigned to {_activeSeat}, not {seat}.");
-            }
-
-            var session = RequireBattleSession();
-            var envelope = new IntentEnvelope
-            {
-                IntentId = $"host-{SeatTag(seat)}-{++_intentCounter}",
-                ApiVersion = AtbDuelApi.Version,
-                Kind = request.Kind,
-                ExpectedRevision = session.Revision,
-                PlayerSlot = seat,
-                Plan = request.Plan,
-                UnitId = request.UnitId,
-                NewTarget = request.NewTarget,
-            };
-            var ack = session.SubmitIntent(seat, envelope);
-            if (ack.Accepted)
-            {
-                _transcript.RecordIntent(seat, request.Kind, request.Plan, request.UnitId, request.NewTarget);
-                _draftId = null;
-                if (!_hotSeat && !_transcript.Suppress)
-                {
-                    DriveAi();
-                }
-            }
-
-            return new HostIntentResponse(ack, Snapshot());
+            return LocalDuelBattleUseCases.Submit(
+                RequireBattleSession(),
+                seat,
+                _hotSeat,
+                _activeSeat,
+                request,
+                _transcript,
+                () => $"host-{SeatTag(seat)}-{++_intentCounter}",
+                draftId => _draftId = draftId,
+                DriveAi,
+                Snapshot);
         }
     }
 
@@ -355,63 +336,16 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            var session = RequireBattleSession();
-            if (request.Operation is not { } operation)
-            {
-                throw new ArgumentException("A draft operation is required.", nameof(request));
-            }
-
-            var draftId = request.DraftId ?? _draftId;
-            if (operation != HostDraftOperation.Open && string.IsNullOrWhiteSpace(draftId))
-            {
-                return Reject(operation, HostDraftRejectCode.MalformedRequest);
-            }
-
-            switch (operation)
-            {
-                case HostDraftOperation.Open:
-                    return MapDraftResult(operation, session.OpenActionDraft(_activeSeat));
-
-                case HostDraftOperation.AppendStep:
-                    return MapDraftResult(
-                        operation,
-                        session.TryAppendActionDraftStep(_activeSeat, draftId!, request.Step!));
-
-                case HostDraftOperation.Rollback:
-                    if (request.Depth is not { } depth)
-                    {
-                        return Reject(operation, HostDraftRejectCode.MalformedRequest);
-                    }
-
-                    return MapDraftResult(
-                        operation,
-                        session.RollbackActionDraft(_activeSeat, draftId!, depth));
-
-                case HostDraftOperation.Cancel:
-                    var cancelled = session.CancelActionDraft(_activeSeat, draftId!);
-                    if (cancelled.Accepted)
-                    {
-                        _draftId = null;
-                    }
-
-                    return MapDraftResult(operation, cancelled);
-
-                case HostDraftOperation.View:
-                    var view = session.GetActionDraftView(_activeSeat, draftId!);
-                    if (view is null)
-                    {
-                        return Reject(operation, HostDraftRejectCode.DraftNotOpen);
-                    }
-
-                    _draftId = view.DraftId;
-                    return new HostDraftResponse(operation, true, null, null, null, Snapshot());
-
-                case HostDraftOperation.Confirm:
-                    return ConfirmDraft(operation, draftId!);
-
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(request), operation, "Unknown draft operation.");
-            }
+            return LocalDuelBattleUseCases.ApplyDraft(
+                request,
+                RequireBattleSession(),
+                _activeSeat,
+                _draftId,
+                draftId => _draftId = draftId,
+                MapDraftResult,
+                Reject,
+                (operation, draftId) => ConfirmDraft(operation, draftId),
+                Snapshot);
         }
     }
 
