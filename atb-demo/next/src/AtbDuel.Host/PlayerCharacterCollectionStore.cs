@@ -124,9 +124,9 @@ internal sealed class PlayerCharacterCollectionStore
     {
         ArgumentNullException.ThrowIfNull(content);
         var copy = new PlayerCharacterCollectionStore(content, persistent: false, suppressWrites: true);
-        copy._characterInventory.Records.Clear();
+        copy._characterInventory.Clear();
         foreach (var pair in _characterInventory.Records)
-            copy._characterInventory.Records.Add(pair.Key, pair.Value);
+            copy._characterInventory.Add(pair.Value);
         foreach (var pair in _characterCompositions.Selections)
             copy._characterCompositions.Selections.Add(pair.Key, pair.Value);
         foreach (var pair in _skillInventory.Inventories)
@@ -147,7 +147,7 @@ internal sealed class PlayerCharacterCollectionStore
 
     public bool TryGet(PlayerSide owner, string characterInstanceId, out PlayerOwnedCharacterProfile character)
     {
-        if (_characterInventory.Records.TryGetValue(characterInstanceId, out var found) && found.Owner == owner)
+        if (_characterInventory.TryGet(characterInstanceId, out var found) && found.Owner == owner)
         {
             character = WithComposition(found);
             return true;
@@ -161,7 +161,7 @@ internal sealed class PlayerCharacterCollectionStore
     {
         if (from == to)
             throw new ArgumentException("A character transfer must target the other seat.", nameof(to));
-        if (!_characterInventory.Records.TryGetValue(characterInstanceId, out var character))
+        if (!_characterInventory.TryGet(characterInstanceId, out var character))
             throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist.");
         if (character.Owner == to)
             return character;
@@ -184,7 +184,7 @@ internal sealed class PlayerCharacterCollectionStore
             ArmorInstanceIds = [],
         };
         var transferred = character with { Owner = to, Loadout = null };
-        _characterInventory.Records[characterInstanceId] = transferred;
+        _characterInventory.Replace(transferred);
         if (transferredComposition is null)
             _characterCompositions.Selections.Remove(characterInstanceId);
         else
@@ -195,7 +195,7 @@ internal sealed class PlayerCharacterCollectionStore
         }
         catch
         {
-            _characterInventory.Records[characterInstanceId] = character;
+            _characterInventory.Replace(character);
             if (previousComposition is null) _characterCompositions.Selections.Remove(characterInstanceId);
             else _characterCompositions.Selections[characterInstanceId] = previousComposition;
             throw;
@@ -328,7 +328,7 @@ internal sealed class PlayerCharacterCollectionStore
     // 不表示技能库存由该角色拥有或按角色拆分。
     public bool TryGetCharacterSkillLibrary(string characterInstanceId, out SkillLibrary library)
     {
-        if (_characterInventory.Records.TryGetValue(characterInstanceId, out var character))
+        if (_characterInventory.TryGet(characterInstanceId, out var character))
         {
             library = GetSkillInventory(character.Owner);
             return true;
@@ -339,7 +339,7 @@ internal sealed class PlayerCharacterCollectionStore
 
     public void SaveCharacterSkillLibrary(string characterInstanceId, SkillLibrary library)
     {
-        if (!_characterInventory.Records.TryGetValue(characterInstanceId, out var character))
+        if (!_characterInventory.TryGet(characterInstanceId, out var character))
             throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist in the collection.");
         SaveSkillInventory(character.Owner, library);
     }
@@ -350,7 +350,7 @@ internal sealed class PlayerCharacterCollectionStore
     /// </summary>
     public bool IsSkillInstanceUniquelyHeldBy(string characterInstanceId, SkillInstanceId skillInstanceId)
     {
-        return _characterInventory.Records.TryGetValue(characterInstanceId, out var character)
+        return _characterInventory.TryGet(characterInstanceId, out var character)
             && _skillInventory.Inventories[character.Owner].Count(instance => instance.Id == skillInstanceId) == 1;
     }
 
@@ -359,7 +359,7 @@ internal sealed class PlayerCharacterCollectionStore
 
     public void RemoveSkillInstance(string characterInstanceId, SkillInstanceId skillInstanceId)
     {
-        if (!_characterInventory.Records.TryGetValue(characterInstanceId, out var character))
+        if (!_characterInventory.TryGet(characterInstanceId, out var character))
             throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist in the collection.");
         RemoveSkillInstance(character.Owner, skillInstanceId);
     }
@@ -377,7 +377,7 @@ internal sealed class PlayerCharacterCollectionStore
         _skillInventory.Inventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
         foreach (var pair in _characterCompositions.Selections.ToArray())
         {
-            if (!_characterInventory.Records.TryGetValue(pair.Key, out var host) || host.Owner != owner)
+            if (!_characterInventory.TryGet(pair.Key, out var host) || host.Owner != owner)
                 continue;
             var composition = pair.Value;
             var characterSkillIds = (composition.CharacterSkillInstanceIds ?? [])
@@ -425,7 +425,7 @@ internal sealed class PlayerCharacterCollectionStore
         var character = new PlayerOwnedCharacterProfile(
             id, owner, role.Id, displayName, null, CharacterInstanceProfile.FromDefinition(role));
         _ = character.Instance;
-        _characterInventory.Records.Add(id, character);
+        _characterInventory.Add(character);
         Save();
         return WithComposition(character);
     }
@@ -503,7 +503,7 @@ internal sealed class PlayerCharacterCollectionStore
         var normalized = profile.Validate(_roles[character.RoleId], _shapes, _weaponCategoryIds);
         var updated = character with { Profile = normalized, Loadout = null };
         _ = updated.Instance;
-        _characterInventory.Records[characterInstanceId] = updated;
+        _characterInventory.Replace(updated);
         try
         {
             Save();
@@ -511,7 +511,7 @@ internal sealed class PlayerCharacterCollectionStore
         }
         catch
         {
-            _characterInventory.Records[characterInstanceId] = character with { Loadout = null };
+            _characterInventory.Replace(character with { Loadout = null });
             throw;
         }
     }
@@ -585,7 +585,7 @@ internal sealed class PlayerCharacterCollectionStore
                 PreserveArchive("archive.character.invalid");
                 continue;
             }
-            if (!_characterInventory.Records.TryAdd(normalizedCharacter.CharacterInstanceId, normalizedCharacter))
+            if (!_characterInventory.TryAdd(normalizedCharacter.CharacterInstanceId, normalizedCharacter))
             {
                 PreserveArchive("archive.character.invalid");
                 continue;
@@ -598,7 +598,7 @@ internal sealed class PlayerCharacterCollectionStore
                     || !string.Equals(inlineLoadout.RoleId, character.RoleId, StringComparison.Ordinal)
                     || !_characterCompositions.Selections.TryAdd(character.CharacterInstanceId, inlineLoadout))
                 {
-                    _characterInventory.Records.Remove(character.CharacterInstanceId);
+                    _characterInventory.Remove(character.CharacterInstanceId);
                     _characterCompositions.Selections.Remove(character.CharacterInstanceId);
                     PreserveArchive("archive.composition.inlineOrMismatch");
                 }
@@ -611,7 +611,7 @@ internal sealed class PlayerCharacterCollectionStore
             {
                 if (persisted is null
                     || string.IsNullOrWhiteSpace(persisted.CharacterInstanceId)
-                    || !_characterInventory.Records.TryGetValue(persisted.CharacterInstanceId, out var host)
+                    || !_characterInventory.TryGet(persisted.CharacterInstanceId, out var host)
                     || persisted.Selection is null
                     || !string.Equals(persisted.Selection.CharacterInstanceId, persisted.CharacterInstanceId, StringComparison.Ordinal)
                     || !string.Equals(persisted.Selection.RoleId, host.RoleId, StringComparison.Ordinal)
@@ -656,7 +656,7 @@ internal sealed class PlayerCharacterCollectionStore
             foreach (var persisted in document.CharacterSkillLibraries ?? [])
             {
                 if (persisted is null || string.IsNullOrWhiteSpace(persisted.CharacterInstanceId)
-                    || !_characterInventory.Records.TryGetValue(persisted.CharacterInstanceId, out var character))
+                    || !_characterInventory.TryGet(persisted.CharacterInstanceId, out var character))
                 {
                     PreserveArchive("archive.skillLibrary.invalid");
                     continue;
@@ -752,7 +752,7 @@ internal sealed class PlayerCharacterCollectionStore
         {
             foreach (var pair in _characterCompositions.Selections.ToArray())
             {
-                if (!_characterInventory.Records.TryGetValue(pair.Key, out var host))
+                if (!_characterInventory.TryGet(pair.Key, out var host))
                     continue;
                 try
                 {
@@ -813,7 +813,7 @@ internal sealed class PlayerCharacterCollectionStore
         {
             foreach (var pair in _characterCompositions.Selections.ToArray())
             {
-                if (!_characterInventory.Records.TryGetValue(pair.Key, out var host)) continue;
+                if (!_characterInventory.TryGet(pair.Key, out var host)) continue;
                 try { _characterCompositions.Selections[pair.Key] = EnsureArmorInstances(host.Owner, pair.Key, pair.Value, migrateLegacyIds: true); }
                 catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
                 {
@@ -966,7 +966,7 @@ internal sealed class PlayerCharacterCollectionStore
 
         var installedOnOtherCharacters = _characterCompositions.Selections
             .Where(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
-                && _characterInventory.Records.TryGetValue(pair.Key, out var host)
+                && _characterInventory.TryGet(pair.Key, out var host)
                 && host.Owner == owner)
             .SelectMany(pair => pair.Value.CharacterSkillInstanceIds ?? [])
             .ToHashSet(StringComparer.Ordinal);
@@ -1005,7 +1005,7 @@ internal sealed class PlayerCharacterCollectionStore
     {
         foreach (var pair in _characterCompositions.Selections.ToArray())
         {
-            if (!_characterInventory.Records.TryGetValue(pair.Key, out var host))
+            if (!_characterInventory.TryGet(pair.Key, out var host))
                 continue;
             var selection = pair.Value;
             try
@@ -1095,7 +1095,7 @@ internal sealed class PlayerCharacterCollectionStore
                 || !(selection.ArmorIds ?? []).Contains(armor.Definition.Id, StringComparer.Ordinal))
                 throw new InvalidOperationException($"Armor instance '{id}' does not belong to the {owner} inventory or match the selected definition.");
         if (_characterCompositions.Selections.Any(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
-            && _characterInventory.Records.TryGetValue(pair.Key, out var host) && host.Owner == owner
+            && _characterInventory.TryGet(pair.Key, out var host) && host.Owner == owner
             && (pair.Value.ArmorInstanceIds ?? []).Any(ids.Contains)))
             throw new InvalidOperationException("An armor individual is already installed on another character.");
     }
@@ -1105,7 +1105,7 @@ internal sealed class PlayerCharacterCollectionStore
         var equipped = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pair in _characterCompositions.Selections)
         {
-            if (!_characterInventory.Records.TryGetValue(pair.Key, out var host))
+            if (!_characterInventory.TryGet(pair.Key, out var host))
             { PreserveArchive("archive.composition.armorHostMissing"); continue; }
             var ids = pair.Value.ArmorInstanceIds ?? [];
             if (ids.Count != (pair.Value.ArmorIds?.Count ?? 0))
@@ -1129,7 +1129,7 @@ internal sealed class PlayerCharacterCollectionStore
         var equipped = new HashSet<WeaponInstanceId>();
         foreach (var pair in _characterCompositions.Selections)
         {
-            if (!_characterInventory.Records.TryGetValue(pair.Key, out var host))
+            if (!_characterInventory.TryGet(pair.Key, out var host))
                 continue;
             foreach (var (definitionId, instanceId) in new[]
             {
@@ -1153,7 +1153,7 @@ internal sealed class PlayerCharacterCollectionStore
         var installed = new HashSet<SkillInstanceId>();
         foreach (var pair in _characterCompositions.Selections)
         {
-            if (!_characterInventory.Records.TryGetValue(pair.Key, out var host))
+            if (!_characterInventory.TryGet(pair.Key, out var host))
             {
                 PreserveArchive("archive.composition.hostMissing");
                 continue;
@@ -1245,7 +1245,7 @@ internal sealed class PlayerCharacterCollectionStore
                 var character = new PlayerOwnedCharacterProfile(
                     id, owner, role.Id, role.Name, null, CharacterInstanceProfile.FromDefinition(role));
                 _ = character.Instance;
-                _characterInventory.Records.Add(id, character);
+                _characterInventory.Add(character);
             }
         }
     }
