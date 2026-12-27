@@ -68,7 +68,7 @@
 | 全量常规测试 | `dotnet test` | 待本轮 CI 结果 |
 | 独立性能预算 | Scale tests | 待本轮 CI 结果 |
 | Windows 启动器与旧进程替换 | Windows Launcher Smoke | 待本轮 CI 结果 |
-| 异常/边界/并发故障注入 | 新增专项测试 | 尚未执行 |
+| 异常/边界/并发故障注入 | LocalDuelLoop 生命周期、Host 阶段错误 HTTP、静态资源准入、CharacterDomain 只读集合专项测试 | 部分执行：专项回归已通过；尚未做全量随机故障注入 |
 
 ## 6. 后续审查顺序
 
