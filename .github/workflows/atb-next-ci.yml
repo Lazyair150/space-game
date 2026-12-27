@@ -46,6 +46,7 @@ jobs:
           node --check src/AtbDuel.Host/wwwroot/js/core/host-api.js
           node --check src/AtbDuel.Host/wwwroot/js/core/app-store.js
           node --test tests/browser/AppStore.test.mjs
+          node --test tests/browser/Format.test.mjs
           node --check tests/browser/HostBrowserSmoke.mjs
           node --check tests/browser/HostPreparationBrowserSmoke.mjs
       - name: Browser E2E for Host skill-plan workflow
