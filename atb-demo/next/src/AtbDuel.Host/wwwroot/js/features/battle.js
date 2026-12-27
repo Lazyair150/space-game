@@ -161,7 +161,7 @@ function renderBoard() {
     const view = state?.view;
     const info = `<div class="summary-card">
       <h3>对局信息</h3>
-      <div class="kv"><span>随机种子</span><b>${htmlEscape(state?.seed ?? lastSeed ?? "—")}</b></div>
+      <div class="kv"><span>随机种子</span><b>${htmlEscape(state?.seed ?? getLastSeed() ?? "—")}</b></div>
       <div class="kv"><span>内容版本</span><code>${htmlEscape(metaInfo?.content?.contentVersion ?? "—")}</code></div>
       <div class="kv"><span>修订号</span><b>${view.battle.revision}</b></div>
       <div class="kv"><span>当前视角</span><b>${isPublicView() ? "公开观战" : sideLabel(state?.hotSeat ? (state?.activeSeat ?? "Player0") : (view.viewer === "Player1" ? "Player1" : "Player0"))}${state?.hotSeat && !isPublicView() ? "（热座）" : ""}</b></div>
@@ -175,7 +175,7 @@ function renderBoard() {
     }).join("");
     const conceptIds = state?.concepts?.ids ?? {};
     const conceptSignatures = state?.concepts?.signatures ?? {};
-    const conceptRows = CONCEPT_SLOTS.map((slot) => {
+    const conceptRows = conceptSlots.map((slot) => {
       const id = conceptIds[slot.id] ?? "—";
       const signature = conceptSignatures[slot.id] ?? "—";
       return `<div class="kv"><span>${htmlEscape(slot.label)}</span><b title="${htmlEscape(signature)}">${htmlEscape(id)}</b></div>`;
