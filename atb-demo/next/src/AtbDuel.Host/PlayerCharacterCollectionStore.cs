@@ -45,17 +45,8 @@ internal sealed class PlayerCharacterCollectionStore
     private readonly IReadOnlyDictionary<string, ArmorDefinition> _armorDefinitions;
     private readonly IReadOnlyCollection<string> _weaponCategoryIds;
     private readonly ShapeCatalog _shapes;
-    // 技能个体归席位库存所有；角色和武器装配只保存技能实例引用。
-    private readonly Dictionary<PlayerSide, List<SkillInstance>> _skillInventories = new()
-    {
-        [PlayerSide.Player0] = [],
-        [PlayerSide.Player1] = [],
-    };
-    private readonly Dictionary<PlayerSide, SkillInstallationRegistry> _weaponSkillRegistries = new()
-    {
-        [PlayerSide.Player0] = new SkillInstallationRegistry(),
-        [PlayerSide.Player1] = new SkillInstallationRegistry(),
-    };
+    // Skill instances and weapon-skill installation indexes are owned by their subdomain.
+    private readonly PlayerSkillInventory _skillInventory;
     private readonly Dictionary<PlayerSide, ArmorLibrary> _armorInventories = new()
     {
         [PlayerSide.Player0] = new ArmorLibrary(),
@@ -82,6 +73,7 @@ internal sealed class PlayerCharacterCollectionStore
         _roles = content.Roles.ToDictionary(role => role.Id, StringComparer.Ordinal);
         _suppressWrites = suppressWrites;
         _skillDefinitions = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        _skillInventory = new PlayerSkillInventory(_skillDefinitions);
         _weaponDefinitions = content.Weapons.ToDictionary(weapon => weapon.Id, StringComparer.Ordinal);
         _armorDefinitions = content.ArmorLibrary.ToDictionary(armor => armor.Id, StringComparer.Ordinal);
         _weaponCategoryIds = content.WeaponCategories.Select(category => category.Id).ToArray();
@@ -144,7 +136,7 @@ internal sealed class PlayerCharacterCollectionStore
             copy._characters.Add(pair.Key, pair.Value);
         foreach (var pair in _compositions)
             copy._compositions.Add(pair.Key, pair.Value);
-        foreach (var pair in _skillInventories)
+        foreach (var pair in _skillInventory.Inventories)
             copy._skillInventories[pair.Key] = pair.Value.ToList();
         foreach (var pair in _armorInventories)
             copy._armorInventories[pair.Key] = new ArmorLibrary(pair.Value.Instances.Select(instance =>
@@ -218,45 +210,18 @@ internal sealed class PlayerCharacterCollectionStore
         return WithComposition(transferred);
     }
 
-    /// <summary>返回指定玩家席位拥有的唯一技能库存。</summary>
+    /// <summary>Returns the unique skill inventory owned by the requested player seat.</summary>
     public SkillLibrary GetSkillInventory(PlayerSide owner)
-        => new(_skillInventories[owner]);
+        => _skillInventory.Get(owner);
 
     public IReadOnlyDictionary<string, SkillLibrary> GetSkillLibraries(PlayerSide owner)
-        => new Dictionary<string, SkillLibrary>(StringComparer.Ordinal)
-        {
-            [$"seat:{owner}"] = GetSkillInventory(owner),
-        };
+        => _skillInventory.GetLibraries(owner);
 
     public bool TryGetSkillInventory(PlayerSide owner, out SkillLibrary library)
-    {
-        library = GetSkillInventory(owner);
-        return true;
-    }
+        => _skillInventory.TryGet(owner, out library);
 
     public void SaveSkillInventory(PlayerSide owner, SkillLibrary library)
-    {
-        ArgumentNullException.ThrowIfNull(library);
-        if (_archivePreserved)
-            throw new InvalidOperationException("The collection archive is preserved for recovery; skill inventory edits are disabled until it is repaired.");
-        var instances = library.Instances.Select(instance => instance.Validate()).ToList();
-        var otherSeat = owner == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
-        var otherIds = _skillInventories[otherSeat].Select(instance => instance.Id).ToHashSet();
-        var seen = new HashSet<SkillInstanceId>();
-        foreach (var instance in instances)
-        {
-            if (!_skillDefinitions.TryGetValue(instance.DefinitionId, out var definition)
-                || definition.Kind != instance.Kind)
-                throw new InvalidOperationException($"Skill instance '{instance.Id}' references an unknown or incompatible skill definition.");
-            if (!seen.Add(instance.Id) || otherIds.Contains(instance.Id))
-                throw new InvalidOperationException($"Skill instance '{instance.Id}' is already owned by another inventory.");
-        }
-
-        var previous = _skillInventories[owner];
-        _skillInventories[owner] = instances;
-        try { Save(); }
-        catch { _skillInventories[owner] = previous; throw; }
-    }
+        => _skillInventory.Save(owner, library, _archivePreserved, Save);
 
     public WeaponLibrary GetWeaponInventory(PlayerSide owner)
         => _weaponInventories[owner];
@@ -379,7 +344,7 @@ internal sealed class PlayerCharacterCollectionStore
             throw new InvalidOperationException($"Weapon instance '{id}' already exists in a player inventory.");
 
         var previous = _weaponInventories[owner];
-        var previousRegistry = _weaponSkillRegistries[owner];
+        var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var seeds = previous.Instances.Select(instance =>
             new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance), instance.Profile))
             .Append(new WeaponInstanceSeed(id, definition, skillSlotInstanceIds ?? []));
