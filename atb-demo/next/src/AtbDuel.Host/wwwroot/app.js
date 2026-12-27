@@ -3108,7 +3108,7 @@ const battleFeature = createBattleFeature({
   getBattleUi: () => battleUi, prepOptionContext, isAwaitingHandoff, cancelAutoTick,
   htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
   buildComposerSteps, describeComposer, combatOptionContext, describeDamagePanel, describeComposerError, describeComposerStep,
-  lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor, baseContext, combatOptionContext,
+  lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor, baseContext,
   findSkillOrderInstance,
 });
 const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel } = battleFeature;
