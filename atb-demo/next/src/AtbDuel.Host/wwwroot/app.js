@@ -3121,31 +3121,7 @@ function renderSideSummary() {
   root.innerHTML = `${info}<div class="side-summary-grid">${sides}</div>${concepts}`;
 }
 
-function renderDomainPanel() {
-  const root = $("domain");
-  const panel = $("domainPanel");
-  if (!root || !panel) return;
-  const view = state.view;
-  const visible = Boolean(view && !state.preparation);
-  panel.hidden = !visible;
-  root.replaceChildren();
-  if (!visible) return;
-  const branch = state.draft?.view ?? view;
-  appendOwnDomains(root, branch);
-}
 
-function renderResultPanel() {
-  const panel = $("resultPanel");
-  if (!panel) return;
-  const view = state.view;
-  const done = view?.status === "Completed";
-  panel.hidden = !done;
-  if (!done) return;
-  const battle = view.battle;
-  $("resultTitle").textContent = "对局结束";
-  const digest = state.replayDigest ? ` · 回放摘要 ${String(state.replayDigest).slice(0, 16)}…` : "";
-  $("resultText").textContent = `结果 ${battle.outcome ?? "—"} · 第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? lastSeed ?? "—"}${digest}`;
-}
 
 const eventTimeline = {
   query: "",
@@ -3558,12 +3534,12 @@ async function togglePublicView() {
 
 const battleFeature = createBattleFeature({
   $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
-  getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, statusLabels: STATUS_LABELS,
+  getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, getLastSeed: () => lastSeed, statusLabels: STATUS_LABELS,
   isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay,
   getBattleUi: () => battleUi, prepOptionContext, isAwaitingHandoff,
   htmlEscape, roleDisplayName, weaponName,
 });
-const { renderBattleWorkspace, renderHeader, renderBoard } = battleFeature;
+const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel } = battleFeature;
 
 const preparationFeature = createPreparationFeature({
   $, el, button, getState: () => state, isBusy: () => busy, showPrepSurface,
@@ -3584,7 +3560,7 @@ const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHan
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
 });
-const { ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
+const { renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
 
 const replayFeature = createReplayFeature({
   $, el, getState: () => state, setNotice, fetchReadOnlyReplay,
