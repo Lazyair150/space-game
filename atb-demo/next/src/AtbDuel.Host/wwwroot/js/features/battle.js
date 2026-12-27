@@ -1,7 +1,7 @@
 // Battle feature: battlefield navigation, match header and board projection.
 // Live application state and cross-feature queries are injected at the composition boundary.
 export function createBattleFeature(dependencies) {
-  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, htmlEscape, roleDisplayName, weaponName } = dependencies;
+  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, htmlEscape, roleDisplayName, weaponName } = dependencies;
 
 function renderBattleWorkspace() {
   const nav = $("battleWorkspaceNav");
@@ -34,7 +34,7 @@ function renderBattleWorkspace() {
 function renderHeader() {
   const view = getState().view;
   const metrics = view?.battle;
-  const apiText = `API ${getMetaInfo()?.getApiVersion() ?? view?.getApiVersion() ?? getApiVersion() ?? "-"}`;
+  const apiText = `API ${getMetaInfo()?.apiVersion ?? view?.apiVersion ?? getApiVersion() ?? "-"}`;
   const apiPill = $("apiVersionPill");
   if (apiPill) {
     apiPill.textContent = apiText;
@@ -44,7 +44,7 @@ function renderHeader() {
   }
   const statusPill = $("matchStatusPill");
   if (statusPill) {
-    statusPill.textContent = `对局状态 ${STATUS_LABELS[view?.status] ?? view?.status ?? "—"}`;
+    statusPill.textContent = `对局状态 ${statusLabels[view?.status] ?? view?.status ?? "—"}`;
     statusPill.className = "pill" + (view?.status === "Faulted" ? " danger" : "");
   }
   const phasePill = $("phasePill");
