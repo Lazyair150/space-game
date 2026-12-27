@@ -1,7 +1,7 @@
 // Battle feature: battlefield navigation, match header and board projection.
 // Live application state and cross-feature queries are injected at the composition boundary.
 export function createBattleFeature(dependencies) {
-  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, getLastSeed, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, cancelAutoTick, htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels, conceptSlots, buildComposerSteps, describeComposer, combatOptionContext, describeDamagePanel, describeComposerError, describeComposerStep, lockSlotLabels, previewEffectDescription, unitLabelFor, baseContext, combatOptionContext, findSkillOrderInstance, renderPreviewBox, describeComposer } = dependencies;
+  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, getLastSeed, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, cancelAutoTick, htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels, conceptSlots, buildComposerSteps, describeComposer, combatOptionContext, describeDamagePanel, describeComposerError, describeComposerStep, lockSlotLabels, previewEffectDescription, unitLabelFor, baseContext, findSkillOrderInstance } = dependencies;
 
 function renderBattleWorkspace() {
   const nav = $("battleWorkspaceNav");
