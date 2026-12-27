@@ -1,7 +1,7 @@
 // Domain projection feature. It receives read-only state access and shared render primitives;
 // it owns the domain-specific projection and formatting functions.
 export function createDomainFeature(dependencies) {
-  const { button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, getState, htmlEscape, JAR, LOCK_SLOT_LABELS, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, RESOURCE_SHAPE_VISUALS, RESOURCE_SHAPE_VISUALS_BY_ID, RESOURCE_ZONE_LABELS, STATE_FACT_KINDS, STATE_FACT_VISIBILITIES, DOMAIN_EVENT_KINDS, ABILITY_SOURCE_KINDS, REGISTRY_RECORD_KINDS, ZONE, weaponName } = dependencies;
+  const { button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, getState, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName } = dependencies;
 
 function ownUnit(view = getState()?.view, unitId = null) {
   const units = view?.ownUnits ?? [];
