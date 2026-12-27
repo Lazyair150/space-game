@@ -4,28 +4,14 @@ using System.Text.Json.Serialization;
 using AtbDuel.Contracts;
 using AtbDuel.Host;
 
-static string ResolveContentRoot()
-{
-    foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
-    {
-        var directory = new DirectoryInfo(Path.GetFullPath(start));
-        for (var depth = 0; depth < 8 && directory is not null; depth++, directory = directory.Parent)
-        {
-            if (Directory.Exists(Path.Combine(directory.FullName, "wwwroot")) &&
-                File.Exists(Path.Combine(directory.FullName, "AtbDuel.Host.csproj")))
-            {
-                return directory.FullName;
-            }
-        }
-    }
-
-    return Directory.GetCurrentDirectory();
-}
+var contentRoot = HostContentRootResolver.Resolve(
+    Directory.GetCurrentDirectory(),
+    AppContext.BaseDirectory);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = args,
-    ContentRootPath = ResolveContentRoot(),
+    ContentRootPath = contentRoot,
 });
 var hostContent = HostContentRuntime.Load(builder.Environment.ContentRootPath);
 
