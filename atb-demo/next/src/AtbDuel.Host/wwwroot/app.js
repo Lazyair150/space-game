@@ -2519,7 +2519,7 @@ const battleFeature = createBattleFeature({
   lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor, baseContext,
   findSkillOrderInstance,
 });
-const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel } = battleFeature;
+const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel, resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = battleFeature;
 
 const preparationFeature = createPreparationFeature({
   $, el, button, getState: () => state, isBusy: () => busy, showPrepSurface,
