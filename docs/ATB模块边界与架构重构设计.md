@@ -148,7 +148,7 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 | LocalDuelService | 1,681 行 | 库存转录逆向还原移入 HostCollectionTranscriptRewinder | 正向转录重放、战斗/准备/角色用例编排仍在服务中 |
 | PlayerCharacterCollectionStore | 1,394 行 | JSON 文档与文件原子读写移入 PlayerCharacterCollectionFileAdapter | 角色/装备/技能库存子域拆分、schema migrator 拆分、候选状态原子提交 |
 | PreparationSession | 1,642 行 | AuthoritySession 物化移入 PreparationCompiler | Snapshot、ViewProjector、LoadoutValidator、SkillOrderResolver 尚未拆出 |
-| app.js | 5,276 行 | 预期资源展示已按 owner readout 逐订单呈现 | 尚未迁移到 ES Modules；API、状态、准备、战斗、资源域与回放仍耦合 |
+| app.js | 5,224 行 | 已改为 ES Module 入口；API 路径与请求适配器移入 js/core/host-api.js；JS 模块组合哈希与 no-store 缓存策略已建立 | 应用状态、准备、战斗、资源域与回放仍在 app.js；尚未建立 app-store 与功能域模块 |
 
 以上行数是当前提交时的文件规模，不是质量指标。已经完成的拆分均保留原有公共入口和权威状态所有者；尚未完成的部分不能因为新增协作者文件而视为已解决。
 
