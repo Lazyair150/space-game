@@ -38,17 +38,26 @@ public sealed class HostHttpTests
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
             var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             Assert.Contains("ATB 双人对决", html, StringComparison.Ordinal);
+            Assert.Contains("<script type=\"module\"", html, StringComparison.Ordinal);
             Assert.Contains("/app.js", html, StringComparison.Ordinal);
             Assert.Contains("telemetryPanel", html, StringComparison.Ordinal);
+        }
+
+        using (var apiModule = await client.GetAsync("/js/core/host-api.js", TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, apiModule.StatusCode);
+            var apiSource = await apiModule.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            Assert.Contains("/api/intent", apiSource, StringComparison.Ordinal);
+            Assert.Contains("/api/draft", apiSource, StringComparison.Ordinal);
+            Assert.Contains("/api/collection/create", apiSource, StringComparison.Ordinal);
+            Assert.Contains("requestJson", apiSource, StringComparison.Ordinal);
         }
 
         using (var script = await client.GetAsync("/app.js", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, script.StatusCode);
             var js = await script.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-            Assert.Contains("/api/intent", js, StringComparison.Ordinal);
             Assert.Contains("SubmitPlan", js, StringComparison.Ordinal);
-            Assert.Contains("/api/draft", js, StringComparison.Ordinal);
             Assert.Contains("AppendStep", js, StringComparison.Ordinal);
             Assert.Contains("availableActions", js, StringComparison.Ordinal);
             Assert.Contains("combat.use_skill", js, StringComparison.Ordinal);
@@ -61,7 +70,6 @@ public sealed class HostHttpTests
             Assert.Contains("我的角色个体库", js, StringComparison.Ordinal);
             Assert.Contains("个体与组成", js, StringComparison.Ordinal);
             Assert.Contains("characterInstanceId", js, StringComparison.Ordinal);
-            Assert.Contains("/api/collection/create", js, StringComparison.Ordinal);
             Assert.Contains("部署与阵位", js, StringComparison.Ordinal);
             Assert.Contains("/api/concepts", js, StringComparison.Ordinal);
             Assert.Contains("renderConceptPanel", js, StringComparison.Ordinal);
