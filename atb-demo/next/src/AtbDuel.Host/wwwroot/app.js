@@ -5229,6 +5229,7 @@ if (document.body.dataset.atbTestHooks === "true") {
       get battleUi() { return battleUi; },
       get busy() { return busy; },
       renderActionPanel,
+      prepNewOrderId,
     }),
   });
 }
