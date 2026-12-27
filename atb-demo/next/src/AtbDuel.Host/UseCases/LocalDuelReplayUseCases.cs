@@ -1,5 +1,4 @@
 using AtbDuel.Authority;
-using AtbDuel.Characters;
 using AtbDuel.Contracts;
 
 namespace AtbDuel.Host;
@@ -14,7 +13,7 @@ internal static class LocalDuelReplayUseCases
         HostTranscriptDto transcript,
         bool fixtureMode,
         bool hotSeat,
-        ContentPackV2 content,
+        HostContentRuntime content,
         string transcriptFormat,
         Func<HostTranscriptDto, LocalDuelService> createReplay,
         Action<LocalDuelService> beginReplay,
