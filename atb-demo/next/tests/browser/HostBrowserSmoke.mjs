@@ -52,7 +52,16 @@ const appSourceForStructure = fetchedAssetBytes.toString("utf8");
 if (/UNIT_NAMES|OUTCOME_LABELS|Old-style battle rendering|cellsPerSide|classicView|legacyMode/.test(appSourceForStructure)) {
   throw new Error("Frontend still contains fixed legacy identity, symmetry, renderer or compatibility branches.");
 }
-if (!appSourceForStructure.includes("view.battle.phase")) {
+const [battleModuleResponse, domainModuleResponse] = await Promise.all([
+  fetch(baseUrl + "/js/features/battle.js", { cache: "no-store" }),
+  fetch(baseUrl + "/js/features/domain.js", { cache: "no-store" })
+]);
+if (!battleModuleResponse.ok || !domainModuleResponse.ok) {
+  throw new Error("Extracted battle/domain feature modules are not served by the Host.");
+}
+const battleModuleSource = await battleModuleResponse.text();
+const domainModuleSource = await domainModuleResponse.text();
+if (!battleModuleSource.includes("view?.battle?.phase")) {
   throw new Error("Battle phase labels must fall back to the phase node id supplied by the Host projection.");
 }
 console.log("Runtime identity verified: build=" + buildIdentity.buildId + ", host=" + buildIdentity.hostAssemblySha256 + ", app.js=" + fetchedAssetHash + ", styles.css=" + fetchedCssHash);
