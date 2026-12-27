@@ -2687,7 +2687,7 @@ const preparationFeature = createPreparationFeature({
   getHandoff: () => handoff, getLastSeed: () => lastSeed, resumeForPreparationSeat,
   getFormationEditing: () => formationEditing,
 });
-const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot } = preparationFeature;
+const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot, prepSeatSkillInventory, prepLoadoutSummary, prepWeaponDefinition, prepExclusiveSkillRoles, prepExclusiveRoleNames, prepExclusiveSkillsForRole } = preparationFeature;
 
 const preparationCommands = createPreparationCommands({
   getState: () => state, isBusy: () => busy, setBusy: value => { busy = value; },
