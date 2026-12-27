@@ -1,3 +1,5 @@
+import { $, el, button, setNotice } from "/js/core/dom.js";
+import { sideName, orderStageLabel, liquidLabel, producerOutputLabel, capacityLabel, htmlEscape } from "/js/core/format.js";
 import { API, requestJson, fetchReadOnlyReplay } from "/js/core/host-api.js";
 import { state, setState } from "/js/core/app-store.js";
 const EVENT_LABELS = {
@@ -77,29 +79,7 @@ function isPublicView() {
     || state?.telemetry?.viewer === "Spectator";
 }
 
-function sideName(side) {
-  return side === "Player0" ? "玩家一" : side === "Player1" ? "玩家二" : String(side ?? "");
-}
-
 const EXECUTION_STATE_LABELS = ["已创建", "已锁罐", "就绪", "等待工作台", "作业中", "门控", "已交付", "已中止", "失败", "提交故障"];
-const ORDER_STAGE_LABELS = {
-  Created: "已创建",
-  Locked: "已锁罐",
-  Ready: "就绪",
-  WaitingBench: "等待工作台",
-  Operating: "作业中",
-  Gate: "门控",
-  Delivered: "已交付",
-  Aborted: "已中止",
-  Failed: "失败",
-  Faulted: "提交故障",
-};
-
-function orderStageLabel(value) {
-  if (value == null || value === "") return "-";
-  return ORDER_STAGE_LABELS[value] ?? String(value);
-}
-
 function metaModeText() {
   if (!metaInfo) return "-";
   return metaInfo.hotSeat ? "双人热座战斗" : "PvE（对手 AI）";
@@ -352,18 +332,6 @@ function renderPrototypeCatalog(prep) {
   return box;
 }
 
-function liquidLabel(value) {
-  return value === 1 ? "阴液" : value === 2 ? "阳液" : "无液";
-}
-
-function producerOutputLabel(value) {
-  return value === 2 || value === "EmptyJar" ? "空罐" : value === 1 || value === "Jar" ? "预装罐" : "散装液";
-}
-
-function capacityLabel(value) {
-  return value === 2147483647 ? "∞（未设限）" : String(value);
-}
-
 const PREP_REJECT_LABELS = {
   None: "无",
   NotCurrentSeat: "现在不是这个席位的编成阶段",
@@ -391,39 +359,6 @@ const PREP_REJECT_LABELS = {
   AlreadyConsumed: "编成已经用于本局，不能再修改",
   InvalidLoadout: "整备结构无法解析：请检查模块定义引用、实例身份及物理槽位数量",
 };
-
-const $ = (id) => document.getElementById(id);
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  return node;
-}
-
-function button(label, onClick, className) {
-  const node = el("button", className || "", label);
-  node.type = "button";
-  node.addEventListener("click", onClick);
-  return node;
-}
-
-function setNotice(message, ok = false) {
-  const box = $("notice");
-  if (!box) return;
-  if (!message) {
-    box.className = "toast hidden";
-    box.textContent = "";
-    return;
-  }
-  box.textContent = message;
-  box.className = "toast" + (ok ? " ok" : "");
-  box.classList.remove("hidden");
-  clearTimeout(setNotice._timer);
-  setNotice._timer = setTimeout(() => {
-    if (box.textContent === message) box.className = "toast hidden";
-  }, ok ? 3200 : 5600);
-}
 
 function downloadReplay(documentValue) {
   const blob = new Blob([JSON.stringify(documentValue, null, 2)], { type: "application/json;charset=utf-8" });
@@ -3881,12 +3816,6 @@ const contentCatalog = {
   skills: new Map(),
   roles: new Map(),
 };
-
-function htmlEscape(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  }[ch]));
-}
 
 function rememberCatalog(prep) {
   if (!prep) return;
