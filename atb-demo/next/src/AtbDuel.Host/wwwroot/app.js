@@ -2513,10 +2513,9 @@ const battleFeature = createBattleFeature({
   $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
   getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, getLastSeed: () => lastSeed, statusLabels: STATUS_LABELS,
   isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay,
-  getBattleUi: () => battleUi, prepOptionContext, isAwaitingHandoff, cancelAutoTick,
+  getBattleUi: () => battleUi, isAwaitingHandoff, cancelAutoTick,
   htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
-  buildComposerSteps, describeComposer, combatOptionContext, describeDamagePanel, describeComposerError, describeComposerStep,
-  lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor, baseContext,
+  describeDamagePanel, lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor,
   findSkillOrderInstance,
 });
 const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel, resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = battleFeature;
