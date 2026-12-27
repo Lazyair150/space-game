@@ -444,3 +444,24 @@ CI 中先后发现并修正：
 - run `52078399667`：已在拆分双哈希字段并更新浏览器与 Windows 校验后触发；本报告更新时仍在执行，最终结论以该 run 完成状态为准。
 
 上述失败均已按真实错误原因修复；run `52078399667` 尚未完成，因此不能将本切片标记为 CI 全绿。
+### 17.2 模块作用域与测试契约迁移
+
+原前端 E2E 直接从浏览器全局作用域访问 `state`、`battleUi`、`renderActionPanel` 和 `prepNewOrderId`。改为 ES Module 后，这些标识符按预期成为模块私有；若为了让旧测试通过而重新将它们全部挂到 `window`，会重新引入全局耦合。
+
+已建立显式测试边界：
+
+- 页面通过 `__ATBDUEL_TEST_HOOKS__` 占位符接收开关；Host 仅在显式设置 `ATBDUEL_HOST_TEST_HOOKS=1` 时将其替换为 true。
+- 两组浏览器 E2E 工作流显式设置该环境变量；正常启动与 Windows Launcher Smoke 不设置，因此生产运行不会暴露测试接口。
+- `app.js` 仅在测试开关开启时定义 `window.__ATB_TEST_HOOKS__`，提供测试所需的有限状态读取、战斗渲染触发和订单 ID 测试函数；业务代码本身仍使用模块私有变量。
+- `HostBrowserSmoke.mjs` 与 `HostPreparationBrowserSmoke.mjs` 已改为通过该接口访问模块内状态/函数。Preparation 测试的 Host 不使用 fixture mode，因此测试开关与 fixture mode 分离。
+- `HostHttpTests` 已把 API 路径断言从 app.js 移至实际的 `/js/core/host-api.js` 资源，验证真实模块边界，而不是要求入口重新包含已迁出的代码。
+
+### 17.3 最新验证状态
+
+- run `52078792922`：Windows Launcher Smoke 通过；浏览器测试曾因测试脚本中一次机械替换误改了 `/api/state` 路径而失败，已恢复路径与空态文案。
+- run `52078968883`：Windows Launcher Smoke 和 skill-plan E2E 通过；Preparation E2E 揭示 `prepNewOrderId` 与概念状态仍以 classic script 全局变量方式访问，已迁移到显式测试接口。
+- run `52079253719`：Windows Launcher Smoke、两组浏览器 E2E 均通过；全量测试只剩一个 HostHttpTests 断言仍要求 `/api/intent` 位于 app.js，已迁移至 host-api 模块测试。
+- run `52079767482`：Windows Launcher Smoke、两组浏览器 E2E 均通过；全量测试又发现一条 `/api/concepts` 断言未迁移，已一并移动到 host-api 模块断言。
+- run `52080066521`：上述最后一条测试断言修正后触发；本报告更新时仍在执行。Debug/Release 构建和完整测试最终结果尚待该 run 确认。
+
+因此，当前已由 CI 实际确认的部分包括 Debug/Release 构建、内容包校验、两组浏览器 E2E 和 Windows Launcher Smoke；全量测试仍以 `52080066521` 最终结果为准，不能提前标记全绿。
