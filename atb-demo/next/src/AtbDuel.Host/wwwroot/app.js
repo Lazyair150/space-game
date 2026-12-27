@@ -988,20 +988,21 @@ function appendExpectedResource(root, own) {
   details.appendChild(el(
     "summary",
     "",
-    `订单执行一次后的期望资源（预测）· 罐 ${expected.jarCount ?? 0}/${capacityLabel(expected.jarCapacity)} · 后端版本 v${expected.currentBackendVersion ?? 0} · 会话修订 ${expected.sessionRevision ?? 0}`
+    `订单执行一次的资源预测 · 当前罐 ${expected.jarCount ?? 0}/${capacityLabel(expected.jarCapacity)} · 后端版本 v${expected.currentBackendVersion ?? 0} · 会话修订 ${expected.sessionRevision ?? 0}`
   ));
 
   const body = el("div", "detail-body");
   body.appendChild(el(
     "div",
     "detail-line",
-    `液性预测增量 · 消耗 ${expected.liquidConsumed ?? 0} · 回收 ${expected.liquidRecovered ?? 0} · 转移 ${expected.liquidTransferred ?? 0}（执行或状态变更后重新计算）`
+    `订单未来液性增量 · 预计消耗 ${expected.liquidConsumed ?? 0} · 预计回收 ${expected.liquidRecovered ?? 0} · 预计转移 ${expected.liquidTransferred ?? 0}（预测值，不代表已提交库存）`
   ));
+  body.appendChild(el("div", "detail-line small", "以下为预测基准的当前库存快照，执行后读数会重新计算："));
   for (const stock of expected.liquidStocks ?? []) {
     body.appendChild(el(
       "div",
       "detail-line small",
-      `期望散装液 ${liquidLabel(stock.liquid)} · 存量 ${stock.count} · 可用 ${stock.availableCount}`
+      `当前散装液 ${liquidLabel(stock.liquid)} · 存量 ${stock.count} · 可用 ${stock.availableCount}`
     ));
   }
   details.appendChild(body);
