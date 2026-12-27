@@ -394,8 +394,8 @@ public sealed class PreparationSession
         return ContainsSkillInstance(seat, skillInstanceId);
     }
 
-    /// <summary>生成一个已保存阵容槽位的快照，供 Host 持久化。</summary>
-    public PreparationSlotSelection GetSelection(PlayerSide seat, int slotIndex)
+    /// <summary>Captures a detached, immutable snapshot of a saved lineup slot.</summary>
+    public PreparationSlotSnapshot GetSelectionSnapshot(PlayerSide seat, int slotIndex)
     {
         var seatIndex = SeatIndex(seat);
         if (slotIndex < 0 || slotIndex >= _seatCapacity[seatIndex])
@@ -404,7 +404,7 @@ public sealed class PreparationSession
         var characterInstanceId = _deployments[seatIndex][slotIndex]
             ?? throw new InvalidOperationException("The requested preparation slot is empty.");
         var selection = _compositions[seatIndex][characterInstanceId];
-        return new PreparationSlotSelection(
+        return PreparationSlotSnapshot.Capture(new PreparationSlotSelection(
             selection.RoleId,
             _positions[seatIndex][slotIndex] ?? 0,
             selection.CurrentWeaponId,
@@ -418,8 +418,12 @@ public sealed class PreparationSession
             selection.CurrentWeaponInstanceId,
             selection.ReserveWeaponInstanceId,
             selection.ArmorIds,
-            selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds);
+            selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds));
     }
+
+    /// <summary>Generates the persisted selection shape from its detached snapshot.</summary>
+    public PreparationSlotSelection GetSelection(PlayerSide seat, int slotIndex)
+        => GetSelectionSnapshot(seat, slotIndex).ToSelection();
 
     public PreparationView GetCurrentView()
     {
@@ -433,51 +437,47 @@ public sealed class PreparationSession
                 if (_deployments[seatIndex][i] is not { } deployedCharacterId)
                 {
                     slots.Add(new PreparationDraftSlotView(i, null, null, null, null, null, null, null));
+                    continue;
                 }
-                else
+
+                var selection = _compositions[seatIndex][deployedCharacterId];
+                slots.Add(new PreparationDraftSlotView(
+                    i,
+                    selection.RoleId,
+                    _positions[seatIndex][i],
+                    selection.CurrentWeaponId,
+                    selection.ReserveWeaponId,
+                    _roles[selection.RoleId].Name,
+                    selection.CurrentWeaponId is null ? null : _weapons[selection.CurrentWeaponId].Name,
+                    selection.ReserveWeaponId is null ? null : _weapons[selection.ReserveWeaponId].Name,
+                    selection.Producers,
+                    selection.Workbenches,
+                    selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
+                    selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+                    selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+                    $"character:{selection.CharacterInstanceId}",
+                    selection.CurrentWeaponInstanceId,
+                    selection.ReserveWeaponInstanceId,
+                    selection.CharacterInstanceId,
+                    selection.ArmorIds,
+                    selection.ArmorIds.Select(id => _armors.TryGetValue(id, out var armor) ? armor.Name : id).ToArray(),
+                    selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds)
                 {
-                    var selection = _compositions[seatIndex][deployedCharacterId];
-                    slots.Add(new PreparationDraftSlotView(
-                        i,
-                        selection.RoleId,
-                        _positions[seatIndex][i],
-                        selection.CurrentWeaponId,
-                        selection.ReserveWeaponId,
-                        _roles[selection.RoleId].Name,
-                        selection.CurrentWeaponId is null ? null : _weapons[selection.CurrentWeaponId].Name,
-                        selection.ReserveWeaponId is null ? null : _weapons[selection.ReserveWeaponId].Name,
-                        selection.Producers,
-                        selection.Workbenches,
-                        selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
-                        selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
-                        selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
-                        $"character:{selection.CharacterInstanceId}",
-                        selection.CurrentWeaponInstanceId,
-                        selection.ReserveWeaponInstanceId,
-                        selection.CharacterInstanceId,
-                        selection.ArmorIds,
-                        selection.ArmorIds.Select(id => _armors.TryGetValue(id, out var armor) ? armor.Name : id).ToArray(),
-                        selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds)
-                    {
-                        EffectiveAttributes = BuildEffectiveAttributesView(seatIndex, selection),
-                    });
-                }
+                    EffectiveAttributes = BuildEffectiveAttributesView(seatIndex, selection),
+                });
             }
 
-            return new PreparationView(Stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _maxSeatsPerSide, _battlefield, [], _protocol.Id)
-            {
-                InitialActingSeat = InitialActingSeat,
-                SkillInventory = new PreparationSeatSkillInventoryView(
-                    acting ?? (seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1),
-                    BuildSkillInstanceViews(_skillInventories[seatIndex])),
-            };
+            return PreparationViewProjector.Project(new PreparationViewSnapshot(
+                Stage, _revision, acting, _locked[0], _locked[1], slots, [],
+                false, _maxSeatsPerSide, _battlefield, _protocol.Id, InitialActingSeat,
+                new PreparationSeatSkillInventoryView(
+                    acting.Value,
+                    BuildSkillInstanceViews(_skillInventories[seatIndex]))));
         }
 
-        var revealed = BuildRevealedSlots();
-        return new PreparationView(Stage, _revision, null, _locked[0], _locked[1], [], revealed, IsRevealed, _maxSeatsPerSide, _battlefield, [], _protocol.Id)
-        {
-            InitialActingSeat = InitialActingSeat,
-        };
+        return PreparationViewProjector.Project(new PreparationViewSnapshot(
+            Stage, _revision, null, _locked[0], _locked[1], [], BuildRevealedSlots(),
+            IsRevealed, _maxSeatsPerSide, _battlefield, _protocol.Id, InitialActingSeat, null));
     }
 
     /// <summary>按席位读取；准备阶段只有当前行动席位可以读取自己的草稿。</summary>
