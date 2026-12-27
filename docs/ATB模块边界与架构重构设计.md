@@ -166,6 +166,9 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 - `HostAssetManifest` 的 JavaScript 哈希改为对 `wwwroot` 下全部 `.js` 文件按相对路径排序后计算组合 SHA-256。导入模块发生变化时，入口资源标识也会变化；不再存在“只改子模块但入口 app.js 哈希不变”的失效窗口。
 - Host 静态文件中间件对 `.js` 资源发送 `Cache-Control: no-store`。ES Module 的静态 import 不继承入口脚本的 query 参数，因此不能只依赖入口 URL 的版本查询串。
 - 新增回归测试：classic script 入口拒绝、有效 module 入口接受、任一导入模块内容变化会改变 JavaScript 组合哈希。
+- 模块内部状态不再作为普通全局变量供 E2E 读取。新增仅由 `ATBDUEL_HOST_TEST_HOOKS=1` 显式启用的 `window.__ATB_TEST_HOOKS__`；两组浏览器 E2E 使用该受控接口，正常启动和 Windows Launcher Smoke 不启用它。
 - 当前 `app.js` 仍包含应用状态、准备、战斗、资源域、事件和回放渲染；本切片只建立模块化运行基础并抽出 HTTP 适配器，不代表各功能域已解耦。
 
 下一切片优先建立 `app-store.js`，把服务端投影和 UI 交互状态明确分开；随后迁移只读格式化/DOM 公共函数，再按 preparation、battle、domain、replay 功能簇拆分。每次拆分必须通过模块语法检查、全量 Host 测试和两组浏览器 E2E。
+
+本切片 CI 验收：run `52080066521` 全部通过，包含 Debug/Release、内容包校验、Node 22 语法、两组浏览器 E2E、1,075 项全量测试、10 项性能预算和 Windows Launcher Smoke。
