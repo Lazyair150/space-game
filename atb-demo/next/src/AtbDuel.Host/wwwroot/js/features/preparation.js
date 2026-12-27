@@ -113,7 +113,7 @@ export function prepSkillLevelsText(definition) {
 // Preparation workbench feature. UI state and application commands are injected;
 // this module owns preparation-specific view composition and catalog interactions.
 export function createPreparationFeature(dependencies) {
-  const { $, el, button, getState, isBusy, showPrepSurface, battlefieldSeatPositions, seatDisplayName, getPrepNotice, setPrepNotice, getPrepEditing, getPrepActiveTab, setPrepActiveTab, getPrepCompositionSubTab, setPrepCompositionSubTab, render, submitPreparation, buildCharacterCollectionPanel, buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor, submitConceptSelection, conceptSlots, prepChannelName, prepSkillLevelsText, prepShapeName, prepLiquidName, producerOutputLabel, getPrototypeCatalogFilters, getHandoff, getLastSeed, resumeForPreparationSeat } = dependencies;
+  const { $, el, button, getState, isBusy, showPrepSurface, battlefieldSeatPositions, seatDisplayName, getPrepNotice, setPrepNotice, getPrepEditing, getPrepActiveTab, setPrepActiveTab, getPrepCompositionSubTab, setPrepCompositionSubTab, render, submitPreparation, buildCharacterCollectionPanel, buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor, submitConceptSelection, conceptSlots, prepChannelName, prepSkillLevelsText, prepShapeName, prepLiquidName, producerOutputLabel, getPrototypeCatalogFilters, getHandoff, getLastSeed, resumeForPreparationSeat, battlefieldDefaultCell, getFormationEditing, prepSelect } = dependencies;
   const CONCEPT_SLOTS = conceptSlots;
 
 function renderHandoff() {
@@ -160,6 +160,56 @@ function renderHandoff() {
   ));
   wrap.appendChild(card);
   root.appendChild(wrap);
+}
+
+function buildFormationSlot(slot, seatNumber, prep, view) {
+  const formationEditing = getFormationEditing();
+  const busy = isBusy();
+  const card = el("div", "roster-slot formation-slot " + (seatNumber === 0 ? "p0" : "p1"));
+  card.appendChild(el("div", "slot-title", ""));
+  const title = card.lastChild;
+  title.appendChild(el("b", "", `参战角色 ${slot.slotIndex + 1}`));
+  title.appendChild(el("span", "", `单位 #${slot.cell ?? battlefieldDefaultCell(view.battlefield, seatNumber, slot.slotIndex)}`));
+  if (!slot.roleId) {
+    card.appendChild(el("div", "slot-saved", "该参战槽还没有角色个体。请先到「我的角色队伍」建立并保存角色，再回来安排站位。"));
+    return card;
+  }
+  const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
+  const selectedCell = formationEditing[slot.slotIndex] ?? (slot.cell == null ? "" : Number(slot.cell));
+  const otherByCell = new Map((view.draftSlots ?? [])
+    .filter(other => other.slotIndex !== slot.slotIndex && other.roleId && other.cell != null)
+    .map(other => [Number(other.cell), other]));
+  const options = [{ value: "", label: slot.cell == null ? "选择一个空战场位置" : "选择战场位置" }];
+  for (const position of battlefieldSeatPositions(view.battlefield, seatNumber)) {
+    const cell = position.cell;
+    const other = otherByCell.get(cell);
+    options.push({
+      value: cell,
+      label: cell === Number(slot.cell)
+        ? `位置 ${cell} · 当前站位`
+        : other
+          ? `位置 ${cell} · 与${other.roleName ?? other.roleId}交换`
+          : `位置 ${cell} · 空位`,
+      disabled: slot.cell == null && !!other,
+    });
+  }
+  card.appendChild(el("div", "slot-saved", `${slot.roleName ?? slot.roleId} · 角色个体 ${slot.roleInstanceId ?? "—"}`));
+  card.appendChild(prepSelect("安排到战场位置", selectedCell, options, value => {
+    formationEditing[slot.slotIndex] = Number(value);
+    render();
+  }, true));
+  card.appendChild(el("div", "prep-tab-hint formation-position-value", `当前权威站位：${slot.cell ?? "未分配"} · 待保存位置：${selectedCell}。`));
+  const controls = el("div", "slot-controls");
+  const save = button("保存此角色的战场位置", () => submitPreparation({
+    operation: "SetPosition",
+    revision: view.revision,
+    slotIndex: slot.slotIndex,
+    cell: selectedCell,
+  }), "small");
+  save.disabled = busy || selectedCell === "" || Number(selectedCell) === Number(slot.cell);
+  controls.appendChild(save);
+  card.appendChild(controls);
+  return card;
 }
 
 function buildFormationMap(view, seatNumber) {
@@ -513,5 +563,5 @@ function renderPreparation() {
   root.appendChild(el("div", "prep-notice", `未识别的准备协议节点：${stage}`));
 }
 
-  return { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap };
+  return { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot };
 }
