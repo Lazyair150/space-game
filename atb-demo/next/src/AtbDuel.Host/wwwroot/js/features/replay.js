@@ -1,7 +1,8 @@
 // Read-only replay UI and export workflow. The feature owns its snapshot document;
 // host state, rendering primitives and domain renderers are injected at composition time.
 export function createReplayFeature({
-  $, el, getState, setNotice, fetchReadOnlyReplay,
+  $, el, getState, setNotice, fetchReadOnlyReplay, API, setState,
+  isBusy, isPublicView, onTranscriptImported,
   statusLabels, eventLabels, conceptSlots, sideName, appendDomain, formatEvent,
 }) {
   let replayDocument = null;
@@ -29,6 +30,52 @@ export function createReplayFeature({
       setNotice("已下载只读回放 JSON（仅查看，不含导入入口）。", true);
     } catch (error) {
       setNotice("导出只读回放失败：" + error.message);
+    }
+  }
+
+  async function exportSessionTranscript() {
+    try {
+      const response = await fetch(API.exportTranscript);
+      const text = await response.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { /* keep raw */ }
+      if (!response.ok) {
+        setNotice(`导出回放失败：${data?.error ?? `HTTP ${response.status}`}`);
+        return;
+      }
+      $("replayText").value = JSON.stringify(data ?? JSON.parse(text), null, 2);
+      setNotice("回放已导出到文本框。", true);
+    } catch (error) {
+      setNotice(`导出回放失败：${error.message}`);
+    }
+  }
+
+  async function importSessionTranscript() {
+    if (isBusy() || isPublicView()) return;
+    const raw = $("replayText")?.value?.trim() ?? "";
+    if (!raw) { setNotice("请先粘贴回放 JSON。"); return; }
+    let parsed;
+    try { parsed = JSON.parse(raw); }
+    catch { setNotice("回放 JSON 语法无效。"); return; }
+    try {
+      const response = await fetch(API.importTranscript, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      const text = await response.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { /* raw */ }
+      if (!response.ok) {
+        setNotice(`回放被拒绝：${data?.error ?? `HTTP ${response.status}`}`);
+        return;
+      }
+      setState(data);
+      reset();
+      if ($("replayDialog")?.open) $("replayDialog").close();
+      onTranscriptImported(data);
+    } catch (error) {
+      setNotice(`回放导入失败：${error.message}`);
     }
   }
 
@@ -145,5 +192,5 @@ export function createReplayFeature({
     }
   }
 
-  return { reset, exportReadOnlyReplay, openReplayDialog, renderReplayDialog };
+  return { reset, exportReadOnlyReplay, exportSessionTranscript, importSessionTranscript, openReplayDialog, renderReplayDialog };
 }
