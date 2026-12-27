@@ -114,6 +114,60 @@ export function prepSkillLevelsText(definition) {
 // this module owns preparation-specific view composition and catalog interactions.
 export function createPreparationFeature(dependencies) {
   const { $, el, button, getState, isBusy, showPrepSurface, battlefieldSeatPositions, seatDisplayName, getPrepNotice, setPrepNotice, getPrepEditing, getPrepActiveTab, setPrepActiveTab, getPrepCompositionSubTab, setPrepCompositionSubTab, render, submitPreparation, buildCharacterCollectionPanel, buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor, submitConceptSelection, conceptSlots, prepChannelName, prepSkillLevelsText, prepShapeName, prepLiquidName, producerOutputLabel, getPrototypeCatalogFilters, getHandoff, getLastSeed, resumeForPreparationSeat, battlefieldDefaultCell, getFormationEditing, prepSelect } = dependencies;
+  function absentBox(label) {
+    return el("div", "absent-state", label);
+  }
+
+  function battlefieldSeatPositions(battlefield, seatNumber) {
+    const side = seatNumber === 0 ? "Player0" : "Player1";
+    return [...(battlefield?.positions ?? [])]
+      .filter((position) => position.side === side)
+      .sort((a, b) => a.slot - b.slot);
+  }
+
+  function battlefieldDefaultCell(battlefield, seatNumber, slotIndex) {
+    const positions = battlefieldSeatPositions(battlefield, seatNumber);
+    return positions[slotIndex]?.cell ?? positions[0]?.cell ?? 0;
+  }
+
+  function prepEditorFromSlot(slot, role, seatNumber, prep, battlefield) {
+    return {
+      characterInstanceId: slot.characterInstanceId ?? slot.CharacterInstanceId ?? "",
+      roleId: slot.roleId ?? "",
+      cell: slot.cell ?? battlefieldDefaultCell(battlefield, seatNumber, slot.slotIndex),
+      currentWeaponId: slot.currentWeaponId ?? "",
+      reserveWeaponId: slot.reserveWeaponId ?? "",
+      currentWeaponInstanceId: slot.currentWeaponInstanceId ?? slot.CurrentWeaponInstanceId ?? "",
+      reserveWeaponInstanceId: slot.reserveWeaponInstanceId ?? slot.ReserveWeaponInstanceId ?? "",
+      producers: prepUnwrapSelections(slot.producers, "p"),
+      workbenches: prepUnwrapSelections(slot.workbenches, "w"),
+      characterSkillInstanceIds: [...(slot.characterSkillInstanceIds ?? slot.CharacterSkillInstanceIds ?? [])],
+      currentWeaponSkillInstanceIds: [...(slot.currentWeaponSkillInstanceIds ?? slot.CurrentWeaponSkillInstanceIds ?? [])],
+      reserveWeaponSkillInstanceIds: [...(slot.reserveWeaponSkillInstanceIds ?? slot.ReserveWeaponSkillInstanceIds ?? [])],
+      armorInstanceIds: [...(slot.armorInstanceIds ?? slot.ArmorInstanceIds ?? [])],
+    };
+  }
+
+  function ensurePrepEditing(slots, seatNumber, prep, battlefield) {
+    for (const slot of slots) {
+      if (slot.roleId || Object.prototype.hasOwnProperty.call(prepEditing, slot.slotIndex)) continue;
+      prepEditing[slot.slotIndex] = prepEditorFromSlot(slot, null, seatNumber, prep, battlefield);
+    }
+  }
+
+  function startEditingSlot(slot, seatNumber) {
+    const view = state.preparation.view;
+    const prep = state.preparation;
+    const character = (state.characterCollection?.characters ?? [])
+      .find((item) => item.characterInstanceId === slot.characterInstanceId);
+    const source = character?.loadout
+      ? { ...character.loadout, characterInstanceId: character.characterInstanceId, roleId: character.roleId, slotIndex: slot.slotIndex, cell: slot.cell }
+      : slot;
+    const role = (prep.roles ?? []).find((item) => item.id === (source.roleId ?? slot.roleId)) ?? null;
+    prepEditing[slot.slotIndex] = prepEditorFromSlot(source, role, seatNumber, prep, view.battlefield);
+    render();
+  }
+
   function prepSelect(labelText, value, options, onChange, wide, className) {
     const label = el("label", (wide ? "wide " : "") + (className ?? ""));
     label.appendChild(el("span", "", labelText));
@@ -664,5 +718,5 @@ function renderPreparation() {
   root.appendChild(el("div", "prep-notice", `未识别的准备协议节点：${stage}`));
 }
 
-  return { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire };
+  return { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot };
 }
