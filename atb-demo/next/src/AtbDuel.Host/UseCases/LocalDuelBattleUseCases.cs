@@ -101,4 +101,46 @@ internal static class LocalDuelBattleUseCases
                 throw new ArgumentOutOfRangeException(nameof(request), operation, "Unknown draft operation.");
         }
     }
+    public static HostDraftResponse ConfirmDraft(
+        HostDraftOperation operation,
+        string draftId,
+        AuthoritySession session,
+        PlayerSide activeSeat,
+        bool hotSeat,
+        HostTranscript transcript,
+        Func<string> nextIntentId,
+        Action<string?> replaceDraftId,
+        Func<HostDraftOperation, HostDraftRejectCode, HostDraftResponse> reject,
+        Action driveAi,
+        Func<HostStateDto> snapshot)
+    {
+        var view = session.GetActionDraftView(activeSeat, draftId);
+        if (view is null)
+            return reject(operation, HostDraftRejectCode.DraftNotOpen);
+
+        replaceDraftId(view.DraftId);
+        if (view.Depth == 0)
+            return reject(operation, HostDraftRejectCode.EmptyDraft);
+
+        var ack = session.ConfirmActionDraft(
+            activeSeat,
+            draftId,
+            intentId: nextIntentId(),
+            expectedRevision: session.Revision);
+        if (ack.Accepted)
+        {
+            transcript.RecordIntent(
+                activeSeat,
+                IntentKind.SubmitPlan,
+                new ActionPlan { Steps = view.Steps.ToArray() },
+                unitId: null,
+                newTarget: null);
+            replaceDraftId(null);
+            if (!hotSeat && !transcript.Suppress)
+                driveAi();
+        }
+
+        return new HostDraftResponse(operation, ack.Accepted, null, null, ack, snapshot());
+    }
+
 }
