@@ -161,20 +161,20 @@ try {
     const battlefieldCard = cards.find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("battlefield"));
     const select = battlefieldCard?.querySelector("select");
     if (!select) return { error: "battlefield concept selector missing", cards: cards.length };
-    const beforeIds = { ...state.concepts.ids };
-    const beforeSignatures = { ...state.concepts.signatures };
+    const beforeIds = { ...window.__ATB_TEST_HOOKS__.state.concepts.ids };
+    const beforeSignatures = { ...window.__ATB_TEST_HOOKS__.state.concepts.signatures };
     const target = [...select.options].map(option => option.value).find(value => value && value !== beforeIds.battlefield);
     if (!target) return { error: "no alternative battlefield concept registered", options: [...select.options].map(option => option.value) };
     select.value = target;
     select.dispatchEvent(new Event("change", { bubbles: true }));
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      if (state?.concepts?.ids?.battlefield === target) break;
+      if (window.__ATB_TEST_HOOKS__.state?.concepts?.ids?.battlefield === target) break;
       await sleep(100);
     }
     await sleep(500);
-    const afterIds = { ...state.concepts.ids };
-    const afterSignatures = { ...state.concepts.signatures };
+    const afterIds = { ...window.__ATB_TEST_HOOKS__.state.concepts.ids };
+    const afterSignatures = { ...window.__ATB_TEST_HOOKS__.state.concepts.signatures };
     const otherSlotsHeld = Object.keys(beforeIds).filter(key => key !== "battlefield").every(key => beforeIds[key] === afterIds[key]);
     const capacity = document.querySelector("#prepRoot").textContent.match(/己方阵地节点 \\d+ 个/)?.[0] ?? null;
     // Restore the original battlefield so the rest of the run works on the standard line.
@@ -188,7 +188,7 @@ try {
     restoreSelect.dispatchEvent(new Event("change", { bubbles: true }));
     const restoreDeadline = Date.now() + 15000;
     while (Date.now() < restoreDeadline) {
-      if (state?.concepts?.ids?.battlefield === beforeIds.battlefield) break;
+      if (window.__ATB_TEST_HOOKS__.state?.concepts?.ids?.battlefield === beforeIds.battlefield) break;
       await sleep(100);
     }
     await sleep(400);
@@ -200,7 +200,7 @@ try {
       otherSlotsHeld,
       capacity,
       signatureChanged: afterSignatures.battlefield !== beforeSignatures.battlefield,
-      restored: state?.concepts?.ids?.battlefield ?? null,
+      restored: window.__ATB_TEST_HOOKS__.state?.concepts?.ids?.battlefield ?? null,
       registeredSlots: cards.length
     };
   })()`);
