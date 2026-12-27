@@ -24,7 +24,7 @@ function Get-FileSha256([string]$Path) {
 
 try {
     $build = Invoke-RestMethod -UseBasicParsing -Uri ($baseUrl + "api/build") -TimeoutSec 5
-    foreach ($hashName in @("appJsSha256", "stylesCssSha256", "hostAssemblySha256")) {
+    foreach ($hashName in @("appJsSha256", "appModulesSha256", "stylesCssSha256", "hostAssemblySha256")) {
         if (-not $build.$hashName -or $build.$hashName.Length -ne 64) {
             throw "Host did not report a valid $hashName."
         }
@@ -36,8 +36,8 @@ try {
     if (-not $jsMatch.Success -or -not $cssMatch.Success) {
         throw "Served index.html does not contain content-addressed JS and CSS URLs."
     }
-    if ($jsMatch.Groups[1].Value -ne $build.appJsSha256) {
-        throw "index.html app.js cache key does not match the running Host asset hash."
+    if ($jsMatch.Groups[1].Value -ne $build.appModulesSha256) {
+        throw "index.html app.js cache key does not match the running Host JavaScript module bundle hash."
     }
     if ($cssMatch.Groups[1].Value -ne $build.stylesCssSha256) {
         throw "index.html styles.css cache key does not match the running Host asset hash."
