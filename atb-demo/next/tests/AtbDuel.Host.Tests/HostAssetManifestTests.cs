@@ -54,7 +54,7 @@ public sealed class HostAssetManifestTests
     }
 
     [Fact]
-    public void Load_returns_hashes_for_a_complete_web_asset_set()
+    public void Load_rejects_classic_script_entrypoint()
     {
         var webRoot = Path.Combine(Path.GetTempPath(), "atb-host-assets-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(webRoot);
@@ -62,6 +62,26 @@ public sealed class HostAssetManifestTests
         try
         {
             File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></html>");
+            File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
+            File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
+
+            Assert.Throws<InvalidDataException>(() => HostAssetManifest.Load(webRoot));
+        }
+        finally
+        {
+            Directory.Delete(webRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_returns_hashes_for_a_complete_web_asset_set()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), "atb-host-assets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(webRoot);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script type=\"module\" src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></html>");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
 
