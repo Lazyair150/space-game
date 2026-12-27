@@ -2542,6 +2542,10 @@ const domainFeature = createDomainFeature({
 });
 const { renderEvents, renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
 
+const battleComposer = createBattleComposer({ getBattleUi: () => battleUi, getState: () => state, isPublicView, isAwaitingHandoff, cancelAutoTick, unitLabelFor });
+const { resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = battleComposer;
+
+
 const battleFeature = createBattleFeature({
   $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
   getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, getLastSeed: () => lastSeed, statusLabels: STATUS_LABELS,
@@ -2549,9 +2553,10 @@ const battleFeature = createBattleFeature({
   getBattleUi: () => battleUi, isAwaitingHandoff, cancelAutoTick,
   htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
   describeDamagePanel, lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor,
-  findSkillOrderInstance,
+  findSkillOrderInstance, buildComposerSteps, baseContext, prepOptionContext, combatOptionContext,
+  describeComposer, describeComposerStep, describeComposerError,
 });
-const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel, resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = battleFeature;
+const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel } = battleFeature;
 
 const replayFeature = createReplayFeature({
   API,
