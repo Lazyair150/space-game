@@ -1008,21 +1008,21 @@ public sealed class PreparationSession
                                     .ToArray()),
                     });
 
-                    var producers = new List<ProducerModuleDefinition>();
-                    var workbenches = new List<WorkbenchModuleDefinition>();
-                    var orders = new List<OrderModuleDefinition>();
+                    var producers = new List<PreparationProducerModulePlan>();
+                    var workbenches = new List<PreparationWorkbenchModulePlan>();
+                    var orders = new List<PreparationOrderModulePlan>();
                     // 无资源域角色仍保留技能/订单配置，但不创建依赖资源域的运行时模块。
                     if (effectiveRole.World is not null)
                     {
                         producers.AddRange(selection.Producers
                             .OrderBy(item => item.Definition.DefinitionId, StringComparer.Ordinal)
                             .ThenBy(item => item.Key, StringComparer.Ordinal)
-                            .Select(item => item.Definition));
+                            .Select(item => new PreparationProducerModulePlan(item.Definition, item.Enabled)));
                         workbenches.AddRange(selection.Workbenches
                             .OrderBy(item => item.Definition.Slot)
                             .ThenBy(item => item.Definition.DefinitionId, StringComparer.Ordinal)
                             .ThenBy(item => item.Key, StringComparer.Ordinal)
-                            .Select(item => item.Definition));
+                            .Select(item => new PreparationWorkbenchModulePlan(item.Definition, item.Enabled)));
 
                         var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
                         foreach (var skillInstanceId in selection.AllSkillIds
@@ -1036,10 +1036,12 @@ public sealed class PreparationSession
 
                             foreach (var order in skillInstance.Orders.OrderBy(item => item.Id, StringComparer.Ordinal))
                             {
-                                orders.Add(new OrderModuleDefinition(
-                                    AuthoritySkillCatalog.OrderModuleKey(skillInstance.Id, order.Id),
-                                    OrderType.A,
-                                    order.Requirements));
+                                orders.Add(new PreparationOrderModulePlan(
+                                    new OrderModuleDefinition(
+                                        AuthoritySkillCatalog.OrderModuleKey(skillInstance.Id, order.Id),
+                                        OrderType.A,
+                                        order.Requirements),
+                                    order.Enabled));
                             }
                         }
                     }
@@ -1047,15 +1049,8 @@ public sealed class PreparationSession
                     modulePlans.Add(new PreparationUnitModulePlan(
                         unitId,
                         producers,
-                        selection.Producers.Where(item => !item.Enabled)
-                            .Select(item => item.Definition.DefinitionId)
-                            .ToArray(),
                         workbenches,
-                        selection.Workbenches.Where(item => !item.Enabled)
-                            .Select(item => item.Definition.DefinitionId)
-                            .ToArray(),
-                        orders,
-                        GetDisabledOrderKeys(selection, seatIndex, characterIndividualId)));
+                        orders));
                 }
             }
 
@@ -1084,24 +1079,6 @@ public sealed class PreparationSession
             session?.Dispose();
             throw;
         }
-    }
-
-    private IReadOnlyList<string> GetDisabledOrderKeys(
-        Composition selection,
-        int seatIndex,
-        string characterIndividualId)
-    {
-        var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
-        return selection.AllSkillIds
-            .Distinct()
-            .Where(inventory.Contains)
-            .SelectMany(id => inventory.TryGet(id, out var instance) ? instance.Orders : [])
-            .Where(order => !order.Enabled)
-            .Select(order => AuthoritySkillCatalog.OrderModuleKey(
-                selection.AllSkillIds.First(id => inventory.TryGet(id, out var instance) &&
-                    instance.Orders.Any(candidate => candidate.Id == order.Id)),
-                order.Id))
-            .ToArray();
     }
 
     private bool CanMutate(PlayerSide seat, long expectedRevision, int slotIndex, out PreparationRejectCode reject)
