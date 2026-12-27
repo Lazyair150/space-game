@@ -1,4 +1,5 @@
 using AtbDuel.Characters;
+using AtbDuel.Contracts;
 
 namespace AtbDuel.Authority;
 
