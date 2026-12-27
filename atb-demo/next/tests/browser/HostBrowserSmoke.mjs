@@ -114,6 +114,12 @@ if (resourceVisualStart < 0 || resourceVisualEnd < 0 ||
   throw new Error("Resource shape markers escaped the single warm accent/muted CSS token palette.");
 }
 console.log("Warm visual contract verified: stylesheet colors are tokenized, element markers use one accent, gradients/cold backgrounds are absent, and controls are at least 32px.");
+const expectedResourceReadouts = (hostState.view?.ownUnits ?? [])
+  .flatMap(unit => unit.domain?.readouts ?? [])
+  .filter(readout => readout.expectedResource != null);
+if (!expectedResourceReadouts.length) {
+  throw new Error("Fixture exposes no owner-private expected-resource readouts to verify in the browser.");
+}
 const ownerFacts = (hostState.view?.ownUnits ?? []).flatMap(unit => unit.domain?.stateFacts ?? []);
 if (!ownerFacts.length) throw new Error("Owner projection contains no state facts for the explicit fact/source contract.");
 if (!ownerFacts.some(fact => fact.visibility === "OwnerPrivate") ||
@@ -309,6 +315,9 @@ try {
     const result = {};
     click("telemetry"); result.telemetry = visible("telemetryPanel");
     click("domain"); result.domain = visible("domainPanel");
+    result.expectedResourceCount = document.querySelectorAll("#domainPanel .expected-resource-disclosure").length;
+    result.expectedResourceLabels = [...document.querySelectorAll("#domainPanel .expected-resource-disclosure summary")]
+      .map(node => node.textContent);
     result.factDetailsVisible = document.querySelector("#domainPanel").textContent.includes("状态与因果")
       && document.querySelector("#domainPanel").textContent.includes("状态事实")
       && document.querySelector("#domainPanel").textContent.includes("实体与能力来源")
@@ -342,6 +351,10 @@ try {
     result.tabs = document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]").length;
     return result;
   })()`);
+  if (workspaces.expectedResourceCount !== expectedResourceReadouts.length ||
+      !workspaces.expectedResourceLabels.every(label => label.includes("订单 #") && label.includes("资源预测"))) {
+    throw new Error("Owner order readouts are not rendered with their matching expected-resource forecasts: " + JSON.stringify(workspaces));
+  }
   if (workspaces.tabs !== 5 || !workspaces.telemetry || !workspaces.domain || !workspaces.factDetailsVisible || !workspaces.events || !workspaces.replay || !workspaces.battle || !workspaces.causalNavigation) {
     throw new Error("Battle visualization workspaces did not switch to their live panels: " + JSON.stringify(workspaces));
   }
