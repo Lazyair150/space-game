@@ -1,7 +1,46 @@
 // Domain projection feature. It receives read-only state access and shared render primitives;
 // it owns the domain-specific projection and formatting functions.
 export function createDomainFeature(dependencies) {
-  const { button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, getState, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getEventTimeline, eventCategory, eventLabels, eventTones } = dependencies;
+  const { button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, getState, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, eventLabels } = dependencies;
+
+const eventTimeline = {
+  query: "",
+  category: "all",
+  followLatest: true,
+};
+
+const EVENT_TONES = {
+  ActionStepExecuted: "action", ActionSkipped: "skip", DamageDealt: "damage",
+  Healed: "heal", UnitDied: "death", WeaponSwitched: "weapon",
+  WeaponConsumed: "weapon", OrderActionResolved: "order",
+  OrderStageReached: "order-stage", AssemblyChanged: "private",
+  TickAdvanced: "tick", GameEnded: "end",
+};
+
+const EVENT_CATEGORY_KINDS = {
+  combat: new Set([
+    "ActionConsumed", "ActionStepExecuted", "ActionSkipped", "DamageDealt", "Healed",
+    "UnitDied", "UnitsSwapped", "UnitMoved", "UnitAdvanced", "WeaponSwitched", "WeaponConsumed",
+  ]),
+  orders: new Set([
+    "OrderActionResolved", "OrderStageReached", "AssemblyChanged",
+    "ProducerDeliveryBlocked", "WorkbenchRuntimeBlocked",
+  ]),
+};
+
+function eventCategory(kind) {
+  if (EVENT_CATEGORY_KINDS.combat.has(kind)) return "combat";
+  if (EVENT_CATEGORY_KINDS.orders.has(kind)) return "orders";
+  return "system";
+}
+
+function setEventQuery(value) { timeline.query = value ?? ""; }
+function setEventCategory(value) { timeline.category = value ?? "all"; }
+function setEventFollowLatest(value) { timeline.followLatest = Boolean(value); }
+function resetEventFilters() {
+  timeline.query = "";
+  timeline.category = "all";
+}
 
 function ownUnit(view = getState()?.view, unitId = null) {
   const units = view?.ownUnits ?? [];
@@ -801,15 +840,15 @@ function previewEffectDescription(effect) {
 
   function renderEvents({ stateUpdated = false } = {}) {
       const state = getState();
-      const eventTimeline = getEventTimeline();
+      const timeline = eventTimeline;
     const log = $("eventLog");
     const previousScrollTop = log?.scrollTop ?? 0;
     const pill = $("eventCountPill");
     const events = state?.events ?? [];
-    const query = eventTimeline.query.trim().toLocaleLowerCase();
+    const query = timeline.query.trim().toLocaleLowerCase();
     const recent = query ? events : events.slice(-200);
     const filtered = recent.filter((event) => {
-      if (eventTimeline.category !== "all" && eventCategory(event.kind) !== eventTimeline.category) return false;
+      if (timeline.category !== "all" && eventCategory(event.kind) !== timeline.category) return false;
       if (!query) return true;
       const searchable = [
         eventLabels[event.kind] ?? event.kind,
@@ -824,7 +863,7 @@ function previewEffectDescription(effect) {
       return searchable.includes(query);
     });
     if (pill) {
-      pill.textContent = query || eventTimeline.category !== "all"
+      pill.textContent = query || timeline.category !== "all"
         ? `${filtered.length} / ${recent.length} 条`
         : `${events.length} 条`;
       pill.setAttribute("aria-label", `当前显示 ${filtered.length} 条，最近事件 ${recent.length} 条，总计 ${events.length} 条`);
@@ -855,9 +894,9 @@ function previewEffectDescription(effect) {
         <div class="event-text">${htmlEscape(formatEvent(event))}${cause}</div>
       </article>`;
     }).join("");
-    if (stateUpdated && eventTimeline.followLatest) log.scrollTop = log.scrollHeight;
+    if (stateUpdated && timeline.followLatest) log.scrollTop = log.scrollHeight;
     else log.scrollTop = previousScrollTop;
   }
 
-  return { renderEvents, renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription };
+  return { renderEvents, renderDomainPanel, setEventQuery, setEventCategory, setEventFollowLatest, resetEventFilters, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription };
 }
