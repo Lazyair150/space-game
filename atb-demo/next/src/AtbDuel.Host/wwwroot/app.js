@@ -2,6 +2,7 @@ import { $, el, button, setNotice } from "/js/core/dom.js";
 import { sideName, orderStageLabel, liquidLabel, producerOutputLabel, capacityLabel, htmlEscape } from "/js/core/format.js";
 import { createReplayFeature } from "/js/features/replay.js";
 import { createDomainFeature } from "/js/features/domain.js";
+import { createPreparationFeature } from "/js/features/preparation.js";
 import { API, requestJson, fetchReadOnlyReplay } from "/js/core/host-api.js";
 import { state, setState } from "/js/core/app-store.js";
 const EVENT_LABELS = {
@@ -177,160 +178,6 @@ async function submitConceptSelection(slot, id) {
     prepNotice = "概念替换失败：" + error.message;
     render();
   }
-}
-
-function renderConceptPanel(view, preparing) {
-  const box = el("section", "concept-panel");
-  box.appendChild(el("h3", "", "环境与规则概念"));
-  box.appendChild(el(
-    "p", "helper",
-    preparing
-      ? "以下概念由 Authority 单点编译进内核与投影。选择一个已注册概念即可替换；未选择的槽位保持不变，替换会以新概念重放已接受的编成命令。"
-      : "概念已在开战时冻结；此处展示当前对局概念与其编译签名。"
-  ));
-  const ids = state?.concepts?.ids ?? {};
-  const signatures = state?.concepts?.signatures ?? {};
-  const grid = el("div", "concept-grid");
-  for (const slot of CONCEPT_SLOTS) {
-    const card = el("div", "concept-card");
-    const head = el("div", "concept-card-head");
-    head.appendChild(el("strong", "", `${slot.label}（${slot.id}）`));
-    const currentId = ids[slot.id] ?? "—";
-    head.appendChild(el("span", "badge", currentId));
-    card.appendChild(head);
-    const descriptor = conceptDescriptor(slot.id, currentId);
-    card.appendChild(el("div", "loadout-sub", descriptor?.description ?? "当前概念由对局配置注入。"));
-    const capabilities = descriptor?.capabilities ?? [];
-    if (capabilities.length) {
-      const capabilityDetails = el("details", "detail-disclosure");
-      capabilityDetails.appendChild(el("summary", "", `能力与迁移 · ${capabilities.length} 项`));
-      const capabilityList = el("ul", "concept-capabilities");
-      for (const capability of capabilities) capabilityList.appendChild(el("li", "", capability));
-      capabilityDetails.appendChild(capabilityList);
-      card.appendChild(capabilityDetails);
-    }
-    if (preparing) {
-      const options = conceptOptions(slot.id);
-      if (options.length > 1) {
-        const selectWrap = el("label", "loadout-sub");
-        selectWrap.appendChild(document.createTextNode("选择概念"));
-        const select = el("select");
-        for (const option of options) {
-          const node = el("option", "", `${option.name}（${option.id}）`);
-          node.value = option.id;
-          node.selected = option.id === currentId;
-          select.appendChild(node);
-        }
-        select.addEventListener("change", () => {
-          if (select.value !== currentId) void submitConceptSelection(slot.id, select.value);
-        });
-        select.disabled = busy;
-        selectWrap.appendChild(select);
-        card.appendChild(selectWrap);
-      }
-    }
-    const signatureDetails = el("details", "detail-disclosure");
-    signatureDetails.appendChild(el("summary", "", "查看编译签名"));
-    signatureDetails.appendChild(el("div", "concept-signature", signatures[slot.id] ?? "—"));
-    card.appendChild(signatureDetails);
-    grid.appendChild(card);
-  }
-  box.appendChild(grid);
-  return box;
-}
-
-function renderPrototypeCatalog(prep) {
-  const box = el("section", "concept-panel");
-  box.appendChild(el("h3", "", "只读原型目录"));
-  box.appendChild(el("p", "helper", "以下均为共享模板定义，不是个体。个体在「个体与组成」中创建并持有自己的装备、技能实例与组成关系。"));
-
-  const groups = [
-    { id: "roles", title: "角色原型", items: prep.roles ?? [], describe: role => `${role.name} · 生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · ${role.world ? "有资源域" : "无资源域"}` },
-    { id: "weapons", title: "武器面板", items: prep.weapons ?? [], describe: weapon => `${weapon.name} · ${weapon.category} · 面板 ${(weapon.damagePanel ?? []).map(c => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ")}` },
-    { id: "armors", title: "防具定义", items: prep.armors ?? [], describe: armor => `${armor.name} · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor} · 抗性 ${(armor.channelResistances ?? []).map(entry => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无"}` },
-    { id: "skills", title: "技能定义", items: prep.skills ?? [], describe: skill => `${skill.name} · ${skill.category} · ${prepSkillLevelsText(skill)}` },
-    { id: "producers", title: "生产器模板", items: prep.producers ?? [], describe: producer => `周期 ${producer.intervalTicks} tick · 产量 ${producer.amountPerCycle} · 缓冲 ${producer.bufferCapacity} · ${producerOutputLabel(producer.outputKind)} · 形状 ${prepShapeName(prep, producer.shape)} · 液性 ${prepLiquidName(producer.liquid)}` },
-    { id: "workbenches", title: "工作台模板", items: prep.workbenches ?? [], describe: bench => `槽位 ${bench.slot} · 罐容量 ${bench.jarCapacity} · 液容量 ${bench.liquidCapacity} · 主形状 [${(bench.mainShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 额外形状 [${(bench.extraShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 可接受液 [${(bench.acceptedLiquids ?? []).map(prepLiquidName).join(", ")}]` },
-    { id: "orders", title: "订单 A/B 预设", items: prep.orders ?? [], describe: order => `订单类型 ${order.type === 0 || order.type === "A" ? "A" : "B"}` },
-  ];
-  const totalTemplates = groups.reduce((sum, group) => sum + group.items.length, 0);
-  const tools = el("div", "catalog-tools");
-  const searchLabel = document.createElement("label");
-  searchLabel.className = "catalog-search";
-  const searchCaption = el("span", "sr-only", "搜索只读原型");
-  const search = document.createElement("input");
-  search.type = "search";
-  search.placeholder = "搜索名称、模板 ID、属性…";
-  search.autocomplete = "off";
-  search.setAttribute("aria-label", "搜索只读原型");
-  search.value = prototypeCatalogFilters.query;
-  searchLabel.append(searchCaption, search);
-  const categoryLabel = document.createElement("label");
-  categoryLabel.className = "catalog-category";
-  const category = document.createElement("select");
-  category.setAttribute("aria-label", "原型类别");
-  for (const optionData of [
-    ["all", "全部类别"], ["roles", "角色原型"], ["weapons", "武器面板"],
-    ["armors", "防具定义"], ["skills", "技能定义"], ["producers", "生产器模板"],
-    ["workbenches", "工作台模板"], ["orders", "订单预设"],
-  ]) {
-    const option = document.createElement("option");
-    option.value = optionData[0];
-    option.textContent = optionData[1];
-    category.appendChild(option);
-  }
-  category.value = prototypeCatalogFilters.category;
-  categoryLabel.appendChild(category);
-  tools.append(searchLabel, categoryLabel);
-  box.appendChild(tools);
-
-  const summary = el("p", "catalog-result-count", "");
-  summary.setAttribute("aria-live", "polite");
-  box.appendChild(summary);
-  const results = el("div", "catalog-results");
-  box.appendChild(results);
-
-  const renderResults = () => {
-    const query = prototypeCatalogFilters.query.trim().toLocaleLowerCase();
-    results.replaceChildren();
-    let shown = 0;
-    for (const group of groups) {
-      if (prototypeCatalogFilters.category !== "all" && prototypeCatalogFilters.category !== group.id) continue;
-      const matches = group.items.filter(item => {
-        if (!query) return true;
-        const description = group.describe(item);
-        const identity = item.id ?? item.definitionId ?? "";
-        return `${description} ${identity}`.toLocaleLowerCase().includes(query);
-      });
-      if (!matches.length) continue;
-      shown += matches.length;
-      const section = el("div", "loadout-section");
-      section.appendChild(el("strong", "", `${group.title}（${matches.length}）`));
-      for (const item of matches) {
-        const card = el("div", "catalog-card");
-        card.appendChild(el("div", "", group.describe(item)));
-        const identity = el("details", "detail-disclosure");
-        identity.appendChild(el("summary", "", "模板身份"));
-        identity.appendChild(el("code", "loadout-detail", item.id ?? item.definitionId ?? "—"));
-        card.appendChild(identity);
-        section.appendChild(card);
-      }
-      results.appendChild(section);
-    }
-    const scope = prototypeCatalogFilters.category === "all" ? "全部类别" : category.options[category.selectedIndex]?.textContent ?? "所选类别";
-    summary.textContent = `显示 ${shown} / ${totalTemplates} 个模板 · ${scope}`;
-    if (!shown) results.appendChild(el("div", "loadout-empty", "没有匹配的原型。请尝试其他关键词或切换类别。"));
-  };
-  search.addEventListener("input", () => {
-    prototypeCatalogFilters.query = search.value;
-    renderResults();
-  });
-  category.addEventListener("change", () => {
-    prototypeCatalogFilters.category = category.value;
-    renderResults();
-  });
-  renderResults();
-  return box;
 }
 
 const PREP_REJECT_LABELS = {
@@ -2580,179 +2427,6 @@ function buildFormationMap(view, seatNumber) {
   return box;
 }
 
-function renderPreparation() {
-  const publicViewButton = $("togglePublicViewBtn");
-  if (publicViewButton) publicViewButton.hidden = true;
-  const root = $("prepRoot");
-  root.replaceChildren();
-  showPrepSurface(state.seed);
-  const prep = state.preparation;
-  const view = prep?.view;
-  if (!view) {
-    root.appendChild(el("div", "prep-notice", "准备状态缺失，无法继续。"));
-    return;
-  }
-  const stage = view.stage;
-  const seat = view.actingSeat ?? null;
-  const preparing = seat === "Player0" || seat === "Player1";
-  const seatNumber = seat === "Player0" ? 0 : seat === "Player1" ? 1 : null;
-  const seatCapacity = battlefieldSeatPositions(view.battlefield, seatNumber ?? 0).length;
-  const maxUnits = view.maxUnitsPerSide;
-
-  const head = el("div", "prep-head");
-  const heading = el("div");
-  heading.appendChild(el("h2", "", preparing ? `${seatDisplayName(seat)} · 个体与概念编排` : "双方阵容已翻开"));
-  heading.appendChild(el(
-    "div", "prep-sub",
-    preparing
-      ? `准备协议节点 ${view.protocolId ?? "—"} · 从己方角色个体库安排 1..${maxUnits} 名角色上场；身份、组成、部署与概念各自成区，空组成与缺席资源域均为合法态。`
-      : "双方均已锁定并公开阵容。备用武器、技能配置与私有编成不再显示；整备已冻结并编译进真实战斗。"
-  ));
-  head.appendChild(heading);
-  const pills = el("div", "prep-pills");
-  pills.appendChild(el("span", "prep-pill " + (view.player0Locked ? "on p0" : "p0"), `玩家一：${view.player0Locked ? "已锁定" : "未锁定"}`));
-  pills.appendChild(el("span", "prep-pill " + (view.player1Locked ? "on p1" : "p1"), `玩家二：${view.player1Locked ? "已锁定" : "未锁定"}`));
-  pills.appendChild(el("span", "prep-pill", `协议 ${view.protocolId ?? "—"}`));
-  pills.appendChild(el("span", "prep-pill", `修订 ${view.revision}`));
-  head.appendChild(pills);
-  root.appendChild(head);
-  if (prepNotice) root.appendChild(el("div", "prep-notice", prepNotice));
-
-  if (preparing) {
-    const slots = [...(view.draftSlots ?? [])].sort((a, b) => a.slotIndex - b.slotIndex);
-    ensurePrepEditing(slots, seatNumber, prep, view.battlefield);
-    const savedSlots = slots.filter((slot) => !!slot.roleId);
-    const count = savedSlots.length;
-    const banner = el("div", "prep-banner prep-roster-bar");
-    const otherSeat = seat === "Player0" ? "Player1" : "Player0";
-    const isInitialSeat = seat === view.initialActingSeat;
-    banner.appendChild(el("span", "", isInitialSeat
-      ? `${seatDisplayName(seat)}是当前准备协议的首个编成席位；锁定后按协议交接给下一席。己方阵地节点 ${seatCapacity} 个，当前部署 ${count} / ${maxUnits}。`
-      : `${seatDisplayName(seat)}正在按准备协议完成编成；${seatDisplayName(otherSeat)}的角色、武器、整备与备用信息不会出现在本屏。己方阵地节点 ${seatCapacity} 个，当前部署 ${count} / ${maxUnits}。`));
-    const countControls = el("div", "slot-controls");
-    const minus = button("− 减少一人", () => {
-      if (savedSlots.length <= 1) { prepNotice = "每方至少上场 1 人。"; render(); return; }
-      const last = [...savedSlots].sort((a, b) => a.slotIndex - b.slotIndex).at(-1);
-      delete prepEditing[last.slotIndex];
-      submitPreparation({ operation: "ClearSlot", revision: view.revision, slotIndex: last.slotIndex });
-    }, "secondary small");
-    minus.disabled = count <= 1 || busy;
-    const plus = button("＋ 增加一人", () => {
-      if (count >= maxUnits) { prepNotice = "已达到本局容量上限。"; render(); return; }
-      const target = slots.find((slot) => !slot.roleId && prepEditing[slot.slotIndex]);
-      prepNotice = target ? `请填写槽位 ${target.slotIndex + 1}：选择角色并保存即可增加一人。` : "请填写下一个空槽位后保存。";
-      render();
-      if (target) $("prepRoot").querySelector(`.roster-slot:nth-child(${target.slotIndex + 1})`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, "secondary small");
-    plus.disabled = count >= maxUnits || busy;
-    countControls.appendChild(minus);
-    countControls.appendChild(plus);
-    banner.appendChild(countControls);
-    root.appendChild(banner);
-    const tabs = [
-      { id: "collection", label: "我的角色个体库", note: "角色个体跨对局保留，只绑定只读原型；装备、技能实例与模块组成由个体自身持有。" },
-      { id: "individuals", label: "个体与组成", note: "先确认角色个体与只读原型，再在独立子面板编辑其武器、防具、技能实例与资源模块组成；空组成均为合法态。" },
-      { id: "deployment", label: "部署与阵位", note: "把已编排的角色个体部署到阵地节点。节点拓扑、邻接与占用独立于个体，支持非对称阵地。" },
-      { id: "concepts", label: "环境与规则概念", note: "场地、阶段图、节奏、可见性、规则集与准备协议各自成区；可单点替换已注册概念，显示编译签名。" },
-      { id: "prototypes", label: "只读原型目录", note: "共享模板定义，不是个体；个体在「我的角色个体库」创建并持有自己的组成关系。" },
-    ];
-    const nav = el("nav", "prep-workbench-nav");
-    nav.setAttribute("aria-label", "编排与概念工作区");
-    for (const tab of tabs) {
-      const control = button(tab.label, () => { prepActiveTab = tab.id; render(); },
-        "prep-workbench-tab" + (prepActiveTab === tab.id ? " active" : ""));
-      control.setAttribute("aria-current", prepActiveTab === tab.id ? "page" : "false");
-      nav.appendChild(control);
-    }
-    root.appendChild(nav);
-    const activeDescription = tabs.find((tab) => tab.id === prepActiveTab) ?? tabs[0];
-    root.appendChild(el("div", "prep-workbench-description", activeDescription.note));
-    if (prepActiveTab === "collection") {
-      root.appendChild(buildCharacterCollectionPanel(prep));
-    } else if (prepActiveTab === "concepts") {
-      root.appendChild(renderConceptPanel(view, preparing));
-    } else if (prepActiveTab === "prototypes") {
-      root.appendChild(renderPrototypeCatalog(prep));
-    } else if (prepActiveTab === "deployment") {
-      root.appendChild(buildFormationMap(view, seatNumber));
-      const grid = el("div", "prep-grid");
-      for (const slot of slots) grid.appendChild(buildFormationSlot(slot, seatNumber, prep, view));
-      root.appendChild(grid);
-    } else {
-      const compositionTabs = [
-        { id: "identity", label: "身份与原型" },
-        { id: "armor", label: "防具组成" },
-        { id: "weapons", label: "武器组成" },
-        { id: "resources", label: "资源模块" },
-        { id: "skills", label: "技能与订单" },
-      ];
-      const subNav = el("nav", "prep-workbench-nav composition-nav");
-      subNav.setAttribute("aria-label", "个体组成子面板");
-      for (const tab of compositionTabs) {
-        const control = button(tab.label, () => { prepCompositionSubTab = tab.id; render(); },
-          "prep-workbench-tab" + (prepCompositionSubTab === tab.id ? " active" : ""));
-        control.setAttribute("aria-current", prepCompositionSubTab === tab.id ? "page" : "false");
-        subNav.appendChild(control);
-      }
-      root.appendChild(subNav);
-      const grid = el("div", "prep-grid");
-      for (const slot of slots) {
-        grid.appendChild(buildDraftSlot(slot, seatNumber, prep, view, prepCompositionSubTab));
-      }
-      root.appendChild(grid);
-    }
-
-    const actions = el("div", "prep-actions");
-    const unplacedCount = savedSlots.filter(slot => slot.cell == null).length;
-    const lock = button(
-      `锁定${seatDisplayName(seat)}阵容`,
-      () => submitPreparation({ operation: "Lock", revision: view.revision }), "order"
-    );
-    lock.disabled = count < 1 || count > maxUnits || unplacedCount > 0;
-    actions.appendChild(lock);
-    actions.appendChild(el("p", "hint", count < 1
-      ? "请至少部署一名角色；空槽位可以不使用。"
-      : unplacedCount > 0
-        ? `已部署 ${count} 名角色；还有 ${unplacedCount} 名角色未安排阵地节点。请先打开「部署与阵位」并为每名角色选择一个节点。`
-        : `已部署 ${count} 名角色，且全部完成站位；锁定后角色组成与阵位一并冻结。双方锁定前不会开始战斗。`));
-    root.appendChild(actions);
-    return;
-  }
-
-  if (view.canStartBattle) {
-    const revealed = view.revealedSlots ?? [];
-    root.appendChild(el("div", "prep-banner warm", `双方阵容已公开，共 ${revealed.length} 名真实单位。由准备协议首席席位确认后，Authority 将一次性编译独立角色域（含已配置模块与订单技能），再经普通意图开始战斗。`));
-    root.appendChild(renderConceptPanel(view, false));
-    for (const side of ["Player0", "Player1"]) {
-      root.appendChild(el("h3", "reveal-seat-title " + (side === "Player0" ? "p0" : "p1"), `${seatDisplayName(side)} · 公开阵容`));
-      const grid = el("div", "prep-grid");
-      const list = revealed.filter((slot) => slot.seat === side).sort((a, b) => a.slotIndex - b.slotIndex);
-      for (const slot of list) {
-        const card = el("div", "reveal-card");
-        card.appendChild(el("h4", "", slot.roleName ?? slot.roleId));
-        card.appendChild(el("div", "", `部署槽位 ${slot.slotIndex + 1} · 角色个体 ${slot.characterInstanceId ?? slot.roleInstanceId ?? "—"} · 单位 #${slot.unitId}`));
-        card.appendChild(el("div", "", `阵地节点 ${slot.cell}`));
-        card.appendChild(slot.currentWeaponId
-          ? el("div", "", `当前武器：${slot.currentWeaponName ?? slot.currentWeaponId}`)
-          : absentBox("徒手：当前武器槽为空（合法态）"));
-        card.appendChild(el("div", "role-skill-hint", "备用武器、订单技能与模块配置已随本次编译冻结；仅公开面见之后战场，私有面见拥有者视图。"));
-        grid.appendChild(card);
-      }
-      root.appendChild(grid);
-    }
-    const actions = el("div", "prep-actions");
-    const confirmer = view.initialActingSeat ? seatDisplayName(view.initialActingSeat) : "协议指定席位";
-    const start = button(`${confirmer}已确认 · 开始真实战斗`, () => submitPreparation({ operation: "BeginBattle", revision: view.revision }), "order");
-    start.disabled = !view.canStartBattle;
-    actions.appendChild(start);
-    actions.appendChild(el("p", "hint", "开战后编成、整备与概念选择均不可再改；此时进入对局阶段图。"));
-    root.appendChild(actions);
-    return;
-  }
-  root.appendChild(el("div", "prep-notice", `未识别的准备协议节点：${stage}`));
-}
-
-
 const EVENT_TONES = {
   ActionStepExecuted: "action",
   ActionSkipped: "skip",
@@ -4159,6 +3833,21 @@ async function togglePublicView() {
   }
 }
 
+
+const preparationFeature = createPreparationFeature({
+  $, el, button, getState: () => state, isBusy: () => busy, showPrepSurface,
+  battlefieldSeatPositions, seatDisplayName, getPrepNotice: () => prepNotice,
+  setPrepNotice: value => { prepNotice = value; }, getPrepEditing: () => prepEditing,
+  getPrepActiveTab: () => prepActiveTab, setPrepActiveTab: value => { prepActiveTab = value; },
+  getPrepCompositionSubTab: () => prepCompositionSubTab,
+  setPrepCompositionSubTab: value => { prepCompositionSubTab = value; },
+  render, submitPreparation, buildCharacterCollectionPanel, buildFormationMap,
+  buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor,
+  submitConceptSelection, conceptSlots: CONCEPT_SLOTS, prepChannelName, prepSkillLevelsText,
+  prepShapeName, prepLiquidName, producerOutputLabel,
+  getPrototypeCatalogFilters: () => prototypeCatalogFilters,
+});
+const { renderConceptPanel, renderPrototypeCatalog, renderPreparation } = preparationFeature;
 
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
