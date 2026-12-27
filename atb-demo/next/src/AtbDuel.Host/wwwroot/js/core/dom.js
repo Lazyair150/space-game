@@ -1,21 +1,21 @@
 // Shared DOM construction and host-notice primitives.
 export const $ = (id) => document.getElementById(id);
 
-function el(tag, className, text) {
+export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
 }
 
-function button(label, onClick, className) {
+export function button(label, onClick, className) {
   const node = el("button", className || "", label);
   node.type = "button";
   node.addEventListener("click", onClick);
   return node;
 }
 
-function setNotice(message, ok = false) {
+export function setNotice(message, ok = false) {
   const box = $("notice");
   if (!box) return;
   if (!message) {
