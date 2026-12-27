@@ -48,8 +48,10 @@ jobs:
           node --check src/AtbDuel.Host/wwwroot/js/core/dom.js
           node --check src/AtbDuel.Host/wwwroot/js/core/format.js
           node --check src/AtbDuel.Host/wwwroot/js/features/replay.js
+          node --check src/AtbDuel.Host/wwwroot/js/features/domain.js
           node --test tests/browser/AppStore.test.mjs
           node --test tests/browser/Format.test.mjs
+          node --test tests/browser/Dom.test.mjs tests/browser/DomainFeature.test.mjs tests/browser/ReplayFeature.test.mjs
           node --check tests/browser/HostBrowserSmoke.mjs
           node --check tests/browser/HostPreparationBrowserSmoke.mjs
       - name: Browser E2E for Host skill-plan workflow
