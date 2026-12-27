@@ -698,7 +698,17 @@ try {
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    return { moved: false, revision: window.__ATB_TEST_HOOKS__.state.view?.revision ?? -1 };
+    return {
+      moved: false,
+      revision: window.__ATB_TEST_HOOKS__.state.view?.revision ?? -1,
+      draftId: window.__ATB_TEST_HOOKS__.state.draft?.draftId ?? null,
+      draftDepth: window.__ATB_TEST_HOOKS__.state.draft?.depth ?? null,
+      planPreview: window.__ATB_TEST_HOOKS__.state.planPreview ?? null,
+      syncing: window.__ATB_TEST_HOOKS__.battleUi.syncing,
+      submitting: window.__ATB_TEST_HOOKS__.battleUi.submitting,
+      composer: window.__ATB_TEST_HOOKS__.battleUi.composer,
+      notice: document.querySelector("#notice")?.textContent ?? ""
+    };
   })()`);
   if (!movementResult.moved || !movementResult.movementEvent) throw new Error("Confirming an adjacent move/swap did not change authoritative battlefield occupancy and emit its movement event: " + JSON.stringify({ boardTarget, movementResult }));
   for (const key of ["roleInstanceId", "currentWeaponInstanceId", "reserveWeaponInstanceId", "hp"]) {
