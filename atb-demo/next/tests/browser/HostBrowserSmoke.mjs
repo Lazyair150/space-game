@@ -13,7 +13,7 @@ const pageHtml = await pageResponse.text();
 const buildIdentity = await buildResponse.json();
 const assetVersion = pageHtml.match(/app[.]js[?]v=([a-f0-9]{64})/);
 if (!assetVersion) throw new Error("Served index.html does not reference a content-addressed app.js asset.");
-if (assetVersion[1] !== buildIdentity.appJsSha256) throw new Error("HTML cache key does not match Host app.js SHA-256.");
+if (assetVersion[1] !== buildIdentity.appModulesSha256) throw new Error("HTML cache key does not match Host JavaScript module bundle SHA-256.");
 const cssVersion = pageHtml.match(/styles[.]css[?]v=([a-f0-9]{64})/);
 if (!cssVersion || cssVersion[1] !== buildIdentity.stylesCssSha256) throw new Error("HTML cache key does not match Host styles.css SHA-256.");
 const cssResponse = await fetch(baseUrl + "/styles.css?v=" + buildIdentity.stylesCssSha256, { cache: "no-store" });
