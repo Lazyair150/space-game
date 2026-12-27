@@ -785,5 +785,18 @@ function previewEffectDescription(effect) {
 
 
 
-  return { ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription };
+  function renderDomainPanel() {
+    const root = $("domain");
+    const panel = $("domainPanel");
+    if (!root || !panel) return;
+    const view = state.view;
+    const visible = Boolean(view && !state.preparation);
+    panel.hidden = !visible;
+    root.replaceChildren();
+    if (!visible) return;
+    const branch = state.draft?.view ?? view;
+    appendOwnDomains(root, branch);
+  }
+
+  return { renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription };
 }
