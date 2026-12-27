@@ -1,0 +1,77 @@
+using AtbDuel.Authority;
+using AtbDuel.Characters;
+using AtbDuel.Contracts;
+
+namespace AtbDuel.Host;
+
+/// <summary>
+/// Transcript import application workflow. Candidate reconstruction is isolated from the
+/// live session until every operation and the final deterministic digest have been verified.
+/// </summary>
+internal static class LocalDuelReplayUseCases
+{
+    public static HostStateDto ImportTranscript(
+        HostTranscriptDto transcript,
+        bool fixtureMode,
+        bool hotSeat,
+        ContentPackV2 content,
+        string transcriptFormat,
+        Func<HostTranscriptDto, LocalDuelService> createReplay,
+        Action<LocalDuelService> beginReplay,
+        Action<LocalDuelService, IReadOnlyList<HostTranscriptOperation>> restoreStartingCollection,
+        Action<LocalDuelService, HostTranscriptOperation, int> replayOperation,
+        Func<LocalDuelService, string?> getReplayDigest,
+        Action<LocalDuelService> adoptSession,
+        Action<IReadOnlyList<HostTranscriptOperation>> replaceTranscript,
+        Action<LocalDuelService> endReplay,
+        Func<HostStateDto> snapshot)
+    {
+        if (fixtureMode)
+            throw new InvalidOperationException("Transcript import is not available in fixture mode.");
+
+        if (!string.Equals(transcript.Format, transcriptFormat, StringComparison.Ordinal))
+            throw new ArgumentException($"Unsupported transcript format '{transcript.Format}'.");
+
+        if (!string.Equals(transcript.ApiVersion, AtbDuelApi.Version, StringComparison.Ordinal))
+            throw new ArgumentException(
+                $"Transcript API version '{transcript.ApiVersion}' does not match host '{AtbDuelApi.Version}'.");
+
+        var meta = content.ToMeta();
+        if (!string.Equals(transcript.ContentVersion, meta.ContentVersion, StringComparison.Ordinal)
+            || !string.Equals(transcript.ContentHash, content.ContentHash, StringComparison.Ordinal))
+            throw new ArgumentException("Transcript content version/hash does not match this host.");
+
+        if (transcript.HotSeat != hotSeat)
+            throw new ArgumentException(
+                $"Transcript was recorded with hotSeat={transcript.HotSeat}, but this host is hotSeat={hotSeat}.");
+
+        if (transcript.Operations is null)
+            throw new ArgumentException("Transcript operations are required.");
+
+        using var replay = createReplay(transcript);
+        beginReplay(replay);
+        try
+        {
+            restoreStartingCollection(replay, transcript.Operations);
+            for (var index = 0; index < transcript.Operations.Count; index++)
+            {
+                var operation = transcript.Operations[index]
+                    ?? throw new ArgumentException($"Transcript operation {index} is null.");
+                replayOperation(replay, operation, index);
+            }
+
+            var digest = getReplayDigest(replay)
+                ?? throw new InvalidOperationException("Transcript did not reach a battle session.");
+            if (!string.Equals(digest, transcript.Digest, StringComparison.Ordinal))
+                throw new InvalidOperationException("Transcript digest mismatch: reconstructed battle differs from the recording.");
+
+            adoptSession(replay);
+            replaceTranscript(transcript.Operations);
+            return snapshot();
+        }
+        finally
+        {
+            endReplay(replay);
+        }
+    }
+}
