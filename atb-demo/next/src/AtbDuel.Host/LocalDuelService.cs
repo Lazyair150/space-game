@@ -1121,140 +1121,9 @@ public sealed class LocalDuelService : IDisposable
     /// </summary>
     private void RestoreStartingCollectionState(IReadOnlyList<HostTranscriptOperation> operations)
     {
-        RewindCollectionToTranscriptStart(_characterCollection, operations);
+        HostCollectionTranscriptRewinder.RewindToTranscriptStart(_characterCollection, operations);
         _preparation = CreatePreparation();
         RestoreSkillInventories();
-    }
-
-    private static void RewindCollectionToTranscriptStart(
-        PlayerCharacterCollectionStore collection,
-        IReadOnlyList<HostTranscriptOperation> operations)
-    {
-        foreach (var operation in operations.Reverse())
-        {
-            if (operation.Op == "collection.transfer")
-            {
-                var from = operation.FromSeat
-                    ?? throw new InvalidOperationException("Transcript character transfer is missing its source seat.");
-                var to = operation.ToSeat
-                    ?? throw new InvalidOperationException("Transcript character transfer is missing its target seat.");
-                var characterId = operation.CharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript character transfer is missing its individual id.");
-                if (from == to)
-                    throw new InvalidOperationException("Transcript character transfer must change seats.");
-
-                if (collection.TryGet(to, characterId, out _))
-                {
-                    collection.TransferOwner(to, from, characterId);
-                    if (operation.Selection is { } previousComposition)
-                        collection.SaveLoadout(from, previousComposition);
-                }
-                else if (!collection.TryGet(from, characterId, out _))
-                    throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
-            }
-            else if (operation.Op == "collection.weapon.delete")
-            {
-                var owner = operation.Seat
-                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its owner seat.");
-                var instanceId = operation.WeaponInstanceId
-                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its instance id.");
-                var definitionId = operation.WeaponDefinitionId
-                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its definition id.");
-                var library = collection.GetWeaponInventory(owner);
-                if (!library.TryGet(new WeaponInstanceId(instanceId), out var existing))
-                    collection.CreateWeaponInstance(owner, definitionId, instanceId, operation.WeaponSkillSlotInstanceIds);
-                else if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
-                    throw new InvalidOperationException($"Transcript weapon '{instanceId}' has a conflicting definition while rewinding.");
-            }
-            else if (operation.Op == "collection.profile.update")
-            {
-                var characterId = operation.CharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript character profile update is missing its character id.");
-                var previousProfile = operation.PreviousCharacterProfile
-                    ?? throw new InvalidOperationException("Transcript character profile update is missing its previous profile.");
-                var owner = collection.TryGet(PlayerSide.Player0, characterId, out _)
-                    ? PlayerSide.Player0
-                    : collection.TryGet(PlayerSide.Player1, characterId, out _)
-                        ? PlayerSide.Player1
-                        : throw new InvalidOperationException($"Transcript character '{characterId}' is not present while rewinding its profile.");
-                collection.UpdateProfile(owner, characterId, previousProfile);
-            }
-
-            else if (operation.Op == "collection.armor.delete")
-            {
-                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor deletion is missing its owner seat.");
-                var id = operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor deletion is missing its instance id.");
-                var definitionId = operation.ArmorDefinitionId ?? throw new InvalidOperationException("Transcript armor deletion is missing its definition id.");
-                if (!collection.GetArmorInventory(owner).Contains(new ArmorInstanceId(id)))
-                {
-                    var restored = collection.CreateArmorInstance(owner, definitionId, id);
-                    if (operation.ArmorProfile is { } profile) collection.UpdateArmorProfile(owner, restored.Id, profile);
-                }
-            }
-            else if (operation.Op == "collection.armor.profile.update")
-            {
-                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor profile update is missing its owner seat.");
-                var id = new ArmorInstanceId(operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor profile update is missing its instance id."));
-                var previous = operation.PreviousArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its previous profile.");
-                collection.UpdateArmorProfile(owner, id, previous);
-            }
-            else if (operation.Op == "collection.weapon.profile.update")
-            {
-                var owner = operation.Seat
-                    ?? throw new InvalidOperationException("Transcript weapon profile update is missing its owner seat.");
-                var weaponId = new WeaponInstanceId(operation.WeaponInstanceId
-                    ?? throw new InvalidOperationException("Transcript weapon profile update is missing its weapon id."));
-                var previousProfile = operation.PreviousWeaponProfile
-                    ?? throw new InvalidOperationException("Transcript weapon profile update is missing its previous profile.");
-                collection.UpdateWeaponProfile(owner, weaponId, previousProfile);
-            }
-            else if (operation.Op == "collection.skill.create")
-            {
-                var owner = operation.Seat ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
-                var instance = operation.SkillInstance
-                    ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
-                if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
-                    throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
-                var library = collection.GetSkillInventory(owner);
-                if (!library.Contains(instance.Id))
-                    throw new InvalidOperationException($"Transcript-created skill scroll '{instance.Id}' is not present in the final collection.");
-                collection.RemoveSkillInstance(owner, instance.Id);
-            }
-            else if (operation.Op == "collection.skill.delete")
-            {
-                var owner = operation.Seat ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
-                var instance = operation.SkillInstance
-                    ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance snapshot.");
-                if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
-                    throw new InvalidOperationException("Transcript skill deletion identity does not match its instance snapshot.");
-                var library = collection.GetSkillInventory(owner);
-                if (library.Contains(instance.Id))
-                    throw new InvalidOperationException($"Transcript-deleted skill scroll '{instance.Id}' cannot be restored because it is already present.");
-                collection.SaveSkillInventory(owner, library.Add(instance.Validate()));
-            }
-            else if (operation.Op == "collection.skill.transfer")
-            {
-                var source = operation.SourceCharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its source character.");
-                var target = operation.TargetCharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its target character.");
-                var skillId = new SkillInstanceId(operation.SkillInstanceId
-                    ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its scroll identity."));
-                var owner = ResolveLegacySkillOwner(collection, source);
-                if (!collection.TryGet(owner, target, out _) || !collection.GetSkillInventory(owner).Contains(skillId))
-                    throw new InvalidOperationException($"Legacy transcript skill scroll '{skillId}' is not present in the shared seat inventory.");
-            }
-        }
-    }
-
-    private static PlayerSide ResolveLegacySkillOwner(PlayerCharacterCollectionStore collection, string? characterId)
-    {
-        if (!string.IsNullOrWhiteSpace(characterId))
-        {
-            if (collection.TryGet(PlayerSide.Player0, characterId, out _)) return PlayerSide.Player0;
-            if (collection.TryGet(PlayerSide.Player1, characterId, out _)) return PlayerSide.Player1;
-        }
-        throw new InvalidOperationException("A legacy skill transcript operation cannot resolve its player-seat owner.");
     }
 
     private void ReplayCreateSkillInstance(HostTranscriptOperation operation)
@@ -1269,7 +1138,7 @@ public sealed class LocalDuelService : IDisposable
         HostTranscriptOperation operation)
     {
         var owner = operation.Seat
-            ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
+            ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var instance = operation.SkillInstance
             ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
         if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
