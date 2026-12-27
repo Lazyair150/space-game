@@ -143,14 +143,8 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Characters can only be added to the active player's collection during preparation.");
-
-            var owner = ActivePreparationSeat();
-            var created = _characterCollection.Create(owner, request.RoleId, request.Name);
-            _preparation.RegisterCharacterProfile(owner, created.CharacterInstanceId, created.RoleId, created.Profile!);
-            // 技能个体归席位库存所有；创建新角色时不会为角色重复生成技能个体。
-            return Snapshot();
+            return LocalDuelCharacterUseCases.CreateCharacter(
+                request, _preparation, _characterCollection, ActivePreparationSeat, Snapshot);
         }
     }
 
@@ -159,25 +153,8 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Character profiles can only be edited during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-            var owner = ActivePreparationSeat();
-            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId)
-                || !_characterCollection.TryGet(owner, request.CharacterInstanceId, out var character))
-                throw new InvalidOperationException("The target character does not belong to the active player's collection.");
-            if (_preparation.IsCharacterDeployed(owner, request.CharacterInstanceId))
-                throw new InvalidOperationException("Remove the character from the active lineup before editing its intrinsic profile.");
-
-            var previousProfile = character.Profile
-                ?? throw new InvalidOperationException("The stored character profile is missing; the collection archive requires migration.");
-            var updated = _characterCollection.UpdateProfile(owner, request.CharacterInstanceId, request.Profile
-                ?? throw new ArgumentException("A character instance profile is required.", nameof(request)));
-            _preparation.RegisterCharacterProfile(owner, updated.CharacterInstanceId, updated.RoleId, updated.Profile!);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordCharacterProfileUpdate(updated.CharacterInstanceId, previousProfile, updated.Profile!);
-            return Snapshot();
+            return LocalDuelCharacterUseCases.UpdateCharacterProfile(
+                request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
         }
     }
 
@@ -370,66 +347,8 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                return new HostCharacterTransferResponse(false, "BattleStarted", Snapshot());
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                return new HostCharacterTransferResponse(false, "StaleRevision", Snapshot());
-            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId))
-                return new HostCharacterTransferResponse(false, "MalformedRequest", Snapshot());
-
-            var source = ActivePreparationSeat();
-            var target = source == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
-
-            var ownedBySource = _characterCollection.TryGet(source, request.CharacterInstanceId, out var sourceCharacter);
-            var ownedByTarget = _characterCollection.TryGet(target, request.CharacterInstanceId, out var targetCharacter);
-            if (!ownedBySource && !ownedByTarget)
-                return new HostCharacterTransferResponse(false, "UnknownCharacter", Snapshot());
-            var transferredCharacter = sourceCharacter ?? targetCharacter!;
-            if (ownedBySource && _preparation.IsCharacterDeployed(source, request.CharacterInstanceId))
-                return new HostCharacterTransferResponse(false, "CharacterDeployed", Snapshot());
-            if (ownedByTarget && !ownedBySource)
-            {
-                // 幂等回放：持久化档案中可能已经包含这次移交。
-                if (!_preparation.IsCharacterDeployed(target, request.CharacterInstanceId))
-                {
-                    try
-                    {
-                        _preparation.RegisterCharacterProfile(target, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
-                    }
-                    catch (InvalidOperationException) { /* The receiving seat may already be locked. */ }
-                }
-                if (_transcript.Suppress)
-                    _preparation.AdvanceRevisionForExternalMutation();
-                return new HostCharacterTransferResponse(true, null, Snapshot());
-            }
-
-            if (!_preparation.UnregisterCharacterProfile(source, request.CharacterInstanceId))
-                return new HostCharacterTransferResponse(false, "CharacterProfileMissing", Snapshot());
-
-            try
-            {
-                _preparation.RegisterCharacterProfile(target, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
-            }
-            catch (InvalidOperationException)
-            {
-                _preparation.RegisterCharacterProfile(source, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
-                return new HostCharacterTransferResponse(false, "TargetSeatLocked", Snapshot());
-            }
-
-            try
-            {
-                _characterCollection.TransferOwner(source, target, request.CharacterInstanceId);
-            }
-            catch
-            {
-                _preparation.UnregisterCharacterProfile(target, request.CharacterInstanceId);
-                _preparation.RegisterCharacterProfile(source, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
-                throw;
-            }
-
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordCharacterTransfer(source, target, request.CharacterInstanceId, sourceCharacter?.Loadout);
-            return new HostCharacterTransferResponse(true, null, Snapshot());
+            return LocalDuelCharacterUseCases.TransferCharacter(
+                request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
         }
     }
 
