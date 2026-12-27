@@ -41,7 +41,7 @@ public sealed class HostAssetManifestTests
 
         try
         {
-            File.WriteAllText(Path.Combine(webRoot, "index.html"), """<html><body data-atb-test-hooks=\"__ATBDUEL_TEST_HOOKS__\"><script type="module" src="/app.js"></script></body></html>""");
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), """<html><body data-atb-test-hooks="__ATBDUEL_TEST_HOOKS__"><script type="module" src="/app.js"></script></body></html>""");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
 
