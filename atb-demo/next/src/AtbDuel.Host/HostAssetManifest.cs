@@ -45,7 +45,7 @@ internal sealed record HostAssetManifest(
             throw new InvalidDataException("Host entry page must load its browser application as a native ES module.");
         }
 
-        foreach (var placeholder in new[] { "__ATBDUEL_APP_HASH__", "__ATBDUEL_CSS_HASH__" })
+        foreach (var placeholder in new[] { "__ATBDUEL_APP_HASH__", "__ATBDUEL_CSS_HASH__", "__ATBDUEL_TEST_HOOKS__" })
         {
             if (!html.Contains(placeholder, StringComparison.Ordinal))
             {
