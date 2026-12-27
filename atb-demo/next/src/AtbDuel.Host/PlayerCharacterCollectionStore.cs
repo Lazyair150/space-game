@@ -585,7 +585,7 @@ internal sealed class PlayerCharacterCollectionStore
                 PreserveArchive("archive.character.invalid");
                 continue;
             }
-            if (!_characterInventory.TryAdd(normalizedCharacter.CharacterInstanceId, normalizedCharacter))
+            if (!_characterInventory.TryAdd(normalizedCharacter))
             {
                 PreserveArchive("archive.character.invalid");
                 continue;
