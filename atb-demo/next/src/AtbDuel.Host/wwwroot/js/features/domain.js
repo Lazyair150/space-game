@@ -786,6 +786,7 @@ function previewEffectDescription(effect) {
 
 
   function renderDomainPanel() {
+    const state = getState();
     const root = $("domain");
     const panel = $("domainPanel");
     if (!root || !panel) return;
