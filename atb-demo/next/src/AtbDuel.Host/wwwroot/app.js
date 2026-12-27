@@ -3702,7 +3702,7 @@ async function togglePublicView() {
 
 const battleFeature = createBattleFeature({
   $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
-  getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion,
+  getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, statusLabels: STATUS_LABELS,
   isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay,
   getBattleUi: () => battleUi, prepOptionContext, isAwaitingHandoff,
   htmlEscape, roleDisplayName, weaponName,
