@@ -514,106 +514,12 @@ function startEditingSlot(slot, seatNumber) {
   render();
 }
 
-function prepSelect(labelText, value, options, onChange, wide, className) {
-  const label = el("label", (wide ? "wide " : "") + (className ?? ""));
-  label.appendChild(el("span", "", labelText));
-  const select = el("select");
-  for (const option of options) {
-    const node = el("option", "", option.label);
-    node.value = option.value == null ? "" : String(option.value);
-    if (node.value === String(value ?? "")) node.selected = true;
-    if (option.disabled) node.disabled = true;
-    select.appendChild(node);
-  }
-  select.addEventListener("change", () => onChange(select.value));
-  label.appendChild(select);
-  return label;
-}
 
-function prepNumber(labelText, value, onChange, minimum) {
-  const label = el("label", "prep-field");
-  label.appendChild(el("span", "", labelText));
-  const input = el("input");
-  input.type = "number";
-  input.step = "1";
-  input.min = String(minimum ?? 0);
-  input.value = String(value ?? 0);
-  input.addEventListener("input", () => {
-    if (input.value === "") return;
-    const number = Number(input.value);
-    if (Number.isInteger(number) && number >= (minimum ?? 0)) onChange(number);
-  });
-  label.appendChild(input);
-  return label;
-}
 
-function prepCheck(labelText, checked, onChange, title) {
-  const label = el("label", "prep-check");
-  if (title) label.title = title;
-  const input = el("input");
-  input.type = "checkbox";
-  input.checked = !!checked;
-  input.addEventListener("change", () => onChange(input.checked));
-  label.appendChild(input);
-  label.appendChild(el("span", "", labelText));
-  return label;
-}
 
-function prepShapeChecks(prep, selectedValues, onChange) {
-  const wrap = el("div", "shape-checks");
-  const selected = selectedValues.map(prepShapeId);
-  for (const shape of prep.shapes ?? []) {
-    wrap.appendChild(
-      prepCheck(shape.name, selected.includes(shape.id), (checked) => onChange(shape.id, checked))
-    );
-  }
-  return wrap;
-}
 
-function prepLibraryAdd(prep, labelText, options, buttonText, onAdd, disabled) {
-  const wrap = el("div", "library-add");
-  const select = el("select");
-  for (const option of options) {
-    const node = el("option", "", option.label);
-    node.value = option.value;
-    if (option.disabled) node.disabled = true;
-    select.appendChild(node);
-  }
-  const add = button(buttonText, () => {
-    if (!select.value) return;
-    onAdd(select.value);
-  });
-  add.disabled = !!disabled;
-  wrap.appendChild(select);
-  wrap.appendChild(add);
-  return wrap;
-}
 
-function prepProducerWire(item) {
-  return {
-    definitionId: item.definitionId,
-    intervalTicks: item.intervalTicks,
-    outputKind: item.outputKind,
-    amountPerCycle: item.amountPerCycle,
-    bufferCapacity: item.bufferCapacity,
-    shape: item.outputKind === "Jar" || item.outputKind === "EmptyJar" ? prepShapeValue(item.shape) : null,
-    liquid: item.liquid,
-  };
-}
 
-function prepWorkbenchWire(item) {
-  return {
-    definitionId: item.definitionId,
-    slot: item.slot,
-    jarCapacity: item.jarCapacity,
-    liquidCapacity: item.liquidCapacity,
-    mainShapes: (item.mainShapes ?? []).map(prepShapeValue).filter(Boolean),
-    extraShapes: (item.extraShapes ?? []).map(prepShapeValue).filter(Boolean),
-    acceptedLiquids: [...(item.acceptedLiquids ?? [])],
-    storedLiquidType: item.storedLiquidType,
-    storedLiquidCount: item.storedLiquidCount,
-  };
-}
 
 async function savePrepSlot(slot, editor, view) {
   if (busy) return;
@@ -3001,9 +2907,9 @@ const preparationFeature = createPreparationFeature({
   prepShapeName, prepLiquidName, producerOutputLabel,
   getPrototypeCatalogFilters: () => prototypeCatalogFilters,
   getHandoff: () => handoff, getLastSeed: () => lastSeed, resumeForPreparationSeat,
-  battlefieldDefaultCell, getFormationEditing: () => formationEditing, prepSelect,
+  battlefieldDefaultCell, getFormationEditing: () => formationEditing,
 });
-const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot } = preparationFeature;
+const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire } = preparationFeature;
 
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
