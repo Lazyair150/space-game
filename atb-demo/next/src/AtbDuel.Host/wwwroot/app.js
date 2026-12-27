@@ -459,60 +459,12 @@ async function resumeForPreparationSeat() {
 
 
 
-function absentBox(label) {
-  return el("div", "absent-state", label);
-}
-
-function battlefieldSeatPositions(battlefield, seatNumber) {
-  const side = seatNumber === 0 ? "Player0" : "Player1";
-  return [...(battlefield?.positions ?? [])]
-    .filter((position) => position.side === side)
-    .sort((a, b) => a.slot - b.slot);
-}
-
-function battlefieldDefaultCell(battlefield, seatNumber, slotIndex) {
-  const positions = battlefieldSeatPositions(battlefield, seatNumber);
-  return positions[slotIndex]?.cell ?? positions[0]?.cell ?? 0;
-}
-
-function prepEditorFromSlot(slot, role, seatNumber, prep, battlefield) {
-  return {
-    characterInstanceId: slot.characterInstanceId ?? slot.CharacterInstanceId ?? "",
-    roleId: slot.roleId ?? "",
-    cell: slot.cell ?? battlefieldDefaultCell(battlefield, seatNumber, slot.slotIndex),
-    currentWeaponId: slot.currentWeaponId ?? "",
-    reserveWeaponId: slot.reserveWeaponId ?? "",
-    currentWeaponInstanceId: slot.currentWeaponInstanceId ?? slot.CurrentWeaponInstanceId ?? "",
-    reserveWeaponInstanceId: slot.reserveWeaponInstanceId ?? slot.ReserveWeaponInstanceId ?? "",
-    producers: prepUnwrapSelections(slot.producers, "p"),
-    workbenches: prepUnwrapSelections(slot.workbenches, "w"),
-    characterSkillInstanceIds: [...(slot.characterSkillInstanceIds ?? slot.CharacterSkillInstanceIds ?? [])],
-    currentWeaponSkillInstanceIds: [...(slot.currentWeaponSkillInstanceIds ?? slot.CurrentWeaponSkillInstanceIds ?? [])],
-    reserveWeaponSkillInstanceIds: [...(slot.reserveWeaponSkillInstanceIds ?? slot.ReserveWeaponSkillInstanceIds ?? [])],
-    armorInstanceIds: [...(slot.armorInstanceIds ?? slot.ArmorInstanceIds ?? [])],
-  };
-}
 
 
-function ensurePrepEditing(slots, seatNumber, prep, battlefield) {
-  for (const slot of slots) {
-    if (slot.roleId || Object.prototype.hasOwnProperty.call(prepEditing, slot.slotIndex)) continue;
-    prepEditing[slot.slotIndex] = prepEditorFromSlot(slot, null, seatNumber, prep, battlefield);
-  }
-}
 
-function startEditingSlot(slot, seatNumber) {
-  const view = state.preparation.view;
-  const prep = state.preparation;
-  const character = (state.characterCollection?.characters ?? [])
-    .find((item) => item.characterInstanceId === slot.characterInstanceId);
-  const source = character?.loadout
-    ? { ...character.loadout, characterInstanceId: character.characterInstanceId, roleId: character.roleId, slotIndex: slot.slotIndex, cell: slot.cell }
-    : slot;
-  const role = (prep.roles ?? []).find((item) => item.id === (source.roleId ?? slot.roleId)) ?? null;
-  prepEditing[slot.slotIndex] = prepEditorFromSlot(source, role, seatNumber, prep, view.battlefield);
-  render();
-}
+
+
+
 
 
 
@@ -2896,20 +2848,20 @@ const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, ren
 
 const preparationFeature = createPreparationFeature({
   $, el, button, getState: () => state, isBusy: () => busy, showPrepSurface,
-  battlefieldSeatPositions, seatDisplayName, getPrepNotice: () => prepNotice,
+  seatDisplayName, getPrepNotice: () => prepNotice,
   setPrepNotice: value => { prepNotice = value; }, getPrepEditing: () => prepEditing,
   getPrepActiveTab: () => prepActiveTab, setPrepActiveTab: value => { prepActiveTab = value; },
   getPrepCompositionSubTab: () => prepCompositionSubTab,
   setPrepCompositionSubTab: value => { prepCompositionSubTab = value; },
   render, submitPreparation, buildCharacterCollectionPanel,
-  buildDraftSlot, absentBox, conceptOptions, conceptDescriptor,
+  buildDraftSlot, conceptOptions, conceptDescriptor,
   submitConceptSelection, conceptSlots: CONCEPT_SLOTS, prepChannelName, prepSkillLevelsText,
   prepShapeName, prepLiquidName, producerOutputLabel,
   getPrototypeCatalogFilters: () => prototypeCatalogFilters,
   getHandoff: () => handoff, getLastSeed: () => lastSeed, resumeForPreparationSeat,
-  battlefieldDefaultCell, getFormationEditing: () => formationEditing,
+  getFormationEditing: () => formationEditing,
 });
-const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire } = preparationFeature;
+const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot } = preparationFeature;
 
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
