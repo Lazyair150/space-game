@@ -1,3 +1,6 @@
+using AtbDuel.Characters;
+using AtbDuel.Contracts;
+
 namespace AtbDuel.Authority;
 
 /// <summary>Input snapshot for projecting the current preparation state into a viewer DTO.</summary>
