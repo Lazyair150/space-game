@@ -1,4 +1,5 @@
 import { API, requestJson, fetchReadOnlyReplay } from "/js/core/host-api.js";
+import { state, setState } from "/js/core/app-store.js";
 const EVENT_LABELS = {
   RoundStarted: "回合开始",
   TickAdvanced: "时间推进",
@@ -49,7 +50,7 @@ const DRAFT_REJECT_LABELS = {
   EmptyDraft: "空草稿不能确认",
 };
 
-let state = null;
+let setState( null);
 let busy = false;
 let apiVersion = "-";
 let lastSeed = null;
@@ -153,7 +154,7 @@ function updateConceptPill() {
 
 function queuePreparationHandoff(seat, fromSeat, seed, purpose = "draft") {
   handoff = { seat, fromSeat, seed, purpose };
-  state = null;
+  setState( null);
   prepEditing = {};
   formationEditing = {};
   prepActiveTab = "collection";
@@ -176,7 +177,7 @@ async function submitConceptSelection(slot, id) {
       render();
       return;
     }
-    state = result.state;
+    setState( result.state);
     prepEditing = {};
     formationEditing = {};
     orderTargets = {};
@@ -452,7 +453,7 @@ async function handoffSeat() {
   busy = true;
   try {
     const next = await requestJson(API.handoff, {});
-    state = next;
+    setState( next);
     lastSeed = state.seed ?? lastSeed;
     setNotice("");
     render();
@@ -469,7 +470,7 @@ async function submitIntent(payload) {
   busy = true;
   try {
     const result = await requestJson(API.intent, payload);
-    state = result.state;
+    setState( result.state);
     render();
     if (!result.ack.accepted) {
       const reject = result.ack.reject ? String(result.ack.reject) : "Rejected";
@@ -502,7 +503,7 @@ async function submitDraft(payload) {
   busy = true;
   try {
     const result = await requestJson(API.draft, payload);
-    state = result.state;
+    setState( result.state);
     render();
     if (result.reject) {
       const label = DRAFT_REJECT_LABELS[result.reject] ?? String(result.reject);
@@ -1421,7 +1422,7 @@ async function submitPreparation(payload) {
     }
   }
 
-  state = result.state;
+  setState( result.state);
   if (payload.operation === "BeginBattle") battleActiveTab = "battle";
   lastSeed = state.seed ?? lastSeed;
   if (payload.operation !== "ConfigureSkillOrders") prepEditing = {};
@@ -1451,7 +1452,7 @@ async function resumeForPreparationSeat() {
     if (!canDraft && !canConfirm) {
       throw new Error(`当前准备协议尚未将控制权交给${seatDisplayName(handoff.seat)}`);
     }
-    state = next;
+    setState( next);
     publicViewMode = false;
     lastSeed = state.seed ?? lastSeed;
     handoff = null;
@@ -1787,10 +1788,10 @@ async function createSkillInstance(definitionId) {
   if (!view || busy) return;
   busy = true;
   try {
-    state = await requestJson(API.createSkillInstance, {
+    setState( await requestJson(API.createSkillInstance, {
       revision: view.revision,
       definitionId,
-    });
+    }));
     prepEditing = {};
     prepNotice = "已向当前玩家席位的独立技能库存添加卷轴；原有实例及订单配置未改变。";
   } catch (error) {
@@ -1807,10 +1808,10 @@ async function deleteSkillInstance(skillInstanceId) {
   if (!window.confirm("从当前玩家席位的技能库存中删除这份卷轴？该实例会从所有角色/武器安装槽位卸下；同定义的其他卷轴不受影响。")) return;
   busy = true;
   try {
-    state = await requestJson(API.deleteSkillInstance, {
+    setState( await requestJson(API.deleteSkillInstance, {
       revision: view.revision,
       skillInstanceId,
-    });
+    }));
     prepEditing = {};
     prepNotice = "已从玩家席位库存删除该技能实例，并从所有安装槽位卸下；其他同定义实例及其订单保持不变。";
   } catch (error) {
@@ -1826,12 +1827,12 @@ async function transferSkillInstance(sourceCharacterInstanceId, targetCharacterI
   if (!view || busy || !targetCharacterInstanceId) return;
   busy = true;
   try {
-    state = await requestJson(API.transferSkillInstance, {
+    setState( await requestJson(API.transferSkillInstance, {
       revision: view.revision,
       sourceCharacterInstanceId,
       targetCharacterInstanceId,
       skillInstanceId,
-    });
+    }));
     prepEditing = {};
     prepNotice = "卷轴已转移；实例 ID 与订单配置保持不变，持有关系已更新。";
   } catch (error) {
@@ -3021,11 +3022,11 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
     }
     try {
       busy = true;
-      state = await requestJson(API.updateCharacterProfile, {
+      setState( await requestJson(API.updateCharacterProfile, {
         revision: prep.view.revision,
         characterInstanceId: character.characterInstanceId,
         profile: nextProfile,
-      });
+      }));
       prepNotice = "角色个体属性已保存；共享原型未被修改。";
     } catch (error) {
       prepNotice = "保存角色个体属性失败：" + error.message;
@@ -3082,7 +3083,7 @@ function buildCharacterCollectionPanel(prep) {
     if (busy || !roleSelect.value) return;
     try {
       busy = true;
-      state = await requestJson(API.createCharacter, { roleId: roleSelect.value, name: nameInput.value.trim() || null });
+      setState( await requestJson(API.createCharacter, { roleId: roleSelect.value, name: nameInput.value.trim() || null }));
       prepNotice = "新的角色个体已保存到当前玩家的持久角色库。";
     } catch (error) {
       prepNotice = "创建角色个体失败：" + error.message;
@@ -3154,7 +3155,7 @@ function buildCharacterCollectionPanel(prep) {
           revision: prep.view.revision,
           characterInstanceId: character.characterInstanceId,
         });
-        state = result.state;
+        setState( result.state);
         prepNotice = result.accepted
           ? `已将个体 ${character.characterInstanceId} 移交至${sideName(targetSeat)}；角色身份保持不变，席位库存中的武器与技能实例留在原玩家。`
           : `个体移交未接受：${result.reject ?? "未知原因"}`;
@@ -3190,10 +3191,10 @@ function buildCharacterCollectionPanel(prep) {
     if (busy || !weaponDefinitionSelect.value) return;
     try {
       busy = true;
-      state = await requestJson(API.createWeaponInstance, {
+      setState( await requestJson(API.createWeaponInstance, {
         revision: prep.view.revision,
         definitionId: weaponDefinitionSelect.value,
-      });
+      }));
       prepNotice = "已从模板创建独立武器个体，实例 ID 已写入当前玩家库存。";
     } catch (error) {
       prepNotice = "创建武器个体失败：" + error.message;
@@ -3269,11 +3270,11 @@ function buildCharacterCollectionPanel(prep) {
         if (busy) return;
         try {
           busy = true;
-          state = await requestJson(API.updateWeaponProfile, {
+          setState( await requestJson(API.updateWeaponProfile, {
             revision: prep.view.revision,
             weaponInstanceId: weapon.instanceId,
             profile,
-          });
+          }));
           prepNotice = `武器个体 ${weapon.instanceId} 的独立属性已保存；共享模板未被修改。`;
         } catch (error) {
           prepNotice = "保存武器个体属性失败：" + error.message;
@@ -3294,10 +3295,10 @@ function buildCharacterCollectionPanel(prep) {
       if (busy || installed) return;
       try {
         busy = true;
-        state = await requestJson(API.deleteWeaponInstance, {
+        setState( await requestJson(API.deleteWeaponInstance, {
           revision: prep.view.revision,
           weaponInstanceId: weapon.instanceId,
-        });
+        }));
         prepNotice = "武器个体已从当前玩家库存删除。";
       } catch (error) {
         prepNotice = "删除武器个体失败：" + error.message;
@@ -3327,10 +3328,10 @@ function buildCharacterCollectionPanel(prep) {
     if (busy || !armorDefinitionSelect.value) return;
     try {
       busy = true;
-      state = await requestJson(API.createArmorInstance, {
+      setState( await requestJson(API.createArmorInstance, {
         revision: prep.view.revision,
         definitionId: armorDefinitionSelect.value,
-      });
+      }));
       prepNotice = "已创建独立防具个体；后续编辑只修改该实例的 Profile。";
     } catch (error) {
       prepNotice = "创建防具个体失败：" + error.message;
@@ -3378,11 +3379,11 @@ function buildCharacterCollectionPanel(prep) {
       if (busy) return;
       try {
         busy = true;
-        state = await requestJson(API.updateArmorProfile, {
+        setState( await requestJson(API.updateArmorProfile, {
           revision: prep.view.revision,
           armorInstanceId: armor.instanceId,
           profile,
-        });
+        }));
         prepNotice = `防具个体 ${armor.instanceId} 的独立防御与抗性已保存；共享模板未被修改。`;
       } catch (error) {
         prepNotice = "保存防具个体属性失败：" + error.message;
@@ -3401,10 +3402,10 @@ function buildCharacterCollectionPanel(prep) {
       if (busy || installed) return;
       try {
         busy = true;
-        state = await requestJson(API.deleteArmorInstance, {
+        setState( await requestJson(API.deleteArmorInstance, {
           revision: prep.view.revision,
           armorInstanceId: armor.instanceId,
-        });
+        }));
         prepNotice = "防具个体已从当前玩家库存删除。";
       } catch (error) {
         prepNotice = "删除防具个体失败：" + error.message;
@@ -3832,7 +3833,7 @@ async function newGame() {
   }
   busy = true;
   try {
-    state = await requestJson(API.newGame, { seed });
+    setState( await requestJson(API.newGame, { seed }));
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
@@ -4120,7 +4121,7 @@ async function syncComposer() {
           depth: 0,
         });
         if (token !== battleUi.syncingToken) return;
-        if (rolled?.state) state = rolled.state;
+        if (rolled?.state) setState( rolled.state);
       }
       battleUi.afterFirstContext = null;
       return;
@@ -4132,14 +4133,14 @@ async function syncComposer() {
         battleUi.error = opened?.reject ?? { code: "DraftUnavailable" };
         return;
       }
-      state = opened.state;
+      setState( opened.state);
     }
     const draftId = state.draft.draftId;
     battleUi.draftId = draftId;
     if ((state.draft.depth ?? 0) > 0) {
       const rolled = await requestJson(API.draft, { operation: "Rollback", draftId, depth: 0 });
       if (token !== battleUi.syncingToken) return;
-      if (rolled?.state) state = rolled.state;
+      if (rolled?.state) setState( rolled.state);
     }
     battleUi.afterFirstContext = null;
     for (let i = 0; i < steps.length; i++) {
@@ -4149,7 +4150,7 @@ async function syncComposer() {
         step: steps[i],
       });
       if (token !== battleUi.syncingToken) return;
-      if (result?.state) state = result.state;
+      if (result?.state) setState( result.state);
       if (!result?.accepted) {
         battleUi.error = result?.actionReject ?? result?.reject ?? { code: "Rejected" };
         return;
@@ -4181,7 +4182,7 @@ async function submitComposer() {
   try {
     if (steps.length === 0) {
       const result = await requestJson(API.intent, { kind: "SubmitPlan", plan: { steps: [] } });
-      if (result?.state) state = result.state;
+      if (result?.state) setState( result.state);
       if (!result?.ack?.accepted) {
         setNotice(`行动被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
         return;
@@ -4203,7 +4204,7 @@ async function submitComposer() {
       operation: "Confirm",
       draftId: state.draft.draftId,
     });
-    if (result?.state) state = result.state;
+    if (result?.state) setState( result.state);
     if (!result?.accepted) {
       const ack = result?.ack;
       setNotice(`行动被拒绝：${rejectDescription(ack?.reject, ack?.actionReject)}（草稿仍保留）`);
@@ -5004,7 +5005,7 @@ async function tickOnce(manual = false) {
   updateBattleControls();
   try {
     const result = await requestJson(API.intent, { kind: "AdvanceTick" });
-    if (result?.state) state = result.state;
+    if (result?.state) setState( result.state);
     if (!result?.ack?.accepted) {
       setNotice(`推进被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
       battleUi.autoTick = false;
@@ -5035,7 +5036,7 @@ async function startNewGame() {
   busy = true;
   try {
     const next = await requestJson(API.newGame, { seed });
-    state = next;
+    setState( next);
     publicViewMode = false;
     lastSeed = state.seed ?? null;
     handoff = null;
@@ -5095,7 +5096,7 @@ async function importSessionTranscript() {
       setNotice(`回放被拒绝：${data?.error ?? `HTTP ${response.status}`}`);
       return;
     }
-    state = data;
+    setState( data);
     lastSeed = state.seed ?? null;
     replayDocument = null;
     if ($("replayDialog")?.open) $("replayDialog").close();
@@ -5137,7 +5138,7 @@ async function togglePublicView() {
     const response = await fetch(url);
     if (!response.ok) throw new Error("HTTP " + response.status);
     const next = await response.json();
-    state = next;
+    setState( next);
     publicViewMode = nextMode;
     if (publicViewMode) {
       battleUi.autoTick = false;
@@ -5212,7 +5213,7 @@ async function boot() {
   try {
     const response = await fetch(API.state);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    state = await response.json();
+    setState( await response.json());
     lastSeed = state.seed ?? null;
     render();
   } catch (error) {
