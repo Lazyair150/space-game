@@ -3098,7 +3098,7 @@ const preparationFeature = createPreparationFeature({
   getPrepCompositionSubTab: () => prepCompositionSubTab,
   setPrepCompositionSubTab: value => { prepCompositionSubTab = value; },
   render, submitPreparation, buildCharacterCollectionPanel,
-  buildFormationSlot, buildDraftSlot, absentBox, conceptOptions, conceptDescriptor,
+  buildDraftSlot, absentBox, conceptOptions, conceptDescriptor,
   submitConceptSelection, conceptSlots: CONCEPT_SLOTS, prepChannelName, prepSkillLevelsText,
   prepShapeName, prepLiquidName, producerOutputLabel,
   getPrototypeCatalogFilters: () => prototypeCatalogFilters,
