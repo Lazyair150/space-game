@@ -671,9 +671,11 @@ try {
     save.click();
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      const current = await (await fetch("/api/state")).json();
+      const current = await (await fetch("/api/state", { cache: "no-store" })).json();
       const slot = current.preparation?.view?.draftSlots?.[0];
-      if (slot?.roleId && slot.currentWeaponId) {
+      const savedLoadout = current.characterCollection?.characters
+        ?.find(item => item.characterInstanceId === slot?.characterInstanceId)?.loadout ?? null;
+      if (slot?.roleId && slot.currentWeaponId && savedLoadout?.currentWeaponInstanceId) {
         return {
           characterInstanceId: slot.characterInstanceId,
           roleId: slot.roleId,
@@ -684,7 +686,7 @@ try {
           characterSkillInstanceIds: slot.characterSkillInstanceIds ?? [],
           effectiveAttributes: slot.effectiveAttributes ?? null,
           libraryCount: current.preparation?.view?.skillInventory?.instances?.length ?? 0,
-          savedLoadout: current.characterCollection?.characters?.find(item => item.characterInstanceId === slot.characterInstanceId)?.loadout ?? null,
+          savedLoadout,
           revision: current.preparation.view.revision
         };
       }
