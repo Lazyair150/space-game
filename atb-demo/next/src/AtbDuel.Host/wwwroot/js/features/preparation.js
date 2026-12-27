@@ -149,6 +149,7 @@ export function createPreparationFeature(dependencies) {
   }
 
   function ensurePrepEditing(slots, seatNumber, prep, battlefield) {
+    const prepEditing = getPrepEditing();
     for (const slot of slots) {
       if (slot.roleId || Object.prototype.hasOwnProperty.call(prepEditing, slot.slotIndex)) continue;
       prepEditing[slot.slotIndex] = prepEditorFromSlot(slot, null, seatNumber, prep, battlefield);
@@ -156,6 +157,8 @@ export function createPreparationFeature(dependencies) {
   }
 
   function startEditingSlot(slot, seatNumber) {
+    const state = getState();
+    const prepEditing = getPrepEditing();
     const view = state.preparation.view;
     const prep = state.preparation;
     const character = (state.characterCollection?.characters ?? [])
