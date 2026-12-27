@@ -357,3 +357,44 @@ V3Integration ──> Characters
 ### 最终判断
 
 本轮已完成一轮有实际代码修复、针对性测试、浏览器 E2E 和 Windows 启动器模拟的 ATB Next 复审。已证实的高优先级 Host 生命周期、启动准入、错误状态映射和领域集合封装问题已修复；核心设计纲领的主要实体、交互和数据流有代码落点与测试证据。整体工程仍存在大类/大前端文件的维护性风险，以及剩余注释扫描工作，因此结论为：**关键运行缺陷第一轮已修复并通过代码树 CI；全仓库维护性重构尚未全部结束。**
+
+
+## 16. 第二轮：吸收另一方案并开始架构边界重构（2026-12-27）
+
+> 本节更新并补充第 15 节的历史状态。当前架构实施计划详见《ATB模块边界与架构重构设计.md》。
+
+### 已吸收的有效改动
+
+1. **预期资源展示**：从 owner 私有的 domain.readouts[].expectedResource 逐订单渲染预测；不是错误地读取不存在的 domain.expectedResource。界面把当前库存快照与订单未来液性增量分开呈现，并明确预测不是已提交事实。
+2. **浏览器持久化验证**：准备工作台 E2E 使用 no-store 获取 /api/state，并等待角色组合中的 currentWeaponInstanceId 持久化后才判定成功。
+3. **发布目录内容根定位**：新增 HostContentRootResolver，以 wwwroot/index.html 为发现依据，不要求发布目录包含 .csproj；新增发布目录测试。
+4. **错误输入回归**：增加 AppendStep 缺少 step 负载的真实 Host HTTP 测试。按当前 HostDraftRejectCode 语义，结构化拒绝码是 MalformedStep；没有为了复制另一方案的预期而改变现有业务契约。
+5. **HTTP 异常策略**：没有照搬全局捕获所有 InvalidOperationException 并映射 409 的中间件，避免把服务器内部不变量错误伪装成客户端冲突。保留端点显式业务映射，并补齐缺少负载的结构化拒绝测试。
+6. **中文注释**：新增的架构边界、编译器、持久化适配器与转录回退逻辑均用中文说明职责与状态所有权；不扩展到 V3/ResourceWorld 内部。
+
+### 已落地的架构拆分
+
+- PreparationSession：新增 PreparationCompiler。准备聚合负责构建已验证的编译计划，并仅在编译成功后推进协议节点与 Revision；编译器负责创建 AuthoritySession、安装 producer/workbench/order 模块、恢复 Enabled 状态并绑定控制器。
+- PlayerCharacterCollectionStore：新增 PlayerCharacterCollectionFileAdapter 和独立持久化文档记录，抽离 JSON 序列化、反序列化与原子文件替换。Store 仍拥有 schema 迁移、数据校验和归档保护；库存子域拆分尚未完成。
+- LocalDuelService：新增 HostCollectionTranscriptRewinder，把转录回放前的库存逆向还原从会话服务中抽出。它只操作隔离候选库存，不拥有实时会话、不执行正向重放。
+- app.js：按订单修正预期资源投影展示，但尚未完成 ES Modules 拆分。
+
+### 当前大类规模与剩余工作
+
+| 文件 | 当前行数 | 状态 |
+|---|---:|---|
+| LocalDuelService.cs | 1,681 | 已拆出库存转录逆向还原；正向转录重放与用例编排仍待拆分 |
+| PlayerCharacterCollectionStore.cs | 1,394 | 已拆出文件适配器；角色/装备/技能库存子域和 schema migrator 仍待拆分 |
+| PreparationSession.cs | 1,642 | 已拆出 AuthoritySession 编译；Snapshot、ViewProjector、Validator、SkillOrderResolver 仍待拆分 |
+| app.js | 5,276 | 仍是单文件；API、状态、准备、战斗、资源域和回放模块化尚未开始 |
+
+### 验证状态
+
+- CI run 52075090508：PreparationCompiler、预期资源逐订单展示、内容根解析、浏览器 E2E、全量测试及性能预算均通过。
+- CI run 52075248216：PlayerCharacterCollectionFileAdapter、Debug/Release、浏览器 E2E、全量测试及性能预算均通过。
+- CI run 52075465833：加入 HostCollectionTranscriptRewinder 后，Debug/Release、两组浏览器 E2E、全量测试及性能预算均通过。
+- 最新错误输入测试的首次断言把 MalformedStep 错判为 MalformedRequest；已根据现有协议修正测试预期，没有改动生产行为。修正后的最新 CI run 52075933978 正在执行。
+
+### 当前结论
+
+另一方案的有效产品与测试增量已按 ATB 真实数据结构吸收，而不是逐行复制。架构重构已从三个具体边界开始，但四个大型单元远未全部解决；尤其 app.js 的模块化、角色库存聚合拆分、PreparationSession 的只读快照投影、LocalDuelService 的正向重放/用例分离仍是后续工作。当前不得将这轮描述为“四个上帝类已经解决”。
