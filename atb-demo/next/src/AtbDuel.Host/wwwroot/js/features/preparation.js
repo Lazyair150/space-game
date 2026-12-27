@@ -219,7 +219,7 @@ function renderPreparation() {
     const plus = button("＋ 增加一人", () => {
       if (count >= maxUnits) { setPrepNotice("已达到本局容量上限。"); render(); return; }
       const target = slots.find((slot) => !slot.roleId && getPrepEditing()[slot.slotIndex]);
-      setPrepNotice(target ? `请填写槽位 ${target.slotIndex + 1}：选择角色并保存即可增加一人。` : "请填写下一个空槽位后保存。";
+      setPrepNotice(target ? `请填写槽位 ${target.slotIndex + 1}：选择角色并保存即可增加一人。` : "请填写下一个空槽位后保存。");
       render();
       if (target) $("prepRoot").querySelector(`.roster-slot:nth-child(${target.slotIndex + 1})`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, "secondary small");
