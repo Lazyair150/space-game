@@ -3104,7 +3104,7 @@ const preparationFeature = createPreparationFeature({
   getPrototypeCatalogFilters: () => prototypeCatalogFilters,
   getHandoff: () => handoff, getLastSeed: () => lastSeed, resumeForPreparationSeat,
 });
-const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff } = preparationFeature;
+const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap } = preparationFeature;
 
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
