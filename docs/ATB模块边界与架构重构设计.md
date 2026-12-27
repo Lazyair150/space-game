@@ -91,7 +91,7 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 目标结构（原生 ES Modules，不新增前端框架）：
 
 - `app.js`：组合根，装配 store、API 和页面功能；不放业务渲染细节。
-- `core/api/host-api.js`：唯一 HTTP 客户端，统一 JSON、错误和 no-store 策略。
+- `js/core/host-api.js`：唯一 HTTP 客户端，统一 API 路径、JSON 请求和 no-store 策略。
 - `core/state/app-store.js`：保存服务端投影与少量 UI 状态，提供订阅/更新；不复制领域规则。
 - `features/preparation/`：准备工作台、角色个体编辑、装备/技能/资源配置。
 - `features/battle/`：战斗投影、行动、回合和战斗控制。
@@ -99,7 +99,7 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 - `features/replay/`：会话转录、回放和导入导出。
 - `shared/dom/` 与 `shared/format/`：可复用 DOM 构建和纯格式化函数。
 
-页面模块通过显式参数接收 root、store 和 API，不依赖隐式全局变量。API 响应只更新 store；模块订阅后重新渲染自己负责的区域。迁移先保持旧入口兼容，按功能簇搬迁并建立模块测试，再把 index.html 改为 `type="module"`。不采用“一次拆成几十个文件”的大爆炸提交。
+页面模块通过显式参数接收 root、store 和 API，不依赖隐式全局变量。API 响应只更新 store；模块订阅后重新渲染自己负责的区域。迁移先把入口转为 `type="module"`，建立明确的 API/状态边界，再按功能簇搬迁并建立模块测试。不采用“一次拆成几十个文件”的大爆炸提交。
 
 ## 3. 本轮已落地的相关增量
 
@@ -157,3 +157,15 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 - PreparationCompiler、资源预测 UI、库存持久化 E2E 与 Host 内容根目录解析：7f5d64b818ad7e99667b0719160e0e5c53dac90c，CI run 52075090508 已通过。
 - PlayerCharacterCollectionFileAdapter：d93750e364ea9bcd7f9c1bb9af3df1005ec760ac，CI run 52075248216 已通过。
 - HostCollectionTranscriptRewinder：代码构建与浏览器前置阶段在后续 CI 中已通过；最终完整测试仍以最新 HEAD 的 CI 结果为准。
+### 7.2 前端原生模块化第一切片（2026-12-27）
+
+已在主分支开始真实迁移，不再停留于设计阶段：
+
+- `wwwroot/index.html` 使用原生 `<script type="module">` 加载 `/app.js`；Host 启动准入拒绝退回 classic script 的入口。
+- 新增 `wwwroot/js/core/host-api.js`，导出冻结的 `API` 路径表、`requestJson` 与 `fetchReadOnlyReplay`。入口 `app.js` 通过显式 import 使用这些能力，移除了原先内嵌的 API 路径表和请求函数。
+- `HostAssetManifest` 的 JavaScript 哈希改为对 `wwwroot` 下全部 `.js` 文件按相对路径排序后计算组合 SHA-256。导入模块发生变化时，入口资源标识也会变化；不再存在“只改子模块但入口 app.js 哈希不变”的失效窗口。
+- Host 静态文件中间件对 `.js` 资源发送 `Cache-Control: no-store`。ES Module 的静态 import 不继承入口脚本的 query 参数，因此不能只依赖入口 URL 的版本查询串。
+- 新增回归测试：classic script 入口拒绝、有效 module 入口接受、任一导入模块内容变化会改变 JavaScript 组合哈希。
+- 当前 `app.js` 仍包含应用状态、准备、战斗、资源域、事件和回放渲染；本切片只建立模块化运行基础并抽出 HTTP 适配器，不代表各功能域已解耦。
+
+下一切片优先建立 `app-store.js`，把服务端投影和 UI 交互状态明确分开；随后迁移只读格式化/DOM 公共函数，再按 preparation、battle、domain、replay 功能簇拆分。每次拆分必须通过模块语法检查、全量 Host 测试和两组浏览器 E2E。
