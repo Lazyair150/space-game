@@ -1137,42 +1137,18 @@ public sealed class LocalDuelService : IDisposable
         => _session ?? throw new InvalidOperationException("Battle has not started; complete preparation first.");
 
     private HostDraftResponse ConfirmDraft(HostDraftOperation operation, string draftId)
-    {
-        var session = RequireBattleSession();
-        var view = session.GetActionDraftView(_activeSeat, draftId);
-        if (view is null)
-        {
-            return Reject(operation, HostDraftRejectCode.DraftNotOpen);
-        }
-
-        _draftId = view.DraftId;
-        if (view.Depth == 0)
-        {
-            return Reject(operation, HostDraftRejectCode.EmptyDraft);
-        }
-
-        var ack = session.ConfirmActionDraft(
-            _activeSeat,
+        => LocalDuelBattleUseCases.ConfirmDraft(
+            operation,
             draftId,
-            intentId: $"host-{SeatTag(_activeSeat)}-{++_intentCounter}",
-            expectedRevision: session.Revision);
-        if (ack.Accepted)
-        {
-            _transcript.RecordIntent(
-                _activeSeat,
-                IntentKind.SubmitPlan,
-                new ActionPlan { Steps = view.Steps.ToArray() },
-                unitId: null,
-                newTarget: null);
-            _draftId = null;
-            if (!_hotSeat && !_transcript.Suppress)
-            {
-                DriveAi();
-            }
-        }
-
-        return new HostDraftResponse(operation, ack.Accepted, null, null, ack, Snapshot());
-    }
+            RequireBattleSession(),
+            _activeSeat,
+            _hotSeat,
+            _transcript,
+            () => $"host-{SeatTag(_activeSeat)}-{++_intentCounter}",
+            value => _draftId = value,
+            Reject,
+            DriveAi,
+            Snapshot);
 
     private HostDraftResponse MapDraftResult(HostDraftOperation operation, ActionDraftResult result)
     {
