@@ -462,6 +462,10 @@ CI 中先后发现并修正：
 - run `52078968883`：Windows Launcher Smoke 和 skill-plan E2E 通过；Preparation E2E 揭示 `prepNewOrderId` 与概念状态仍以 classic script 全局变量方式访问，已迁移到显式测试接口。
 - run `52079253719`：Windows Launcher Smoke、两组浏览器 E2E 均通过；全量测试只剩一个 HostHttpTests 断言仍要求 `/api/intent` 位于 app.js，已迁移至 host-api 模块测试。
 - run `52079767482`：Windows Launcher Smoke、两组浏览器 E2E 均通过；全量测试又发现一条 `/api/concepts` 断言未迁移，已一并移动到 host-api 模块断言。
-- run `52080066521`：上述最后一条测试断言修正后触发；本报告更新时仍在执行。Debug/Release 构建和完整测试最终结果尚待该 run 确认。
+- run `52080066521`：上述最后一条测试断言修正后触发，已完整通过。Debug/Release、内容包、Node 22 语法、两组浏览器 E2E、Host/全量测试（1,075/1,075）、Scale/Performance Budget（10/10）和 Windows Launcher Smoke 全部通过。
 
 因此，当前已由 CI 实际确认的部分包括 Debug/Release 构建、内容包校验、两组浏览器 E2E 和 Windows Launcher Smoke；全量测试仍以 `52080066521` 最终结果为准，不能提前标记全绿。
+
+### 17.4 本轮架构切片验收结论
+
+CI run `52080066521` 已完成并全绿：https://github.com/Lazyair150/space-game/actions/runs/52080066521 。本轮模块入口、API 适配器、资源组合哈希、测试作用域隔离和既有启动器运行身份契约均有实际代码与自动化验证。前端剩余大块仍未拆分，后续继续以状态所有权为界迁移，而不是把另一方案的全局脚本文件拆分直接当作最终架构。
