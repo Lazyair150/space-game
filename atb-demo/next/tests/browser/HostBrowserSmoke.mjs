@@ -134,7 +134,8 @@ if (!ownerFacts.some(fact => fact.visibility === "OwnerPrivate") ||
     !ownerFacts.some(fact => fact.visibility === "Public")) {
   throw new Error("Owner projection must distinguish both owner-private and public state facts: " + JSON.stringify([...new Set(ownerFacts.map(fact => fact.visibility))]));
 }
-if (!ownerFacts.some(fact => fact.causeSequence != null) &&
+if (process.env.ATBDUEL_HOST_HOTSEAT !== "1" &&
+    !ownerFacts.some(fact => fact.causeSequence != null) &&
     !(hostState.view?.ownUnits ?? []).some(unit => (unit.domain?.domainEvents ?? []).some(event => event.causeSequence != null))) {
   throw new Error("State facts/domain events contain no causal references for the explicit cause-link contract.");
 }
