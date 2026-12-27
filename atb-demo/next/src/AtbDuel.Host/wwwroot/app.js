@@ -2284,27 +2284,11 @@ function buildFormationMap(view, seatNumber) {
   return box;
 }
 
-const EVENT_TONES = {
-  ActionStepExecuted: "action",
-  ActionSkipped: "skip",
-  DamageDealt: "damage",
-  Healed: "heal",
-  UnitDied: "death",
-  WeaponSwitched: "weapon",
-  WeaponConsumed: "weapon",
-  OrderActionResolved: "order",
-  OrderStageReached: "order-stage",
-  AssemblyChanged: "private",
-  TickAdvanced: "tick",
-  GameEnded: "end",
-};
-
 function focusEventRow(sequence) {
   let row = document.getElementById("event-" + sequence);
   if (!row && (state?.events ?? []).some(event => event.sequence === sequence)) {
     // 因果链接优先于当前搜索/筛选条件：先显示其来源事件。
-    eventTimeline.query = "";
-    eventTimeline.category = "all";
+    domainFeature.resetEventFilters();
     const search = $("eventSearch");
     const category = $("eventCategoryFilter");
     if (search) search.value = "";
@@ -3038,31 +3022,6 @@ function renderActionPanel() {
 
 
 
-const eventTimeline = {
-  query: "",
-  category: "all",
-  followLatest: true,
-};
-
-const EVENT_CATEGORY_KINDS = {
-  combat: new Set([
-    "ActionConsumed", "ActionStepExecuted", "ActionSkipped", "DamageDealt", "Healed",
-    "UnitDied", "UnitsSwapped", "UnitMoved", "UnitAdvanced", "WeaponSwitched", "WeaponConsumed",
-  ]),
-  orders: new Set([
-    "OrderActionResolved", "OrderStageReached", "AssemblyChanged",
-    "ProducerDeliveryBlocked", "WorkbenchRuntimeBlocked",
-  ]),
-};
-
-function eventCategory(kind) {
-  if (EVENT_CATEGORY_KINDS.combat.has(kind)) return "combat";
-  if (EVENT_CATEGORY_KINDS.orders.has(kind)) return "orders";
-  return "system";
-}
-
-
-
 function updatePublicViewControl() {
   const button = $("togglePublicViewBtn");
   if (!button) return;
@@ -3352,8 +3311,8 @@ const preparationFeature = createPreparationFeature({
 const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff } = preparationFeature;
 
 const domainFeature = createDomainFeature({
-  button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state, getEventTimeline: () => eventTimeline, eventCategory,
-  eventLabels: EVENT_LABELS, eventTones: EVENT_TONES,
+  button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
+  eventLabels: EVENT_LABELS,
 });
 const { renderEvents, renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
 
@@ -3394,16 +3353,13 @@ async function boot() {
     if (Number.isFinite(sequence)) focusEventRow(sequence);
   });
   $("eventSearch").addEventListener("input", (event) => {
-    eventTimeline.query = event.target.value;
-    renderEvents();
+    domainFeature.setEventQuery(event.target.value);
   });
   $("eventCategoryFilter").addEventListener("change", (event) => {
-    eventTimeline.category = event.target.value;
-    renderEvents();
+    domainFeature.setEventCategory(event.target.value);
   });
   $("eventFollowLatest").addEventListener("change", (event) => {
-    eventTimeline.followLatest = event.target.checked;
-    renderEvents();
+    domainFeature.setEventFollowLatest(event.target.checked);
   });
   try {
     const metaResponse = await fetch(API.meta);
