@@ -1138,7 +1138,7 @@ public sealed class LocalDuelService : IDisposable
         HostTranscriptOperation operation)
     {
         var owner = operation.Seat
-            ?? HostCollectionTranscriptRewinder.HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
+            ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var instance = operation.SkillInstance
             ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
         if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
