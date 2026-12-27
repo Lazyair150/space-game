@@ -42,7 +42,18 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 var app = builder.Build();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        if (string.Equals(Path.GetExtension(context.File.Name), ".js", StringComparison.OrdinalIgnoreCase))
+        {
+            // ES module imports do not inherit the entry script's version query.
+            // Avoid stale imported modules while each module is migrated independently.
+            context.Context.Response.Headers.CacheControl = "no-store";
+        }
+    },
+});
 
 var webRoot = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
 var webAssets = HostAssetManifest.Load(webRoot);
