@@ -162,180 +162,56 @@ public sealed class LocalDuelService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Weapons can only be created during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-
-            var owner = ActivePreparationSeat();
-            var instance = _characterCollection.CreateWeaponInstance(owner, request.DefinitionId);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordWeaponCreate(owner, instance);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.CreateWeaponInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
-
 
     public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Weapon profiles can only be edited during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-            var owner = ActivePreparationSeat();
-            var id = new WeaponInstanceId(request.WeaponInstanceId);
-            if (!_characterCollection.GetWeaponInventory(owner).TryGet(id, out var existing))
-                throw new InvalidOperationException("The target weapon does not belong to the active player's inventory.");
-            var previousProfile = existing.Profile;
-            var updated = _characterCollection.UpdateWeaponProfile(owner, id, request.Profile
-                ?? throw new ArgumentException("A weapon individual profile is required.", nameof(request)));
-            _preparation.RegisterWeaponProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordWeaponProfileUpdate(owner, updated.Id.Value, previousProfile, updated.Profile);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.UpdateWeaponProfile(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
     public HostStateDto DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Weapons can only be removed during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-
-            var owner = ActivePreparationSeat();
-            var id = new WeaponInstanceId(request.WeaponInstanceId);
-            if (!_characterCollection.GetWeaponInventory(owner).TryGet(id, out var instance))
-                throw new InvalidOperationException("The selected weapon individual is not held by the active player's inventory.");
-            _characterCollection.RemoveWeaponInstance(owner, id);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordWeaponDelete(owner, instance);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.DeleteWeaponInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
     public HostStateDto CreateArmorInstance(HostArmorInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Armor can only be created during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-            var owner = ActivePreparationSeat();
-            var instance = _characterCollection.CreateArmorInstance(owner, request.DefinitionId);
-            _preparation.RegisterArmorProfile(owner, instance.Id.Value, instance.Definition, instance.Profile);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordArmorCreate(owner, instance);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.CreateArmorInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
     public HostStateDto UpdateArmorProfile(HostArmorProfileUpdateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Armor profiles can only be edited during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-            var owner = ActivePreparationSeat();
-            var id = new ArmorInstanceId(request.ArmorInstanceId);
-            if (!_characterCollection.GetArmorInventory(owner).TryGet(id, out var existing))
-                throw new InvalidOperationException("The target armor does not belong to the active player inventory.");
-            var previous = existing.Profile;
-            var updated = _characterCollection.UpdateArmorProfile(owner, id, request.Profile ?? throw new ArgumentException("Armor profile is required.", nameof(request)));
-            _preparation.RegisterArmorProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordArmorProfileUpdate(owner, updated.Id.Value, previous, updated.Profile);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.UpdateArmorProfile(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
     public HostStateDto DeleteArmorInstance(HostArmorInstanceDeleteRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Armor can only be removed during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-            var owner = ActivePreparationSeat();
-            var id = new ArmorInstanceId(request.ArmorInstanceId);
-            if (!_characterCollection.GetArmorInventory(owner).TryGet(id, out var instance))
-                throw new InvalidOperationException("The selected armor is not held by the active player.");
-            _characterCollection.RemoveArmorInstance(owner, id);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordArmorDelete(owner, instance);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.DeleteArmorInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
     public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Skill scrolls can only be created during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-            var owner = ActivePreparationSeat();
-            var definition = _content.Document.Skills.FirstOrDefault(skill =>
-                string.Equals(skill.Id, request.DefinitionId, StringComparison.Ordinal));
-            if (definition is null)
-                throw new ArgumentException($"Unknown skill definition '{request.DefinitionId}'.", nameof(request));
-
-            var library = _characterCollection.GetSkillInventory(owner);
-            var instance = SkillInventoryFactory.CreateAdditionalInstance(definition, library);
-            var updated = library.Add(instance);
-            _characterCollection.SaveSkillInventory(owner, updated);
-            _preparation.RegisterSkillInventory(owner, updated);
-            _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordSkillCreate(owner, instance);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.CreateSkillInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot, _content.Document.Skills);
     }
 
     public HostStateDto DeleteSkillInstance(HostSkillInstanceDeleteRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
-        {
-            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
-                throw new InvalidOperationException("Skill scrolls can only be removed during preparation.");
-            if (request.Revision is not { } revision || revision != _preparation.Revision)
-                throw new InvalidOperationException("Preparation revision is stale.");
-            var owner = ActivePreparationSeat();
-            var skillId = new SkillInstanceId(request.SkillInstanceId);
-            var library = _characterCollection.GetSkillInventory(owner);
-            if (!library.TryGet(skillId, out var instance)
-                || !_preparation.ContainsSkillInstance(owner, request.SkillInstanceId))
-                throw new InvalidOperationException("The selected skill scroll is not held by the active player's inventory and preparation state.");
-
-            // 先持久化库存变更。服务锁与 Revision 校验保证后续 Authority 投影具有确定性；
-            // 若存储失败，则保留原库存状态。
-            _characterCollection.RemoveSkillInstance(owner, skillId);
-            var result = _preparation.RemoveSkillInstance(owner, revision, request.SkillInstanceId);
-            if (!result.Accepted)
-            {
-                _characterCollection.SaveSkillInventory(owner, _characterCollection.GetSkillInventory(owner).Add(instance));
-                throw new InvalidOperationException($"Skill scroll removal was rejected after persistence: {result.Reject}");
-            }
-
-            _transcript.RecordSkillDelete(owner, instance);
-            return Snapshot();
-        }
+            return LocalDuelEquipmentUseCases.DeleteSkillInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
     public HostStateDto TransferSkillInstance(HostSkillInstanceTransferRequest request)
