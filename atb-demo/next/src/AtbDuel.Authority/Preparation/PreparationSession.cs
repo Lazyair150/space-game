@@ -1602,15 +1602,6 @@ public sealed class PreparationSession
         return true;
     }
 
-    private static void RequireInstall(AuthorityChangeResult result, int unitId, string kind)
-    {
-        if (!result.Accepted)
-        {
-            throw new InvalidOperationException($"Could not install {kind} for unit {unitId}: {result.RejectCode}");
-        }
-    }
-
-
     private WeaponInstanceProfile? FindWeaponProfile(int seatIndex, string? weaponInstanceId)
         => weaponInstanceId is not null
             && _weaponProfiles[seatIndex].TryGetValue(weaponInstanceId, out var profile)
