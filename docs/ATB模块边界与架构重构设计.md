@@ -140,3 +140,20 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 6. 每一阶段跑对应单测、Host HTTP/E2E 和完整 CI；阶段结束更新本文与复审报告。
 
 任何阶段若发现旧代码依赖尚未被理解，不得用“先复制过去再说”的方式推进；先补调用链与行为测试。
+
+## 7. 当前实现状态（2026-12-27）
+
+| 单元 | 当前代码规模 | 已完成的边界切片 | 尚未完成 |
+|---|---:|---|---|
+| LocalDuelService | 1,681 行 | 库存转录逆向还原移入 HostCollectionTranscriptRewinder | 正向转录重放、战斗/准备/角色用例编排仍在服务中 |
+| PlayerCharacterCollectionStore | 1,394 行 | JSON 文档与文件原子读写移入 PlayerCharacterCollectionFileAdapter | 角色/装备/技能库存子域拆分、schema migrator 拆分、候选状态原子提交 |
+| PreparationSession | 1,642 行 | AuthoritySession 物化移入 PreparationCompiler | Snapshot、ViewProjector、LoadoutValidator、SkillOrderResolver 尚未拆出 |
+| app.js | 5,276 行 | 预期资源展示已按 owner readout 逐订单呈现 | 尚未迁移到 ES Modules；API、状态、准备、战斗、资源域与回放仍耦合 |
+
+以上行数是当前提交时的文件规模，不是质量指标。已经完成的拆分均保留原有公共入口和权威状态所有者；尚未完成的部分不能因为新增协作者文件而视为已解决。
+
+### 7.1 已验证提交
+
+- PreparationCompiler、资源预测 UI、库存持久化 E2E 与 Host 内容根目录解析：7f5d64b818ad7e99667b0719160e0e5c53dac90c，CI run 52075090508 已通过。
+- PlayerCharacterCollectionFileAdapter：d93750e364ea9bcd7f9c1bb9af3df1005ec760ac，CI run 52075248216 已通过。
+- HostCollectionTranscriptRewinder：代码构建与浏览器前置阶段在后续 CI 中已通过；最终完整测试仍以最新 HEAD 的 CI 结果为准。
