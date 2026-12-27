@@ -264,28 +264,28 @@ try {
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
   const extensionFallback = await evaluate(`(async () => {
-    const originalBaseContext = battleUi.baseContext;
-    const originalRevision = state.view.battle.revision;
-    battleUi.baseContext = null;
-    state.availableActions = [...(state.availableActions ?? []), { actionId: "custom.future-action" }];
-    renderActionPanel();
+    const originalBaseContext = window.__ATB_TEST_HOOKS__.battleUi.baseContext;
+    const originalRevision = window.__ATB_TEST_HOOKS__.state.view.battle.revision;
+    window.__ATB_TEST_HOOKS__.battleUi.baseContext = null;
+    window.__ATB_TEST_HOOKS__.state.availableActions = [...(window.__ATB_TEST_HOOKS__.state.availableActions ?? []), { actionId: "custom.future-action" }];
+    window.__ATB_TEST_HOOKS__.renderActionPanel();
     const extensionButton = [...document.querySelectorAll("#actionPanel button[data-extension-action]")]
       .find(button => button.textContent.includes("custom.future-action"));
     if (!extensionButton) throw new Error("An unrecognized Authority action id was not rendered as a raw extension candidate.");
     extensionButton.click();
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline &&
-        (busy || (state.availableActions ?? []).some(candidate => candidate.actionId === "custom.future-action"))) {
+        (window.__ATB_TEST_HOOKS__.busy || (window.__ATB_TEST_HOOKS__.state.availableActions ?? []).some(candidate => candidate.actionId === "custom.future-action"))) {
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     const result = {
       beforeRevision: originalRevision,
-      afterRevision: state.view.battle.revision,
+      afterRevision: window.__ATB_TEST_HOOKS__.state.view.battle.revision,
       notice: document.querySelector("#notice")?.textContent ?? "",
-      candidateStillInjected: (state.availableActions ?? []).some(candidate => candidate.actionId === "custom.future-action")
+      candidateStillInjected: (window.__ATB_TEST_HOOKS__.state.availableActions ?? []).some(candidate => candidate.actionId === "custom.future-action")
     };
-    battleUi.baseContext = originalBaseContext;
-    renderActionPanel();
+    window.__ATB_TEST_HOOKS__.battleUi.baseContext = originalBaseContext;
+    window.__ATB_TEST_HOOKS__.renderActionPanel();
     return result;
   })()`);
   if (extensionFallback.beforeRevision !== extensionFallback.afterRevision ||
@@ -379,7 +379,7 @@ try {
     search.dispatchEvent(new Event("input", { bubbles: true }));
     const noMatchMessage = log.textContent.includes("没有符合当前条件");
     if (log.querySelectorAll(".event-item").length !== 0 || !noMatchMessage) {
-      throw new Error("Timeline search did not present a useful empty state.");
+      throw new Error("Timeline search did not present a useful empty window.__ATB_TEST_HOOKS__.state.");
     }
     search.value = "";
     search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -446,7 +446,7 @@ try {
 
 
 
-  const spectatorResponse = await fetch(baseUrl + "/api/state?viewer=Spectator", { cache: "no-store" });
+  const spectatorResponse = await fetch(baseUrl + "/api/window.__ATB_TEST_HOOKS__.state?viewer=Spectator", { cache: "no-store" });
   if (!spectatorResponse.ok) throw new Error("Spectator state endpoint returned HTTP " + spectatorResponse.status + ": " + await spectatorResponse.text());
   const spectatorState = await spectatorResponse.json();
   const spectatorEvents = spectatorState.events ?? [];
@@ -542,7 +542,7 @@ try {
     if (!openButton || !exportButton || !dialog || openButton.disabled || exportButton.disabled) {
       throw new Error("Read-only replay controls are missing or disabled after battle start.");
     }
-    const revisionBefore = state.telemetry?.publicRevision ?? null;
+    const revisionBefore = window.__ATB_TEST_HOOKS__.state.telemetry?.publicRevision ?? null;
     openButton.click();
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline && !dialog.open) await new Promise(resolve => setTimeout(resolve, 50));
@@ -585,7 +585,7 @@ try {
         hasFinalView: Boolean(documentValue.replay?.finalView),
         eventCount: documentValue.replay?.events?.length ?? -1,
         revisionBefore,
-        revisionAfter: state.telemetry?.publicRevision ?? null
+        revisionAfter: window.__ATB_TEST_HOOKS__.state.telemetry?.publicRevision ?? null
       };
     } finally {
       URL.createObjectURL = originalCreateObjectURL;
@@ -603,7 +603,7 @@ try {
   console.log("Read-only replay UI and JSON download passed without changing the live battle revision.");
 
   const boardTarget = await evaluate(`(() => {
-    const positions = state.view?.battle?.positions ?? [];
+    const positions = window.__ATB_TEST_HOOKS__.state.view?.battle?.positions ?? [];
     const buttons = [...document.querySelectorAll("#board button[data-board-position]")];
     const targetPosition = positions.find(position =>
       (position.occupantUnitId ?? null) === null &&
@@ -611,8 +611,8 @@ try {
       ?? positions.find(position => buttons.some(button => button.dataset.boardPosition === position.id));
     if (!targetPosition) return null;
     const button = buttons.find(item => item.dataset.boardPosition === targetPosition.id);
-    const pendingUnitId = state.view?.battle?.pendingUnitId;
-    const actor = (state.view?.ownUnits ?? []).find(unit => unit.unitId === pendingUnitId);
+    const pendingUnitId = window.__ATB_TEST_HOOKS__.state.view?.battle?.pendingUnitId;
+    const actor = (window.__ATB_TEST_HOOKS__.state.view?.ownUnits ?? []).find(unit => unit.unitId === pendingUnitId);
     const origin = positions.find(position => position.occupantUnitId === pendingUnitId);
     if (!actor || !origin) return null;
     return {
@@ -641,8 +641,8 @@ try {
   const movementPreview = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      const step = (state.draft?.steps ?? []).find(item => item.actionId === "prep.swap" && item.targetPositionId === ${JSON.stringify(boardTarget.positionId)});
-      if (step && state.planPreview?.accepted) return { targetPositionId: step.targetPositionId, accepted: state.planPreview.accepted };
+      const step = (window.__ATB_TEST_HOOKS__.state.draft?.steps ?? []).find(item => item.actionId === "prep.swap" && item.targetPositionId === ${JSON.stringify(boardTarget.positionId)});
+      if (step && window.__ATB_TEST_HOOKS__.state.planPreview?.accepted) return { targetPositionId: step.targetPositionId, accepted: window.__ATB_TEST_HOOKS__.state.planPreview.accepted };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { targetPositionId: null, accepted: false };
@@ -658,16 +658,16 @@ try {
   const movementResult = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
-      const positions = state.view?.battle?.positions ?? [];
+      const positions = window.__ATB_TEST_HOOKS__.state.view?.battle?.positions ?? [];
       const target = positions.find(position => position.id === ${JSON.stringify(boardTarget.positionId)});
       const origin = positions.find(position => position.id === ${JSON.stringify(boardTarget.originPositionId)});
-      const actor = (state.view?.ownUnits ?? []).find(unit => unit.unitId === ${JSON.stringify(boardTarget.pendingUnitId)});
+      const actor = (window.__ATB_TEST_HOOKS__.state.view?.ownUnits ?? []).find(unit => unit.unitId === ${JSON.stringify(boardTarget.pendingUnitId)});
       const originExpectedOccupant = ${JSON.stringify(boardTarget.targetOccupantBefore)};
       if (target?.occupantUnitId === ${JSON.stringify(boardTarget.pendingUnitId)} &&
           (origin?.occupantUnitId ?? null) === originExpectedOccupant && actor) {
         return {
           moved: true,
-          revision: state.view.revision,
+          revision: window.__ATB_TEST_HOOKS__.state.view.revision,
           targetOccupant: target.occupantUnitId,
           originOccupant: origin?.occupantUnitId ?? null,
           identity: {
@@ -676,13 +676,13 @@ try {
             reserveWeaponInstanceId: actor.reserveWeaponInstanceId,
             hp: actor.hp ?? actor.currentHp ?? actor.health ?? null
           },
-          movementEvent: (state.events ?? []).some(event =>
+          movementEvent: (window.__ATB_TEST_HOOKS__.state.events ?? []).some(event =>
             event.kind === "UnitMoved" || event.kind === "UnitsSwapped")
         };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    return { moved: false, revision: state.view?.revision ?? -1 };
+    return { moved: false, revision: window.__ATB_TEST_HOOKS__.state.view?.revision ?? -1 };
   })()`);
   if (!movementResult.moved || !movementResult.movementEvent) throw new Error("Confirming an adjacent move/swap did not change authoritative battlefield occupancy and emit its movement event: " + JSON.stringify({ boardTarget, movementResult }));
   for (const key of ["roleInstanceId", "currentWeaponInstanceId", "reserveWeaponInstanceId", "hp"]) {
@@ -716,17 +716,17 @@ try {
   if (!movementReset) throw new Error("Could not restore the live skill-plan page after confirming the movement.");
   console.log("Browser movement E2E passed: adjacent position confirmed; battlefield occupancy changed; role, weapons and HP remained attached to the same character.");
 
-  const before = await evaluate("state.telemetry.orderActionsDelivered");
+  const before = await evaluate("window.__ATB_TEST_HOOKS__.state.telemetry.orderActionsDelivered");
   await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(skillButtonSelector)}); if (!button) throw new Error("Exact skill plan action button missing."); button.click(); return true; })()`);
   const draftReady = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const submit = document.querySelector("#submitPlanBtn");
-      const selectedStep = (state.draft?.steps ?? []).find(step => step.actionId === "combat.use_skill" && step.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && step.skillOrderInstanceId === ${JSON.stringify(chosenCandidate.skillOrderInstanceId)});
-      if (selectedStep && state.planPreview?.accepted && submit && !submit.disabled) return { depth: state.draft.depth, accepted: state.planPreview.accepted, submitEnabled: !submit.disabled, skillInstanceId: selectedStep.skillInstanceId, skillOrderInstanceId: selectedStep.skillOrderInstanceId };
+      const selectedStep = (window.__ATB_TEST_HOOKS__.state.draft?.steps ?? []).find(step => step.actionId === "combat.use_skill" && step.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && step.skillOrderInstanceId === ${JSON.stringify(chosenCandidate.skillOrderInstanceId)});
+      if (selectedStep && window.__ATB_TEST_HOOKS__.state.planPreview?.accepted && submit && !submit.disabled) return { depth: window.__ATB_TEST_HOOKS__.state.draft.depth, accepted: window.__ATB_TEST_HOOKS__.state.planPreview.accepted, submitEnabled: !submit.disabled, skillInstanceId: selectedStep.skillInstanceId, skillOrderInstanceId: selectedStep.skillOrderInstanceId };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    return { depth: state.draft?.depth ?? 0, accepted: state.planPreview?.accepted ?? false, submitEnabled: !document.querySelector("#submitPlanBtn")?.disabled };
+    return { depth: window.__ATB_TEST_HOOKS__.state.draft?.depth ?? 0, accepted: window.__ATB_TEST_HOOKS__.state.planPreview?.accepted ?? false, submitEnabled: !document.querySelector("#submitPlanBtn")?.disabled };
   })()`);
   if (!draftReady.depth || !draftReady.accepted || !draftReady.submitEnabled) throw new Error("Selecting a visible skill plan did not produce an accepted, submittable Host draft: " + JSON.stringify(draftReady));
   await evaluate(`(() => { document.querySelector("#submitPlanBtn").click(); return true; })()`);
@@ -734,11 +734,11 @@ try {
   const result = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
-      const delivered = state.events?.some(event => event.kind === "OrderActionResolved" && event.outcome === "Delivered" && event.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && event.skillOrderInstanceId === ${JSON.stringify(chosenCandidate.skillOrderInstanceId)});
-      if (delivered && state.telemetry.orderActionsDelivered > ${before}) return { delivered: state.telemetry.orderActionsDelivered, events: state.events.length, revision: state.telemetry.publicRevision };
+      const delivered = window.__ATB_TEST_HOOKS__.state.events?.some(event => event.kind === "OrderActionResolved" && event.outcome === "Delivered" && event.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && event.skillOrderInstanceId === ${JSON.stringify(chosenCandidate.skillOrderInstanceId)});
+      if (delivered && window.__ATB_TEST_HOOKS__.state.telemetry.orderActionsDelivered > ${before}) return { delivered: window.__ATB_TEST_HOOKS__.state.telemetry.orderActionsDelivered, events: window.__ATB_TEST_HOOKS__.state.events.length, revision: window.__ATB_TEST_HOOKS__.state.telemetry.publicRevision };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    return { delivered: state.telemetry?.orderActionsDelivered ?? 0, events: state.events?.length ?? 0, revision: state.telemetry?.publicRevision ?? -1 };
+    return { delivered: window.__ATB_TEST_HOOKS__.state.telemetry?.orderActionsDelivered ?? 0, events: window.__ATB_TEST_HOOKS__.state.events?.length ?? 0, revision: window.__ATB_TEST_HOOKS__.state.telemetry?.publicRevision ?? -1 };
   })()`);
   if (!(result.delivered > before)) throw new Error("Clicking the skill plan did not produce a Delivered order and telemetry increment: " + JSON.stringify({ before, result }));
   console.log("Browser E2E passed: visible skill plan selected, preview accepted, submitted, and Delivered effect observed; telemetry=" + result.delivered + ", revision=" + result.revision);
