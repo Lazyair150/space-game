@@ -61,7 +61,6 @@ jobs:
         shell: bash
         env:
           ATBDUEL_HOST_FIXTURE_MODE: "1"
-          ATBDUEL_HOST_HOTSEAT: "1"
           ATBDUEL_HOST_TEST_HOOKS: "1"
           ATBDUEL_HOST_URL: http://127.0.0.1:5188
         run: |
