@@ -913,6 +913,7 @@ public sealed class PreparationSession
         try
         {
             var units = new List<AuthorityUnitSetup>(_seatCapacity[0] + _seatCapacity[1]);
+            var modulePlans = new List<PreparationUnitModulePlan>();
             for (var seatIndex = 0; seatIndex < 2; seatIndex++)
             {
                 var side = seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1;
@@ -1006,6 +1007,55 @@ public sealed class PreparationSession
                                         stock.Count))
                                     .ToArray()),
                     });
+
+                    var producers = new List<ProducerModuleDefinition>();
+                    var workbenches = new List<WorkbenchModuleDefinition>();
+                    var orders = new List<OrderModuleDefinition>();
+                    // 无资源域角色仍保留技能/订单配置，但不创建依赖资源域的运行时模块。
+                    if (effectiveRole.World is not null)
+                    {
+                        producers.AddRange(selection.Producers
+                            .OrderBy(item => item.Definition.DefinitionId, StringComparer.Ordinal)
+                            .ThenBy(item => item.Key, StringComparer.Ordinal)
+                            .Select(item => item.Definition));
+                        workbenches.AddRange(selection.Workbenches
+                            .OrderBy(item => item.Definition.Slot)
+                            .ThenBy(item => item.Definition.DefinitionId, StringComparer.Ordinal)
+                            .ThenBy(item => item.Key, StringComparer.Ordinal)
+                            .Select(item => item.Definition));
+
+                        var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
+                        foreach (var skillInstanceId in selection.AllSkillIds
+                            .Distinct()
+                            .OrderBy(id => id.Value, StringComparer.Ordinal))
+                        {
+                            if (!inventory.TryGet(skillInstanceId, out var skillInstance))
+                            {
+                                throw new InvalidOperationException($"Installed skill instance '{skillInstanceId}' is missing from its owning character's skill library.");
+                            }
+
+                            foreach (var order in skillInstance.Orders.OrderBy(item => item.Id, StringComparer.Ordinal))
+                            {
+                                orders.Add(new OrderModuleDefinition(
+                                    AuthoritySkillCatalog.OrderModuleKey(skillInstance.Id, order.Id),
+                                    OrderType.A,
+                                    order.Requirements));
+                            }
+                        }
+                    }
+
+                    modulePlans.Add(new PreparationUnitModulePlan(
+                        unitId,
+                        producers,
+                        selection.Producers.Where(item => !item.Enabled)
+                            .Select(item => item.Definition.DefinitionId)
+                            .ToArray(),
+                        workbenches,
+                        selection.Workbenches.Where(item => !item.Enabled)
+                            .Select(item => item.Definition.DefinitionId)
+                            .ToArray(),
+                        orders,
+                        GetDisabledOrderKeys(selection, seatIndex, characterIndividualId)));
                 }
             }
 
@@ -1024,80 +1074,7 @@ public sealed class PreparationSession
                     .SelectMany(inventory => inventory.Instances)
                     .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)),
             };
-            session = AuthoritySession.Create(setup);
-            foreach (var unit in units)
-            {
-                var selection = FindSelection(unit.Side, unit.UnitId, out var seatIndex);
-                var characterIndividualId = selection.CharacterInstanceId
-                    ?? throw new InvalidOperationException("A deployed character composition is missing its persistent individual identity.");
-                var role = _roles[selection.RoleId];
-                _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var characterProfile);
-                var effectiveRole = characterProfile is not null ? characterProfile.ApplyTo(role) : role;
-                // 资源模块是独立配置个体。没有
-                // 资源域的角色仍可拥有并持久化这些配置，但运行时不存在
-                // 可供安装的资源域。应保留库存中的配置，
-                // 只省略当前不可用的运行时投影，不应因此使整场对局编译失败。
-                if (effectiveRole.World is not null)
-                {
-                    foreach (var item in selection.Producers
-                        .OrderBy(p => p.Definition.DefinitionId, StringComparer.Ordinal)
-                        .ThenBy(p => p.Key, StringComparer.Ordinal))
-                    {
-                        var producer = session.CreateProducer(unit.UnitId, item.Definition);
-                        RequireInstall(session.InstallModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer");
-                        if (!item.Enabled)
-                        {
-                            RequireInstall(session.DisableModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer disable");
-                        }
-                    }
-                    foreach (var item in selection.Workbenches
-                        .OrderBy(w => w.Definition.Slot)
-                        .ThenBy(w => w.Definition.DefinitionId, StringComparer.Ordinal)
-                        .ThenBy(w => w.Key, StringComparer.Ordinal))
-                    {
-                        var workbench = session.CreateWorkbench(unit.UnitId, item.Definition);
-                        RequireInstall(session.InstallModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench");
-                        if (!item.Enabled)
-                        {
-                            RequireInstall(session.DisableModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench disable");
-                        }
-                    }
-                }
-
-                var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
-                // 未启用资源系统的角色没有可承载订单模块的资源域；其
-                // 技能仍保留已配置订单，但不会生成依赖订单资源域的行动。
-                if (effectiveRole.World is not null)
-                {
-                    foreach (var skillInstanceId in selection.AllSkillIds
-                        .Distinct()
-                        .OrderBy(id => id.Value, StringComparer.Ordinal))
-                    {
-                        if (!inventory.TryGet(skillInstanceId, out var skillInstance))
-                        {
-                            throw new InvalidOperationException($"Installed skill instance '{skillInstanceId}' is missing from its owning character's skill library.");
-                        }
-
-                        foreach (var order in skillInstance.Orders.OrderBy(item => item.Id, StringComparer.Ordinal))
-                        {
-                            var orderModule = session.CreateOrder(
-                                unit.UnitId,
-                                new OrderModuleDefinition(
-                                    AuthoritySkillCatalog.OrderModuleKey(skillInstance.Id, order.Id),
-                                    OrderType.A,
-                                    order.Requirements));
-                            RequireInstall(session.InstallModule(unit.UnitId, orderModule.Id.Value), unit.UnitId, "order");
-                            if (!order.Enabled)
-                            {
-                                RequireInstall(session.DisableModule(unit.UnitId, orderModule.Id.Value), unit.UnitId, "order disable");
-                            }
-                        }
-                    }
-                }
-            }
-
-            session.BindController(PlayerSide.Player0, new LocalHumanController("local-human-p0"));
-            session.BindController(PlayerSide.Player1, new LocalHumanController("local-human-p1"));
+            session = PreparationCompiler.Compile(setup, modulePlans);
             _node = _protocol.Next(_node, PreparationTrigger.Compile);
             _revision++;
             return new PreparationCompileResult(true, PreparationRejectCode.None, session);
@@ -1107,6 +1084,24 @@ public sealed class PreparationSession
             session?.Dispose();
             throw;
         }
+    }
+
+    private IReadOnlyList<string> GetDisabledOrderKeys(
+        Composition selection,
+        int seatIndex,
+        string characterIndividualId)
+    {
+        var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
+        return selection.AllSkillIds
+            .Distinct()
+            .Where(inventory.Contains)
+            .SelectMany(id => inventory.TryGet(id, out var instance) ? instance.Orders : [])
+            .Where(order => !order.Enabled)
+            .Select(order => AuthoritySkillCatalog.OrderModuleKey(
+                selection.AllSkillIds.First(id => inventory.TryGet(id, out var instance) &&
+                    instance.Orders.Any(candidate => candidate.Id == order.Id)),
+                order.Id))
+            .ToArray();
     }
 
     private bool CanMutate(PlayerSide seat, long expectedRevision, int slotIndex, out PreparationRejectCode reject)
