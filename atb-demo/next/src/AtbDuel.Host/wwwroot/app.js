@@ -2071,36 +2071,6 @@ function buildCharacterCollectionPanel(prep) {
 }
 
 
-function focusEventRow(sequence) {
-  let row = document.getElementById("event-" + sequence);
-  if (!row && (state?.events ?? []).some(event => event.sequence === sequence)) {
-    // 因果链接优先于当前搜索/筛选条件：先显示其来源事件。
-    domainFeature.resetEventFilters();
-    const search = $("eventSearch");
-    const category = $("eventCategoryFilter");
-    if (search) search.value = "";
-    if (category) category.value = "all";
-    renderEvents();
-    row = document.getElementById("event-" + sequence);
-  }
-  if (!row) {
-    setNotice(`起因事件 #${sequence} 不在当前视角可见的事件窗口内。`);
-    return;
-  }
-  // 因果导航必须先展开事件时间线工作区；如果面板仍处于
-  // display:none 状态，浏览器会忽略其中的焦点定位请求。
-  if (battleActiveTab !== "events") {
-    battleActiveTab = "events";
-    renderBattleWorkspace();
-  }
-  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-  row.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-  row.focus({ preventScroll: true });
-  row.classList.remove("flash");
-  void row.offsetWidth;
-  row.classList.add("flash");
-  setTimeout(() => row.classList.remove("flash"), 1600);
-}
 
 async function newGame() {
   if (busy) return;
@@ -2864,7 +2834,7 @@ const preparationFeature = createPreparationFeature({
 const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot } = preparationFeature;
 
 const domainFeature = createDomainFeature({
-  button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
+  button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow: (...args) => replayFeature.focusEventRow(...args), htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
   eventLabels: EVENT_LABELS,
 });
 const { renderEvents, renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
@@ -2889,6 +2859,9 @@ const replayFeature = createReplayFeature({
   $, el, getState: () => state, setNotice, fetchReadOnlyReplay,
   statusLabels: STATUS_LABELS, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
   sideName, appendDomain, formatEvent,
+  resetEventFilters: () => domainFeature.resetEventFilters(), renderEvents,
+  renderBattleWorkspace, getBattleActiveTab: () => battleActiveTab,
+  setBattleActiveTab: value => { battleActiveTab = value; },
 });
 
 async function boot() {
