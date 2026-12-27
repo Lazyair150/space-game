@@ -4161,7 +4161,7 @@ async function togglePublicView() {
 
 
 const domainFeature = createDomainFeature({
-  button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, JAR, LOCK_SLOT_LABELS, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, RESOURCE_SHAPE_VISUALS, RESOURCE_SHAPE_VISUALS_BY_ID, RESOURCE_ZONE_LABELS, STATE_FACT_KINDS, STATE_FACT_VISIBILITIES, DOMAIN_EVENT_KINDS, ABILITY_SOURCE_KINDS, REGISTRY_RECORD_KINDS, ZONE, weaponName, getState: () => state,
+  button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
 });
 const { ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
 
