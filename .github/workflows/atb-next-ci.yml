@@ -49,6 +49,7 @@ jobs:
         shell: bash
         env:
           ATBDUEL_HOST_FIXTURE_MODE: "1"
+          ATBDUEL_HOST_TEST_HOOKS: "1"
           ATBDUEL_HOST_URL: http://127.0.0.1:5188
         run: |
           set -euo pipefail
@@ -85,6 +86,7 @@ jobs:
       - name: Browser E2E for preparation workbench
         shell: bash
         env:
+          ATBDUEL_HOST_TEST_HOOKS: "1"
           ATBDUEL_HOST_URL: http://127.0.0.1:5189
           ATBDUEL_CDP_URL: http://127.0.0.1:9225/json/list
         run: |
