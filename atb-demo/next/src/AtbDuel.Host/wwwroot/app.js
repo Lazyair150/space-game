@@ -3577,6 +3577,7 @@ const preparationFeature = createPreparationFeature({
   submitConceptSelection, conceptSlots: CONCEPT_SLOTS, prepChannelName, prepSkillLevelsText,
   prepShapeName, prepLiquidName, producerOutputLabel,
   getPrototypeCatalogFilters: () => prototypeCatalogFilters,
+  getHandoff: () => handoff, getLastSeed: () => lastSeed, resumeForPreparationSeat,
 });
 const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff } = preparationFeature;
 
