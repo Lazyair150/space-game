@@ -3103,8 +3103,9 @@ const preparationFeature = createPreparationFeature({
   prepShapeName, prepLiquidName, producerOutputLabel,
   getPrototypeCatalogFilters: () => prototypeCatalogFilters,
   getHandoff: () => handoff, getLastSeed: () => lastSeed, resumeForPreparationSeat,
+  battlefieldDefaultCell, getFormationEditing: () => formationEditing, prepSelect,
 });
-const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap } = preparationFeature;
+const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot } = preparationFeature;
 
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
