@@ -34,12 +34,12 @@ function eventCategory(kind) {
   return "system";
 }
 
-function setEventQuery(value) { timeline.query = value ?? ""; }
-function setEventCategory(value) { timeline.category = value ?? "all"; }
-function setEventFollowLatest(value) { timeline.followLatest = Boolean(value); }
+function setEventQuery(value) { eventTimeline.query = value ?? ""; }
+function setEventCategory(value) { eventTimeline.category = value ?? "all"; }
+function setEventFollowLatest(value) { eventTimeline.followLatest = Boolean(value); }
 function resetEventFilters() {
-  timeline.query = "";
-  timeline.category = "all";
+  eventTimeline.query = "";
+  eventTimeline.category = "all";
 }
 
 function ownUnit(view = getState()?.view, unitId = null) {
@@ -878,7 +878,7 @@ function previewEffectDescription(effect) {
       return;
     }
     log.innerHTML = filtered.map((event) => {
-      const tone = eventTones[event.kind] ? ` ${eventTones[event.kind]}` : "";
+      const tone = EVENT_TONES[event.kind] ? ` ${EVENT_TONES[event.kind]}` : "";
       const cause = event.causeSequence != null
         ? ` <button type="button" class="cause-link" data-cause-sequence="${event.causeSequence}" aria-label="定位起因事件 ${event.causeSequence}">起因 #${event.causeSequence}</button>`
         : "";
