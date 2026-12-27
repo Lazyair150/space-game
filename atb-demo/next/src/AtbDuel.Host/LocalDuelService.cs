@@ -636,161 +636,20 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            if (request.Operation is not { } operation)
-            {
-                throw new ArgumentException("A preparation operation is required.", nameof(request));
-            }
-
-            var revision = request.Revision
-                ?? throw new ArgumentException("A preparation revision is required.", nameof(request));
-            if (_preparation is null)
-            {
-                return new HostPreparationResponse(operation, false, PreparationRejectCode.AlreadyConsumed, null, Snapshot());
-            }
-
-            if (operation == HostPreparationOperation.BeginBattle)
-            {
-                if (revision != _preparation.Revision)
-                {
-                    return PreparationReject(operation, PreparationRejectCode.StaleRevision);
-                }
-
-                var compiled = _preparation.Compile();
-                if (!compiled.Accepted || compiled.Session is null)
-                {
-                    return PreparationReject(operation, compiled.Reject);
-                }
-
-                _session = compiled.Session;
-                _activeSeat = PlayerSide.Player0;
-                // 准备阶段刻意不绑定控制器，双方席位均作为外部玩家处理。
-                // 默认本地 PvE Host 将 Player1 绑定到确定性基线 AI；
-                // 开启热座模式时，Player1 保持为第二个人类玩家席位。
-                if (!_hotSeat)
-                {
-                    _session.RebindController(PlayerSide.Player1, new BaselineAiController("pve-ai-p1"));
-                }
-
-                _preparation = null;
-                _draftId = null;
-                _aiNote = null;
-                var ack = Submit(new HostIntentRequest { Kind = IntentKind.BeginBattle }).Ack;
-                return new HostPreparationResponse(operation, ack.Accepted, PreparationRejectCode.None, ack, Snapshot());
-            }
-
-            var seat = _preparation.Stage switch
-            {
-                PreparationStage.PreparingPlayer0 => PlayerSide.Player0,
-                PreparationStage.PreparingPlayer1 => PlayerSide.Player1,
-                _ => PlayerSide.Player0,
-            };
-            PreparationCommandResult result;
-            switch (operation)
-            {
-                case HostPreparationOperation.SetSlot:
-                    if (request.SlotIndex is not { } setSlot || request.Selection is null)
-                    {
-                        throw new ArgumentException("SetSlot requires a slot index and selection.", nameof(request));
-                    }
-
-                    if (revision != _preparation.Revision)
-                        return PreparationReject(operation, PreparationRejectCode.StaleRevision);
-
-                    var selection = request.Selection;
-                    PlayerOwnedCharacterProfile ownedCharacter;
-                    if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
-                    {
-                        // 兼容旧版本地客户端：首次提交时创建一个归属明确的角色个体；
-                        // 后续编辑与对局均使用该个体的稳定身份。
-                        ownedCharacter = _characterCollection.Create(seat, selection.RoleId, null);
-                        selection = selection with { CharacterInstanceId = ownedCharacter.CharacterInstanceId };
-                        _preparation.RegisterCharacterProfile(seat, ownedCharacter.CharacterInstanceId, ownedCharacter.RoleId, ownedCharacter.Profile!);
-                    }
-                    else if (!_characterCollection.TryGet(seat, selection.CharacterInstanceId, out ownedCharacter))
-                    {
-                        return PreparationReject(operation, PreparationRejectCode.UnknownCharacter);
-                    }
-
-                    if (!string.Equals(ownedCharacter.RoleId, selection.RoleId, StringComparison.Ordinal))
-                        return PreparationReject(operation, PreparationRejectCode.CharacterRoleMismatch);
-
-                    selection = _characterCollection.PrepareLoadout(seat, selection);
-                    foreach (var armorInstanceId in selection.ArmorInstanceIds ?? [])
-                    {
-                        if (!_characterCollection.GetArmorInventory(seat).TryGet(new ArmorInstanceId(armorInstanceId), out var armor))
-                            return PreparationReject(operation, PreparationRejectCode.UnknownArmor);
-                        _preparation.RegisterArmorProfile(seat, armor.Id.Value, armor.Definition, armor.Profile);
-                    }
-
-                    result = _preparation.SetSlot(seat, revision, setSlot, selection);
-                    if (result.Accepted)
-                    {
-                        _characterCollection.SaveSkillInventory(
-                            seat,
-                            _preparation.GetSkillInventory(seat));
-                        _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, setSlot));
-                    }
-                    break;
-
-                case HostPreparationOperation.ClearSlot:
-                    if (request.SlotIndex is not { } clearSlot)
-                    {
-                        throw new ArgumentException("ClearSlot requires a slot index.", nameof(request));
-                    }
-
-                    string? clearedCharacterId = null;
-                    try
-                    {
-                        clearedCharacterId = _preparation.GetSelection(seat, clearSlot).CharacterInstanceId;
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        clearedCharacterId = null;
-                    }
-
-                    result = _preparation.ClearSlot(seat, revision, clearSlot);
-                    if (result.Accepted && !string.IsNullOrWhiteSpace(clearedCharacterId))
-                    {
-                        _characterCollection.ClearLoadout(seat, clearedCharacterId);
-                    }
-                    break;
-                case HostPreparationOperation.SetPosition:
-                    if (request.SlotIndex is not { } positionSlot || request.Cell is not { } cell)
-                    {
-                        throw new ArgumentException("SetPosition requires a slot index and battlefield cell.", nameof(request));
-                    }
-
-                    result = _preparation.SetPosition(seat, revision, positionSlot, cell);
-                    break;
-
-                case HostPreparationOperation.ConfigureSkillOrders:
-                    if (string.IsNullOrWhiteSpace(request.SkillInstanceId) || request.SkillOrders is null)
-                    {
-                        throw new ArgumentException("ConfigureSkillOrders requires a skill instance id and order list.", nameof(request));
-                    }
-
-                    result = _preparation.ConfigureSkillOrders(seat, revision, request.SkillInstanceId, request.SkillOrders);
-                    if (result.Accepted)
-                        _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
-                    break;
-
-                case HostPreparationOperation.Lock:
-                    result = _preparation.Lock(seat, revision);
-                    break;
-
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(request), operation, "Unknown preparation operation.");
-            }
-
-            if (result.Accepted)
-            {
-                var normalizedSelection = operation == HostPreparationOperation.SetSlot && request.SlotIndex is { } recordedSlot
-                    ? _preparation?.GetSelection(seat, recordedSlot)
-                    : null;
-                _transcript.RecordPrep(operation, request, normalizedSelection);
-            }
-
-            return new HostPreparationResponse(operation, result.Accepted, result.Reject, null, Snapshot());
+            return LocalDuelPreparationUseCases.ApplyPreparation(
+                request,
+                _preparation,
+                _hotSeat,
+                _characterCollection,
+                _transcript,
+                Snapshot,
+                PreparationReject,
+                session => _session = session,
+                seat => _activeSeat = seat,
+                preparation => _preparation = preparation,
+                draftId => _draftId = draftId,
+                note => _aiNote = note,
+                Submit);
         }
     }
 
