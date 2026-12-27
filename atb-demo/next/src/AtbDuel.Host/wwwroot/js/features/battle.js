@@ -1,7 +1,7 @@
 // Battle feature: battlefield navigation, match header and board projection.
 // Live application state and cross-feature queries are injected at the composition boundary.
 export function createBattleFeature(dependencies) {
-  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, getLastSeed, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, cancelAutoTick, htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels, conceptSlots } = dependencies;
+  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, getLastSeed, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, prepOptionContext, isAwaitingHandoff, cancelAutoTick, htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels, conceptSlots, buildComposerSteps, describeComposer, combatOptionContext, describeDamagePanel, describeComposerError, describeComposerStep, lockSlotLabels, previewEffectDescription } = dependencies;
 
 function renderBattleWorkspace() {
   const nav = $("battleWorkspaceNav");
@@ -260,5 +260,58 @@ function renderBoard() {
     root.appendChild(concepts);
   }
 
-  return { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry };
+  function renderPreviewBox() {
+    const battleUi = getBattleUi();
+    const state = getState();
+    const composer = battleUi.composer;
+    const steps = buildComposerSteps(composer);
+    const lines = [];
+    lines.push(`<div class="preview-line"><b>计划：</b>${htmlEscape(describeComposer(composer))}</div>`);
+    const combatCtx = combatOptionContext();
+    const actor = combatCtx.view?.battle?.units?.find((unit) => unit.unitId === battleUi.pendingId);
+    if (actor) {
+      const weapon = actor.currentWeaponId ? weaponName(actor.currentWeaponId) : "徒手";
+      const ownActor = combatCtx.view?.ownUnits?.find((unit) => unit.unitId === battleUi.pendingId);
+      const profile = ownActor?.currentWeapon;
+      const profileText = profile
+        ? `（${profile.targetMode === "Group" ? "群体" : profile.targetMode === "Random" ? "随机" : "单体"} 射程${profile.range}，伤害面板 ${describeDamagePanel(profile)}，段数 ${profile.hitCount}）`
+        : "";
+      lines.push(`<div class="preview-line"><b>交战视角：</b>格位 ${actor.cell} · 当前武器 ${htmlEscape(weapon)}${htmlEscape(profileText)}</div>`);
+    }
+    if (battleUi.error) {
+      return `<div class="preview-box error"><div class="preview-title">预览拒绝</div><div>${htmlEscape(describeComposerError(battleUi.error))}</div>${lines.join("")}</div>`;
+    }
+    if (steps.length === 0) {
+      lines.push(`<div class="preview-line muted">当前草稿：无行动（空过，不占锁槽，直接结束本次行动）。</div>`);
+    } else if (state.planPreview) {
+      if (!state.planPreview.accepted) {
+        const rej = state.planPreview.reject;
+        const stepText = rej && rej.stepIndex >= 0 ? `（步骤 ${rej.stepIndex + 1}）` : "";
+        lines.push(`<div class="callout danger">预计拒绝：${htmlEscape(rej?.code ?? "Rejected")}${stepText}</div>`);
+      } else {
+        lines.push(`<div class="callout">预计校验通过：共 ${steps.length} 步。</div>`);
+      }
+      for (const stepPreview of state.planPreview.steps ?? []) {
+        const step = (state.draft?.steps ?? steps)[stepPreview.stepIndex] ?? steps[stepPreview.stepIndex];
+        const lock = stepPreview.lockSlot ? (lockSlotLabels[stepPreview.lockSlot] ?? stepPreview.lockSlot) : "—";
+        let detail = "";
+        if (stepPreview.reject) {
+          detail = `<div class="muted small">预计拒绝：${htmlEscape(stepPreview.reject.code)}</div>`;
+        } else if ((stepPreview.effects ?? []).length) {
+          detail = `<div class="muted small">预计：${htmlEscape(stepPreview.effects.map(previewEffectDescription).join("；"))}</div>`;
+        }
+        lines.push(`<div class="preview-line">第 ${stepPreview.stepIndex + 1} 步 [${htmlEscape(lock)}] ${htmlEscape(describeComposerStep(step))}${detail}</div>`);
+      }
+      const effects = (state.planPreview.steps ?? []).flatMap((step) => step.effects ?? []);
+      if (effects.some((effect) => effect.kind === "RandomChoice")) {
+        lines.push(`<div class="callout warn">随机部分：结算时由服务端随机源决定；预览不消耗随机数、不预支随机结果。</div>`);
+      }
+    } else {
+      lines.push(`<div class="muted small">${battleUi.syncing ? "正在刷新服务端预览…" : "等待服务端预览…"}</div>`);
+    }
+    const hasError = Boolean(battleUi.error || (state.planPreview && !state.planPreview.accepted));
+    return `<div class="preview-box${hasError ? " error" : ""}"><div class="preview-title">${battleUi.syncing ? "服务端预览（刷新中…）" : "服务端预览（只读）"}</div>${lines.join("")}</div>`;
+  }
+
+  return { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox };
 }
