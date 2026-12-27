@@ -398,3 +398,30 @@ V3Integration ──> Characters
 ### 当前结论
 
 另一方案的有效产品与测试增量已按 ATB 真实数据结构吸收，而不是逐行复制。架构重构已从三个具体边界开始，但四个大型单元远未全部解决；尤其 app.js 的模块化、角色库存聚合拆分、PreparationSession 的只读快照投影、LocalDuelService 的正向重放/用例分离仍是后续工作。当前不得将这轮描述为“四个上帝类已经解决”。
+
+## 17. 架构整合实施记录：原生 ES Modules 第一切片（2026-12-27）
+
+本节将另一方案的前端文件职责划分吸收为迁移参考，但不复制其“多个普通 script + 共享全局作用域”的运行方式，也不把文件拆分等同于模块边界完成。
+
+### 已提交的代码变更
+
+- `atb-demo/next/src/AtbDuel.Host/wwwroot/index.html`：入口改为 `<script type="module">`，正式建立原生 ES Module 加载语义。
+- 新增 `wwwroot/js/core/host-api.js`：导出 API 路径常量、`requestJson` 和 `fetchReadOnlyReplay`；`app.js` 通过显式 import 使用，移除内嵌 API 路径表及请求函数。
+- `HostAssetManifest`：应用 JavaScript 哈希现在按相对路径排序并组合 `wwwroot` 下所有 `.js` 文件路径与内容。导入模块变化会使整体 JS 哈希变化，避免单独模块更新而入口 app.js 哈希不变。
+- `Program.cs`：对 JavaScript 静态资源设置 `Cache-Control: no-store`，避免浏览器复用旧的导入模块；入口脚本的版本 query 不会自动传递给 ES Module 的静态 import。
+- `HostAssetManifestTests`：新增 classic script 入口拒绝、模块内容变化影响组合哈希等回归测试，并更新成功入口样例。
+
+### 架构判断
+
+该切片完成了模块加载机制、API 适配器边界和模块缓存失效策略；没有完成 app 状态、Preparation、Battle、Domain、Replay 功能域拆分。`app.js` 仍是大型组合与 UI 文件，不能宣称前端 God File 已解决。
+
+### CI
+
+- 完整 CI run `52077896551` 已由最新代码提交触发；本报告更新时状态为执行中。其最终结果需在 Actions 完成后补录，不能将进行中的检查标记为通过。
+
+### 下一步
+
+1. 建立独立 `app-store.js`，明确服务端只读投影与 UI 交互状态的所有权，并通过订阅/更新接口连接功能模块。
+2. 将纯格式化与 DOM 公共能力迁入 shared 模块，避免复制另一方案的全局脚本依赖。
+3. 按 Preparation、Battle、Domain、Replay 功能簇逐步迁移，模块通过显式参数接收 root、store 和 API。
+4. 继续推进 PreparationSnapshot/Projector、库存聚合子域和 LocalDuelService 用例协作者；不因前端工作而搁置后三个大型单元。
