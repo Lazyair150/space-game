@@ -190,6 +190,37 @@ public sealed class HostHttpTests
     }
 
     [Fact]
+    public async Task Draft_append_without_step_returns_structured_malformed_request()
+    {
+        using var host = await HostProcess.StartAsync(fixtureMode: true);
+        using var client = host.Client;
+
+        using var opened = await client.PostAsJsonAsync(
+            "/api/draft",
+            new { operation = "Open" },
+            JsonOptions,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        using var openedDocument = JsonDocument.Parse(
+            await opened.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.True(openedDocument.RootElement.GetProperty("accepted").GetBoolean());
+        var draftId = openedDocument.RootElement.GetProperty("state")
+            .GetProperty("draft").GetProperty("draftId").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(draftId));
+
+        using var append = await client.PostAsJsonAsync(
+            "/api/draft",
+            new { operation = "AppendStep", draftId },
+            JsonOptions,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, append.StatusCode);
+        using var appendDocument = JsonDocument.Parse(
+            await append.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.False(appendDocument.RootElement.GetProperty("accepted").GetBoolean());
+        Assert.Equal("MalformedRequest", appendDocument.RootElement.GetProperty("reject").GetString());
+    }
+
+    [Fact]
     public async Task Host_draft_http_uses_the_pending_second_human_unit()
     {
         using var host = await HostProcess.StartAsync();
