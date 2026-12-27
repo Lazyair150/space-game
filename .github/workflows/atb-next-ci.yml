@@ -176,7 +176,7 @@ jobs:
             if (-not $meta.content.contentVersion) { throw "Current Host metadata did not return a content version." }
             $build = Invoke-RestMethod "$uri/api/build"
             $html = (Invoke-WebRequest -UseBasicParsing "$uri/").Content
-            if ($html -notmatch ("app[.]js[?]v=" + [regex]::Escape($build.appJsSha256)) -or
+            if ($html -notmatch ("app[.]js[?]v=" + [regex]::Escape($build.appModulesSha256)) -or
                 $html -notmatch ("styles[.]css[?]v=" + [regex]::Escape($build.stylesCssSha256))) {
               throw "The served page does not reference the exact frontend assets reported by the running Host."
             }
