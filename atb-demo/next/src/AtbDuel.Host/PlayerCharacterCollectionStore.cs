@@ -137,7 +137,7 @@ internal sealed class PlayerCharacterCollectionStore
         foreach (var pair in _compositions)
             copy._compositions.Add(pair.Key, pair.Value);
         foreach (var pair in _skillInventory.Inventories)
-            copy._skillInventories[pair.Key] = pair.Value.ToList();
+            copy._skillInventory.Inventories[pair.Key] = pair.Value.ToList();
         foreach (var pair in _armorInventories)
             copy._armorInventories[pair.Key] = new ArmorLibrary(pair.Value.Instances.Select(instance =>
                 new ArmorInstance(instance.Id, instance.Definition, instance.Profile)));
@@ -356,7 +356,7 @@ internal sealed class PlayerCharacterCollectionStore
         catch
         {
             _weaponInventories[owner] = previous;
-            _weaponSkillRegistries[owner] = previousRegistry;
+            _skillInventory.WeaponRegistries[owner] = previousRegistry;
             throw;
         }
         _weaponInventories[owner].TryGet(id, out var created);
@@ -374,7 +374,7 @@ internal sealed class PlayerCharacterCollectionStore
             throw new InvalidOperationException($"Weapon instance '{id}' is still installed in a character composition.");
 
         var previous = _weaponInventories[owner];
-        var previousRegistry = _weaponSkillRegistries[owner];
+        var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var seeds = previous.Instances.Where(instance => instance.Id != id).Select(instance =>
             new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance), instance.Profile));
         try
@@ -385,7 +385,7 @@ internal sealed class PlayerCharacterCollectionStore
         catch
         {
             _weaponInventories[owner] = previous;
-            _weaponSkillRegistries[owner] = previousRegistry;
+            _skillInventory.WeaponRegistries[owner] = previousRegistry;
             throw;
         }
     }
@@ -417,7 +417,7 @@ internal sealed class PlayerCharacterCollectionStore
     public bool IsSkillInstanceUniquelyHeldBy(string characterInstanceId, SkillInstanceId skillInstanceId)
     {
         return _characters.TryGetValue(characterInstanceId, out var character)
-            && _skillInventories[character.Owner].Count(instance => instance.Id == skillInstanceId) == 1;
+            && _skillInventory.Inventories[character.Owner].Count(instance => instance.Id == skillInstanceId) == 1;
     }
 
     public void TransferSkillInstance(string sourceCharacterInstanceId, string targetCharacterInstanceId, SkillInstanceId skillInstanceId)
@@ -436,11 +436,11 @@ internal sealed class PlayerCharacterCollectionStore
         if (!library.Contains(skillInstanceId))
             throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not in the {owner} inventory.");
 
-        var previousInventory = _skillInventories[owner];
+        var previousInventory = _skillInventory.Inventories[owner];
         var previousCompositions = _compositions.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var previousWeapons = _weaponInventories[owner];
-        var previousRegistry = _weaponSkillRegistries[owner];
-        _skillInventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
+        var previousRegistry = _skillInventory.WeaponRegistries[owner];
+        _skillInventory.Inventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
         foreach (var pair in _compositions.ToArray())
         {
             if (!_characters.TryGetValue(pair.Key, out var host) || host.Owner != owner)
@@ -467,9 +467,9 @@ internal sealed class PlayerCharacterCollectionStore
         }
         catch
         {
-            _skillInventories[owner] = previousInventory;
+            _skillInventory.Inventories[owner] = previousInventory;
             _weaponInventories[owner] = previousWeapons;
-            _weaponSkillRegistries[owner] = previousRegistry;
+            _skillInventory.WeaponRegistries[owner] = previousRegistry;
             _compositions.Clear();
             foreach (var pair in previousCompositions)
                 _compositions[pair.Key] = pair.Value;
@@ -521,7 +521,7 @@ internal sealed class PlayerCharacterCollectionStore
 
         var previous = _compositions.GetValueOrDefault(character.CharacterInstanceId);
         var previousWeapons = _weaponInventories[owner];
-        var previousRegistry = _weaponSkillRegistries[owner];
+        var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var previousArmors = _armorInventories[owner];
         try
         {
@@ -548,7 +548,7 @@ internal sealed class PlayerCharacterCollectionStore
         catch
         {
             _weaponInventories[owner] = previousWeapons;
-            _weaponSkillRegistries[owner] = previousRegistry;
+            _skillInventory.WeaponRegistries[owner] = previousRegistry;
             _armorInventories[owner] = previousArmors;
             if (previous is null) _compositions.Remove(character.CharacterInstanceId);
             else _compositions[character.CharacterInstanceId] = previous;
@@ -709,7 +709,7 @@ internal sealed class PlayerCharacterCollectionStore
                     PreserveArchive("archive.skillInstance.unknownOrDuplicated");
                 try
                 {
-                    _skillInventories[persisted.Owner] = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, valid).Instances.ToList();
+                    _skillInventory.Inventories[persisted.Owner] = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, valid).Instances.ToList();
                 }
                 catch (ArgumentException)
                 {
@@ -735,10 +735,10 @@ internal sealed class PlayerCharacterCollectionStore
                     && claimedSkillInstanceIds.Add(instance.Id)).ToArray();
                 if (valid.Length != raw.Count)
                     PreserveArchive("archive.skillInstance.unknownOrDuplicated");
-                var merged = _skillInventories[character.Owner].Concat(valid).ToArray();
+                var merged = _skillInventory.Inventories[character.Owner].Concat(valid).ToArray();
                 try
                 {
-                    _skillInventories[character.Owner] = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, merged).Instances.ToList();
+                    _skillInventory.Inventories[character.Owner] = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, merged).Instances.ToList();
                 }
                 catch (ArgumentException)
                 {
@@ -753,7 +753,7 @@ internal sealed class PlayerCharacterCollectionStore
             {
                 if (document.SchemaVersion >= 6)
                     PreserveArchive($"archive.skillInventory.missing:{owner}");
-                _skillInventories[owner] = CharacterSkillLibrary
+                _skillInventory.Inventories[owner] = CharacterSkillLibrary
                     .BuildFresh($"seat:{owner}", _skillDefinitions.Values)
                     .Instances.ToList();
             }
@@ -804,7 +804,7 @@ internal sealed class PlayerCharacterCollectionStore
                 {
                     PreserveArchive("archive.weaponInventory.profileOrSkillSlotsInvalid");
                     _weaponInventories[persisted.Owner] = new WeaponLibrary();
-                    _weaponSkillRegistries[persisted.Owner] = new SkillInstallationRegistry();
+                    _skillInventory.WeaponRegistries[persisted.Owner] = new SkillInstallationRegistry();
                 }
             }
 
@@ -949,7 +949,7 @@ internal sealed class PlayerCharacterCollectionStore
             else
             {
                 _weaponInventories[owner] = _weaponInventories[owner].Add(
-                    new WeaponInstance(key, definition, _weaponSkillRegistries[owner]));
+                    new WeaponInstance(key, definition, _skillInventory.WeaponRegistries[owner]));
             }
             return id;
         }
@@ -1000,7 +1000,7 @@ internal sealed class PlayerCharacterCollectionStore
         var registry = new SkillInstallationRegistry();
         var inventory = GetSkillInventory(owner);
         var instances = seeds.Select(seed => BuildWeaponInstance(owner, seed, registry, inventory)).ToArray();
-        _weaponSkillRegistries[owner] = registry;
+        _skillInventory.WeaponRegistries[owner] = registry;
         _weaponInventories[owner] = new WeaponLibrary(instances);
     }
 
@@ -1019,13 +1019,13 @@ internal sealed class PlayerCharacterCollectionStore
 
         foreach (var rawId in characterIds)
         {
-            if (!_skillInventories[owner].Any(instance =>
+            if (!_skillInventory.Inventories[owner].Any(instance =>
                 instance.Id.Value == rawId && instance.Kind == SkillKind.Character))
                 throw new InvalidOperationException($"Character skill '{rawId}' is not a character skill held by {owner}.");
         }
         foreach (var rawId in currentWeaponIds.Concat(reserveWeaponIds))
         {
-            if (!_skillInventories[owner].Any(instance =>
+            if (!_skillInventory.Inventories[owner].Any(instance =>
                 instance.Id.Value == rawId && instance.Kind == SkillKind.Weapon))
                 throw new InvalidOperationException($"Weapon skill '{rawId}' is not a weapon skill held by {owner}.");
         }
@@ -1237,7 +1237,7 @@ internal sealed class PlayerCharacterCollectionStore
                     continue;
                 }
                 var id = new SkillInstanceId(rawId);
-                if (!_skillInventories[host.Owner].Any(instance => instance.Id == id && instance.Kind == SkillKind.Character))
+                if (!_skillInventory.Inventories[host.Owner].Any(instance => instance.Id == id && instance.Kind == SkillKind.Character))
                     PreserveArchive("archive.composition.characterSkillMissingOrWrongKind");
                 if (!installed.Add(id))
                     PreserveArchive("archive.composition.skillInstalledMoreThanOnce");
@@ -1252,7 +1252,7 @@ internal sealed class PlayerCharacterCollectionStore
                 {
                     if (slot.InstalledSkillId is not { } id)
                         continue;
-                    if (!_skillInventories[owner].Any(instance => instance.Id == id && instance.Kind == SkillKind.Weapon))
+                    if (!_skillInventory.Inventories[owner].Any(instance => instance.Id == id && instance.Kind == SkillKind.Weapon))
                         PreserveArchive("archive.weaponSkill.missingOrWrongKind");
                     if (!installed.Add(id))
                         PreserveArchive("archive.composition.skillInstalledMoreThanOnce");
@@ -1273,11 +1273,11 @@ internal sealed class PlayerCharacterCollectionStore
         var changed = false;
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            var existing = _skillInventories[owner];
+            var existing = _skillInventory.Inventories[owner];
             var reconciled = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, existing).Instances.ToList();
             if (!SameInstances(existing, reconciled))
             {
-                _skillInventories[owner] = reconciled;
+                _skillInventory.Inventories[owner] = reconciled;
                 changed = true;
             }
         }
@@ -1302,7 +1302,7 @@ internal sealed class PlayerCharacterCollectionStore
     {
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            _skillInventories[owner] = CharacterSkillLibrary
+            _skillInventory.Inventories[owner] = CharacterSkillLibrary
                 .BuildFresh($"seat:{owner}", _skillDefinitions.Values)
                 .Instances.ToList();
             foreach (var role in _roles.Values.OrderBy(role => role.Id, StringComparer.Ordinal))
@@ -1333,7 +1333,7 @@ internal sealed class PlayerCharacterCollectionStore
             .OrderBy(character => character.Owner)
             .ThenBy(character => character.CharacterInstanceId, StringComparer.Ordinal)
             .ToList(),
-            SeatSkillInventories: _skillInventories.OrderBy(pair => pair.Key)
+            SeatSkillInventories: _skillInventory.Inventories.OrderBy(pair => pair.Key)
                 .Select(pair => new PersistedSeatSkillInventory(pair.Key, pair.Value))
                 .ToList(),
             Compositions: _compositions.OrderBy(pair => pair.Key, StringComparer.Ordinal)
