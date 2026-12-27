@@ -379,7 +379,7 @@ try {
     search.dispatchEvent(new Event("input", { bubbles: true }));
     const noMatchMessage = log.textContent.includes("没有符合当前条件");
     if (log.querySelectorAll(".event-item").length !== 0 || !noMatchMessage) {
-      throw new Error("Timeline search did not present a useful empty window.__ATB_TEST_HOOKS__.state.");
+      throw new Error("Timeline search did not present a useful empty state.");
     }
     search.value = "";
     search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -446,7 +446,7 @@ try {
 
 
 
-  const spectatorResponse = await fetch(baseUrl + "/api/window.__ATB_TEST_HOOKS__.state?viewer=Spectator", { cache: "no-store" });
+  const spectatorResponse = await fetch(baseUrl + "/api/state?viewer=Spectator", { cache: "no-store" });
   if (!spectatorResponse.ok) throw new Error("Spectator state endpoint returned HTTP " + spectatorResponse.status + ": " + await spectatorResponse.text());
   const spectatorState = await spectatorResponse.json();
   const spectatorEvents = spectatorState.events ?? [];
