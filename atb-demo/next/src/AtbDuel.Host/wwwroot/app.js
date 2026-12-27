@@ -453,52 +453,6 @@ async function resumeForPreparationSeat() {
   }
 }
 
-function renderHandoff() {
-  const root = $("prepRoot");
-  root.replaceChildren();
-  showPrepSurface(handoff?.seed ?? lastSeed);
-  if (prepNotice) root.appendChild(el("div", "prep-notice", prepNotice));
-  const wrap = el("div", "handoff");
-  const card = el("div", "handoff-card");
-  if (!handoff) {
-    card.appendChild(el("h2", "", "等待开始一局双人热座"));
-    card.appendChild(el("p", "", "新对局创建后，由当前准备协议指定首个编成席位；双方按协议顺序完成编成与交接。"));
-    wrap.appendChild(card);
-    root.appendChild(wrap);
-    return;
-  }
-
-  const targetName = seatDisplayName(handoff.seat);
-  const fromName = handoff.fromSeat ? seatDisplayName(handoff.fromSeat) : "上一席";
-  const confirming = handoff.purpose === "confirm";
-  card.appendChild(el(
-    "span",
-    "seat-badge",
-    confirming ? "双方阵容已公开 · 最终确认交接" : `${fromName}已锁定 · 私有编成交接`
-  ));
-  card.appendChild(el("h2", "", `请把设备交给${targetName}`));
-  card.appendChild(el(
-    "p",
-    "",
-    confirming
-      ? "双方阵容已经公开。请由准备协议指定的首席席位检查公开阵容并确认开始战斗。"
-      : `${fromName}的角色、武器、整备与备用信息仍保存在权威会话的私有分支中；${targetName}接手前不会看到对方的私有编成。`
-  ));
-  if (!confirming) {
-    card.appendChild(el(
-      "p",
-      "",
-      `${targetName}接下来按准备协议完成自己的角色个体、阵位与组成编排；双方锁定后再进入公开确认。`
-    ));
-  }
-  card.appendChild(button(
-    confirming ? `我是${targetName}，确认公开阵容` : `我是${targetName}，开始编成`,
-    resumeForPreparationSeat
-  ));
-  wrap.appendChild(card);
-  root.appendChild(wrap);
-}
-
 
 
 
@@ -3624,7 +3578,7 @@ const preparationFeature = createPreparationFeature({
   prepShapeName, prepLiquidName, producerOutputLabel,
   getPrototypeCatalogFilters: () => prototypeCatalogFilters,
 });
-const { renderConceptPanel, renderPrototypeCatalog, renderPreparation } = preparationFeature;
+const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff } = preparationFeature;
 
 const domainFeature = createDomainFeature({
   button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
