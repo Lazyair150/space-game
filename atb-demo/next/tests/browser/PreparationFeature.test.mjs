@@ -25,5 +25,5 @@ test("preparation feature projects concept choices from the injected view", () =
   const panel = feature.renderConceptPanel({}, false);
   assert.equal(panel.tag, "section");
   assert.equal(panel.children[0].textContent, "环境与规则概念");
-  assert.equal(panel.children[1].children[0].children[1].textContent, "field-a");
+  assert.equal(panel.children[2].children[0].children[0].children[1].textContent, "field-a");
 });
