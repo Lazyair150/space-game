@@ -25,6 +25,7 @@ export function createBattleFeature(dependencies) {
   }
 
   function syncBattleTurnFromState() {
+    const state = getState();
     if (isPublicView()) {
       cancelAutoTick();
       battleUi.turnKey = null;
@@ -104,6 +105,7 @@ export function createBattleFeature(dependencies) {
   }
 
   function baseContext() {
+    const state = getState();
     if (battleUi.baseContext?.view) return battleUi.baseContext;
     return { candidates: state?.availableActions ?? [], view: state?.view ?? null };
   }
