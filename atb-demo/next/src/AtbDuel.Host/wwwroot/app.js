@@ -976,37 +976,39 @@ function appendProjectedDetails(root, own) {
   if (own?.reserveWeapon) root.appendChild(el("div", "order-skill-line", `备用武器参数：${describeWeapon(own.reserveWeapon)}`));
   appendOntologyDetails(root, own);
   appendResourceWorldDetails(root, own);
-  appendExpectedResource(root, own);
+  appendExpectedResources(root, own?.domain?.readouts ?? []);
 }
 
 // 期望资源是领域监视器给出的只读预测，不属于已提交库存；与当前资源读数分开展示。
-function appendExpectedResource(root, own) {
-  const expected = own?.domain?.expectedResource;
-  if (!expected) return;
+function appendExpectedResources(root, readouts) {
+  for (const readout of readouts ?? []) {
+    const expected = readout.expectedResource;
+    if (!expected) continue;
 
-  const details = el("details", "detail-disclosure expected-resource-disclosure");
-  details.appendChild(el(
-    "summary",
-    "",
-    `订单执行一次的资源预测 · 当前罐 ${expected.jarCount ?? 0}/${capacityLabel(expected.jarCapacity)} · 后端版本 v${expected.currentBackendVersion ?? 0} · 会话修订 ${expected.sessionRevision ?? 0}`
-  ));
+    const details = el("details", "detail-disclosure expected-resource-disclosure");
+    details.appendChild(el(
+      "summary",
+      "",
+      `订单 #${readout.moduleId} 执行一次的资源预测 · 当前罐 ${expected.jarCount ?? 0}/${capacityLabel(expected.jarCapacity)} · 后端版本 v${expected.currentBackendVersion ?? 0} · 会话修订 ${expected.sessionRevision ?? 0}`
+    ));
 
-  const body = el("div", "detail-body");
-  body.appendChild(el(
-    "div",
-    "detail-line",
-    `订单未来液性增量 · 预计消耗 ${expected.liquidConsumed ?? 0} · 预计回收 ${expected.liquidRecovered ?? 0} · 预计转移 ${expected.liquidTransferred ?? 0}（预测值，不代表已提交库存）`
-  ));
-  body.appendChild(el("div", "detail-line small", "以下为预测基准的当前库存快照，执行后读数会重新计算："));
-  for (const stock of expected.liquidStocks ?? []) {
+    const body = el("div", "detail-body");
     body.appendChild(el(
       "div",
-      "detail-line small",
-      `当前散装液 ${liquidLabel(stock.liquid)} · 存量 ${stock.count} · 可用 ${stock.availableCount}`
+      "detail-line",
+      `订单未来液性增量 · 预计消耗 ${expected.liquidConsumed ?? 0} · 预计回收 ${expected.liquidRecovered ?? 0} · 预计转移 ${expected.liquidTransferred ?? 0}（预测值，不代表已提交库存）`
     ));
+    body.appendChild(el("div", "detail-line small", "以下为预测基准的当前库存快照，执行后读数会重新计算："));
+    for (const stock of expected.liquidStocks ?? []) {
+      body.appendChild(el(
+        "div",
+        "detail-line small",
+        `当前散装液 ${liquidLabel(stock.liquid)} · 存量 ${stock.count} · 可用 ${stock.availableCount}`
+      ));
+    }
+    details.appendChild(body);
+    root.appendChild(details);
   }
-  details.appendChild(body);
-  root.appendChild(details);
 }
 
 const STATE_FACT_KINDS = { Exists: "存在", Frozen: "冻结", Dead: "死亡", Lost: "来源丢失", OrderStage: "订单阶段" };
