@@ -41,7 +41,7 @@ public sealed class HostAssetManifestTests
 
         try
         {
-            File.WriteAllText(Path.Combine(webRoot, "index.html"), """<html><script type="module" src="/app.js"></script></html>""");
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), """<html><body data-atb-test-hooks=\"__ATBDUEL_TEST_HOOKS__\"><script type="module" src="/app.js"></script></body></html>""");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
 
@@ -61,7 +61,7 @@ public sealed class HostAssetManifestTests
 
         try
         {
-            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></html>");
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><body data-atb-test-hooks=\"__ATBDUEL_TEST_HOOKS__\"><script src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></body></html>");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
 
@@ -82,7 +82,7 @@ public sealed class HostAssetManifestTests
 
         try
         {
-            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script type=\"module\" src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></html>");
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><body data-atb-test-hooks=\"__ATBDUEL_TEST_HOOKS__\"><script type=\"module\" src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></body></html>");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "import { API } from '/js/core/host-api.js';");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
             var modulePath = Path.Combine(moduleRoot, "host-api.js");
@@ -108,7 +108,7 @@ public sealed class HostAssetManifestTests
 
         try
         {
-            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><script type=\"module\" src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></html>");
+            File.WriteAllText(Path.Combine(webRoot, "index.html"), "<html><body data-atb-test-hooks=\"__ATBDUEL_TEST_HOOKS__\"><script type=\"module\" src=\"/app.js?v=__ATBDUEL_APP_HASH__\"></script><link rel=\"stylesheet\" href=\"/styles.css?v=__ATBDUEL_CSS_HASH__\" /></body></html>");
             File.WriteAllText(Path.Combine(webRoot, "app.js"), "console.log('atb');");
             File.WriteAllText(Path.Combine(webRoot, "styles.css"), "body {}");
 
