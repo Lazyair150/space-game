@@ -10,9 +10,9 @@ export function createReplayFeature({
 
   function focusEventRow(sequence) {
     let row = document.getElementById("event-" + sequence);
-    if (!row && (state?.events ?? []).some(event => event.sequence === sequence)) {
+    if (!row && (getState()?.events ?? []).some(event => event.sequence === sequence)) {
       // 因果链接优先于当前搜索/筛选条件：先显示其来源事件。
-      domainFeature.resetEventFilters();
+      resetEventFilters();
       const search = $("eventSearch");
       const category = $("eventCategoryFilter");
       if (search) search.value = "";
@@ -26,8 +26,8 @@ export function createReplayFeature({
     }
     // 因果导航必须先展开事件时间线工作区；如果面板仍处于
     // display:none 状态，浏览器会忽略其中的焦点定位请求。
-    if (battleActiveTab !== "events") {
-      battleActiveTab = "events";
+    if (getBattleActiveTab() !== "events") {
+      setBattleActiveTab("events");
       renderBattleWorkspace();
     }
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
