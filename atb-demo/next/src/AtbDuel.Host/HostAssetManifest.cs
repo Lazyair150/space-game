@@ -37,6 +37,11 @@ internal sealed record HostAssetManifest(
     private static void ValidateEntryPage(string indexPath)
     {
         var html = File.ReadAllText(indexPath);
+        if (!html.Contains("<script type=\"module\"", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Host entry page must load its browser application as a native ES module.");
+        }
+
         foreach (var placeholder in new[] { "__ATBDUEL_APP_HASH__", "__ATBDUEL_CSS_HASH__" })
         {
             if (!html.Contains(placeholder, StringComparison.Ordinal))
