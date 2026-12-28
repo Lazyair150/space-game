@@ -74,7 +74,12 @@ internal static class AuthoritySkillCatalog
                 ToKernelChannel(component.Channel
                     ?? throw new InvalidOperationException("An attribute-scaled skill panel requires explicit damage channels.")),
                 component.Amount)).ToArray(),
-            attackKind == WeaponAttackKind.Magic ? CombatWeaponKind.Magic : CombatWeaponKind.Physical,
+            attackKind.ToString() switch
+            {
+                "Magic" => CombatWeaponKind.Magic,
+                "Physical" => CombatWeaponKind.Physical,
+                _ => throw new ArgumentOutOfRangeException(nameof(tier), attackKind, "Unsupported skill attack kind."),
+            },
             tier.AttributeCoefficientBasisPoints);
     }
 
