@@ -284,15 +284,17 @@ internal sealed class AuthorityProjector
             StageIndex = f.StageIndex,
             StageName = f.StageName,
             StageOk = f.StageOk,
-            DamageOutcomes = f.DamageOutcomes?.Select(outcome => new ProjectedDamageOutcome(
-                outcome.Channel is CombatChannel channel ? (ProjectedDamageChannel)(int)channel : null,
-                outcome.Layer is ArmorLayerKind layer ? (ProjectedArmorLayer)(int)layer : null,
-                outcome.RawDamageFixed,
-                outcome.ConsumeFixed,
-                outcome.ArmorSpentFixed,
-                outcome.OverflowFixed,
-                outcome.BrokeArmor,
-                outcome.BypassedArmor)).ToArray(),
+            DamageOutcomes = f.DamageOutcomes is null
+                ? null
+                : Array.AsReadOnly(f.DamageOutcomes.Select(outcome => new ProjectedDamageOutcome(
+                    outcome.Channel is CombatChannel channel ? (ProjectedDamageChannel)(int)channel : null,
+                    outcome.Layer is ArmorLayerKind layer ? (ProjectedArmorLayer)(int)layer : null,
+                    outcome.RawDamageFixed,
+                    outcome.ConsumeFixed,
+                    outcome.ArmorSpentFixed,
+                    outcome.OverflowFixed,
+                    outcome.BrokeArmor,
+                    outcome.BypassedArmor)).ToArray()),
         };
 
     /// <summary>

@@ -117,15 +117,34 @@ internal sealed record DamageOutcomeSnapshot(
     bool BrokeArmor,
     bool BypassedArmor);
 
-internal sealed record DamageDealt(
-    UnitId Source,
-    UnitId Target,
-    int Amount,
-    int BeforeHp,
-    int AfterHp,
-    string? Detail = null,
-    IReadOnlyList<DamageOutcomeSnapshot>? Outcomes = null) : KernelEvent
+internal sealed record DamageDealt : KernelEvent
 {
+    public DamageDealt(
+        UnitId source,
+        UnitId target,
+        int amount,
+        int beforeHp,
+        int afterHp,
+        string? detail = null,
+        IEnumerable<DamageOutcomeSnapshot>? outcomes = null)
+    {
+        Source = source;
+        Target = target;
+        Amount = amount;
+        BeforeHp = beforeHp;
+        AfterHp = afterHp;
+        Detail = detail;
+        Outcomes = outcomes is null ? null : Array.AsReadOnly(outcomes.ToArray());
+    }
+
+    public UnitId Source { get; }
+    public UnitId Target { get; }
+    public int Amount { get; }
+    public int BeforeHp { get; }
+    public int AfterHp { get; }
+    public string? Detail { get; }
+    public IReadOnlyList<DamageOutcomeSnapshot>? Outcomes { get; }
+
     internal override FactDescription Describe()
         => new(
             FactKind.DamageDealt,

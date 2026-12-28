@@ -317,3 +317,16 @@
 ### 验证状态
 
 - 尚未运行 dotnet build / dotnet test；当前执行环境无可用 .NET SDK。
+
+
+## 第十八轮：封闭结构化伤害事件的集合可变出口
+
+- 第十七轮已封闭 DamageSettlementResult.Outcomes，但审查事件边界时发现 DamageDealt.Outcomes 仍以数组实现 IReadOnlyList 暴露；调用方可强转为数组或 IList 并修改已提交事件中的逐通道快照。
+- 将 DamageDealt 改为显式构造的 record，在构造时复制输入并以只读集合公开；事件事实描述复用同一只读快照，不再暴露可变数组。
+- AuthorityProjector 投影 DamageOutcomes 时也改为只读集合，避免投影对象再次打开可变出口。
+- 新增回归测试：清空原始输入列表不影响事件快照；将事件快照转为 IList 后清空会抛出 NotSupportedException；FactDescription 与事件共用同一只读快照。
+- 本轮为事件数据所有权/不可变性修正，不改变伤害数值、护甲消耗、HP 截断、死亡或治疗语义。
+
+### 验证状态
+
+- 尚未运行 dotnet build / dotnet test；当前执行环境没有可用 .NET SDK。

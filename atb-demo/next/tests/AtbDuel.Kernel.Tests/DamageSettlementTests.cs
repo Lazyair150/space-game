@@ -7,6 +7,37 @@ public sealed class DamageSettlementTests
     private static readonly int[] BaselineResistance =
         Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray();
 
+    [Fact]
+    public void Damage_dealt_event_defensively_copies_structured_outcomes()
+    {
+        var source = new List<DamageOutcomeSnapshot>
+        {
+            new(
+                CombatChannel.Strike,
+                ArmorLayerKind.Physical,
+                5L * CombatChannelRules.Scale,
+                5L * CombatChannelRules.Scale,
+                2L * CombatChannelRules.Scale,
+                3L * CombatChannelRules.Scale,
+                BrokeArmor: true,
+                BypassedArmor: false),
+        };
+        var damage = new DamageDealt(
+            new UnitId(1),
+            new UnitId(2),
+            amount: 3,
+            beforeHp: 10,
+            afterHp: 7,
+            outcomes: source);
+
+        source.Clear();
+
+        Assert.Single(damage.Outcomes!);
+        var view = Assert.IsAssignableFrom<IList<DamageOutcomeSnapshot>>(damage.Outcomes);
+        Assert.Throws<NotSupportedException>(() => view.Clear());
+        Assert.Same(damage.Outcomes, damage.Describe().Fields.DamageOutcomes);
+    }
+
     private static TargetDefenseState Defense(int physical, int magic, params (CombatChannel Channel, int BasisPoints)[] resistances)
     {
         var values = (int[])BaselineResistance.Clone();
