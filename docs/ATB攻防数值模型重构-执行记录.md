@@ -561,3 +561,16 @@
 
 - 已完成源码静态审查与边界回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+## 第三十六轮：跨通道固定点 HP 溢出统一舍入
+
+- 沿 DamageSettlementResult.HpLossFixed → HpLossRounded → ActionContext.CommitDamageSettlement → DamageDealt.Amount 检查最终 HP 损失路径。结算器按所有通道累计理论固定点溢出，随后只调用一次 FixedRound.ToInt；提交阶段再以目标当前 HP 截断，事件 Amount 使用 beforeHp - afterHp，因此表达实际扣除而不是理论溢出。
+- 确认不能把 Detail 中逐通道舍入后的展示数字相加作为总伤害。Detail 是兼容用的人类可读摘要，各通道分别舍入；实际 HP 损失由总 HpLossFixed 统一舍入。例：两个通道各 0.51 点，Detail 显示 1+1，但总固定点 1.02 点只应扣 1 HP；两个通道各 0.49 点时，Detail 显示 0+0，但总固定点 0.98 点应扣 1 HP。
+- 未发现 HP 汇总舍入算法错误，不修改 FixedRound、HpLossRounded 或提交逻辑。
+- 新增 DamageSettlementTests.Hp_loss_rounds_the_aggregate_fixed_point_overflow_once_not_each_channel，覆盖上述两个相反方向的跨通道边界，并明确断言固定点总量、最终整数 HP 与 legacy Detail 的差异。
+- 本轮区分理论溢出、整数结算值和目标剩余 HP 截断后的实际事件 Amount；未将三者混为一谈，也未改变 HP 上限截断、死亡判定或 Replay/event 格式。
+
+### 验证状态
+
+- 已完成固定点至整数 HP 的调用链静态审查与跨通道舍入回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。

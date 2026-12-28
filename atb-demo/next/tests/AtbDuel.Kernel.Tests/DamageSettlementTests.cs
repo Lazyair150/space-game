@@ -148,6 +148,38 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Hp_loss_rounds_the_aggregate_fixed_point_overflow_once_not_each_channel()
+    {
+        var belowHalfPerChannel = DamageSettlement.Resolve(
+            new DamagePacket(
+            [
+                new DamagePacketComponent(CombatChannel.Strike, 4_900),
+                new DamagePacketComponent(CombatChannel.Wood, 4_900),
+            ],
+            healing: 0),
+            Defense(0, 0));
+
+        // Neither channel individually reaches half a point, but together they round to 1 HP.
+        Assert.Equal(9_800L, belowHalfPerChannel.HpLossFixed);
+        Assert.Equal(1, belowHalfPerChannel.HpLossRounded);
+        Assert.Equal("Strike:0:0:0;Wood:0:0:0", belowHalfPerChannel.Describe());
+
+        var aboveHalfPerChannel = DamageSettlement.Resolve(
+            new DamagePacket(
+            [
+                new DamagePacketComponent(CombatChannel.Strike, 5_100),
+                new DamagePacketComponent(CombatChannel.Wood, 5_100),
+            ],
+            healing: 0),
+            Defense(0, 0));
+
+        // Each legacy per-channel detail rounds to 1, but the actual aggregate is only 1.02 HP.
+        Assert.Equal(10_200L, aboveHalfPerChannel.HpLossFixed);
+        Assert.Equal(1, aboveHalfPerChannel.HpLossRounded);
+        Assert.Equal("Strike:0:1:0;Wood:0:1:0", aboveHalfPerChannel.Describe());
+    }
+
+    [Fact]
     public void Damage_dealt_event_defensively_copies_structured_outcomes()
     {
         var source = new List<DamageOutcomeSnapshot>
