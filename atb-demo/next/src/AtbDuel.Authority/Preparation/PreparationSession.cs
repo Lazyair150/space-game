@@ -349,6 +349,23 @@ public sealed partial class PreparationSession
         _armorProfiles[seatIndex][armorInstanceId] = new ArmorProfileRegistration(definition, profile.Validate(definition));
     }
 
+    /// <summary>防具个体从席位库存删除时，释放该席位对其身份与定义的注册。</summary>
+    public bool UnregisterArmorProfile(PlayerSide seat, string armorInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(armorInstanceId))
+            throw new ArgumentException("An armor instance id is required for a profile.", nameof(armorInstanceId));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Armor profiles can only be removed while the seat is drafting.");
+        if (_compositions[seatIndex].Values.Any(composition =>
+            composition.ArmorInstanceIds.Contains(armorInstanceId, StringComparer.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                $"Armor instance '{armorInstanceId}' cannot be unregistered while it is installed in a character composition.");
+        }
+        return _armorProfiles[seatIndex].Remove(armorInstanceId);
+    }
+
     /// <summary>角色所有权移交时，从原席位移除该角色的 Profile 注册。</summary>
     public bool UnregisterCharacterProfile(PlayerSide seat, string characterInstanceId)
     {

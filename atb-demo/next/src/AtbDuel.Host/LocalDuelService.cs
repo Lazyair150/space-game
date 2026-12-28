@@ -491,7 +491,10 @@ public sealed class LocalDuelService : IDisposable
                 else if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal)) throw new InvalidOperationException("Transcript armor creation conflicts with an existing instance.");
                 break;
             }
-            case "collection.armor.delete": collection.RemoveArmorInstance(owner, id); break;
+            case "collection.armor.delete":
+                collection.RemoveArmorInstance(owner, id);
+                preparation.UnregisterArmorProfile(owner, id.Value);
+                break;
             case "collection.armor.profile.update":
             {
                 var profile = operation.ArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its profile.");
@@ -807,6 +810,7 @@ public sealed class LocalDuelService : IDisposable
                 var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor deletion is missing its owner seat.");
                 var id = new ArmorInstanceId(operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor deletion is missing its instance id."));
                 replay._characterCollection.RemoveArmorInstance(owner, id);
+                replay._preparation?.UnregisterArmorProfile(owner, id.Value);
                 replay._preparation?.AdvanceRevisionForExternalMutation(); break;
             }
             case "collection.armor.profile.update":

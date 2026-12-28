@@ -874,3 +874,14 @@
 - 未修改生产代码：没有擅自引入当前领域模型尚未定义的耐久/磨损及战后回写语义。若未来需要跨局磨损，需独立定义耐久模型、结果提交与回滚、Replay 确定性和库存版本冲突策略。
 - 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
 - 本轮测试与两份审查文档合并为一个提交。
+
+
+## 第五十九轮：防具删除后的准备会话注册释放
+
+- 发现实时 Host 删除防具以及两条转录回放删除路径都只删除库存对象，没有清理 PreparationSession 的 ArmorProfile 注册；删除后复用同文本 ID 并绑定不同定义会被旧注册错误阻止。
+- 新增 PreparationSession.UnregisterArmorProfile：仅允许准备阶段注销，且拒绝注销仍装备在本席位角色上的防具。
+- 实时 Host 删除、准备重建 Replay 删除、Host 转录应用删除统一执行注销，确保三条路径的身份生命周期一致。
+- 复核角色转移：防具归席位库存所有，不随角色移交；角色移交只清除装备关系，防具仍留在原席位库存。
+- 新增 Armor_profile_registration_can_be_released_before_reusing_an_instance_identity 和 Armor_profile_registration_cannot_be_released_while_the_individual_is_equipped 两项测试。
+- 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
+- 本轮生产代码、测试与两份文档合并为一个提交。

@@ -110,6 +110,7 @@ internal static class LocalDuelEquipmentUseCases
         if (!collection.GetArmorInventory(owner).TryGet(id, out var instance))
             throw new InvalidOperationException("The selected armor is not held by the active player.");
         collection.RemoveArmorInstance(owner, id);
+        session.UnregisterArmorProfile(owner, id.Value);
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordArmorDelete(owner, instance);
         return snapshot();

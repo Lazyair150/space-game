@@ -1190,6 +1190,59 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Armor_profile_registration_can_be_released_before_reusing_an_instance_identity()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 20261229UL);
+        var original = pack.ArmorLibrary[0];
+        var replacement = pack.ArmorLibrary.First(item => item.Id != original.Id);
+        const string instanceId = "armor:deleted-and-recreated";
+
+        session.RegisterArmorProfile(
+            PlayerSide.Player0,
+            instanceId,
+            original,
+            ArmorInstanceProfile.FromDefinition(original));
+
+        Assert.True(session.UnregisterArmorProfile(PlayerSide.Player0, instanceId));
+
+        // Deletion ends the old individual identity's lifetime; a newly created
+        // inventory individual may reuse the textual ID with another definition.
+        session.RegisterArmorProfile(
+            PlayerSide.Player0,
+            instanceId,
+            replacement,
+            ArmorInstanceProfile.FromDefinition(replacement));
+    }
+
+    [Fact]
+    public void Armor_profile_registration_cannot_be_released_while_the_individual_is_equipped()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 20261230UL);
+        var role = pack.Roles[0];
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor + item.MagicArmor > 0);
+        const string instanceId = "armor:still-equipped";
+
+        session.RegisterArmorProfile(
+            PlayerSide.Player0,
+            instanceId,
+            armor,
+            ArmorInstanceProfile.FromDefinition(armor));
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
+            role.Id, 0, weapon.Id, weapon.Id,
+            CharacterInstanceId: "char-armor-still-equipped",
+            CurrentWeaponInstanceId: "weapon-armor-current",
+            ReserveWeaponInstanceId: "weapon-armor-reserve",
+            ArmorIds: [armor.Id],
+            ArmorInstanceIds: [instanceId])).Accepted);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            session.UnregisterArmorProfile(PlayerSide.Player0, instanceId));
+    }
+
+    [Fact]
     public void Compile_uses_registered_armor_individual_profile_instead_of_shared_template()
     {
         var pack = Pack.Value;

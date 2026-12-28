@@ -411,3 +411,17 @@
 - **遗留设计边界：** 若未来希望防具在多场战斗间保留磨损，需要新增明确的耐久/损耗模型，并定义战斗结果提交、失败回滚、Replay 确定性与并发库存版本校验；不能直接把当前对局护甲池剩余值当作 ArmorInstance.Profile 的更新值。
 - **验证状态：** 已静态检查库存替换、准备注册/编译、Authority 防御合成、Kernel 初始快照与 Host/Kernel Replay 路径，并新增 Authority 回归测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
 - **提交：** 本轮测试与两份审查文档合并为一个提交。
+
+
+### 第五十九轮：防具删除后的准备会话注册释放
+
+- **审查范围：** 防具库存创建/删除、PreparationSession 的席位级 ArmorProfile 注册、实时 Host 删除用例、Host 转录回放重建及回放应用路径；同时核对角色所有权移交时防具库存归属是否被错误转移。
+- **发现问题：** Host 删除防具时只从 PlayerArmorInventory 删除个体，没有从 PreparationSession 的 `_armorProfiles` 注销。相同遗漏存在于两条转录回放删除路径。因 Host 库存允许在删除后重新创建相同文本 ID，旧注册会残留：若新个体绑定另一 ArmorDefinition，RegisterArmorProfile 会因“同 ID 不可更换定义”拒绝；即使库存中已不存在旧个体，Authority 仍错误保留旧身份占用。
+- **修复：**
+  - 新增 `PreparationSession.UnregisterArmorProfile`，校验 ID、席位准备阶段，并拒绝注销仍存在于该席位角色装配中的防具个体。
+  - 实时 Host 删除成功后，立即注销对应席位 Profile 注册。
+  - `ReplayArmorOperation` 的准备重建路径和 Host 转录应用路径在删除库存个体后执行同样注销，保持实时执行与 Replay 重建一致。
+  - 角色移交语义复核：防具是席位库存个体，不随角色转移；移交角色时清除其装备关系，防具仍归原席位库存。没有将防具错误迁移到接收席位。
+- **回归测试：** 新增 `Armor_profile_registration_can_be_released_before_reusing_an_instance_identity`，验证注销后相同文本 ID 可绑定新的 Definition；新增 `Armor_profile_registration_cannot_be_released_while_the_individual_is_equipped`，防止 Authority 入口绕过 Host 装备检查。
+- **验证状态：** 已静态检查实时删除、两条转录删除路径和席位装备引用检查，并新增测试。当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`；未触发或等待 GitHub Actions / CI。
+- **提交：** 本轮生产代码、测试与两份文档合并为一个提交。
