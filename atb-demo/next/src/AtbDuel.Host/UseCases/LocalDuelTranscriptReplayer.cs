@@ -145,7 +145,10 @@ internal static class LocalDuelTranscriptReplayer
                 else if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal)) throw new InvalidOperationException("Transcript armor creation conflicts with an existing instance.");
                 break;
             }
-            case "collection.armor.delete": collection.RemoveArmorInstance(owner, id); break;
+            case "collection.armor.delete":
+                collection.RemoveArmorInstance(owner, id);
+                preparation.UnregisterArmorProfile(owner, id.Value);
+                break;
             case "collection.armor.profile.update":
             {
                 var profile = operation.ArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its profile.");
@@ -369,19 +372,27 @@ internal static class LocalDuelTranscriptReplayer
                 var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor creation is missing its owner seat.");
                 var id = operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor creation is missing its instance id.");
                 var definitionId = operation.ArmorDefinitionId ?? throw new InvalidOperationException("Transcript armor creation is missing its definition id.");
-                if (!target.Collection.GetArmorInventory(owner).Contains(new ArmorInstanceId(id)))
+                if (target.Collection.GetArmorInventory(owner).TryGet(new ArmorInstanceId(id), out var existing))
+                {
+                    if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Transcript armor creation conflicts with an existing instance.");
+                }
+                else
                 {
                     var created = target.Collection.CreateArmorInstance(owner, definitionId, id);
                     target.Preparation?.RegisterArmorProfile(owner, created.Id.Value, created.Definition, created.Profile);
                 }
-                target.Preparation?.AdvanceRevisionForExternalMutation(); break;
+                target.Preparation?.AdvanceRevisionForExternalMutation();
+                break;
             }
             case "collection.armor.delete":
             {
                 var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor deletion is missing its owner seat.");
                 var id = new ArmorInstanceId(operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor deletion is missing its instance id."));
                 target.Collection.RemoveArmorInstance(owner, id);
-                target.Preparation?.AdvanceRevisionForExternalMutation(); break;
+                target.Preparation?.UnregisterArmorProfile(owner, id.Value);
+                target.Preparation?.AdvanceRevisionForExternalMutation();
+                break;
             }
             case "collection.armor.profile.update":
                 if (operation.Seat is not { } armorSeat || armorSeat != target.ActivePreparationSeat()) throw new InvalidOperationException("Transcript armor profile update does not match the active seat.");
@@ -577,6 +588,6 @@ internal static class LocalDuelTranscriptReplayer
         if (!accepted)
         {
             throw new InvalidOperationException(
-                $"Transcript operation {index} ({operation.Op}) was rejected during target.");
+                $"Transcript operation {index} ({operation.Op}) was rejected during replay.");
         }
     }}

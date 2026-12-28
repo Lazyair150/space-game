@@ -339,183 +339,7 @@ public sealed class LocalDuelService : IDisposable
     private PreparationSession RebuildPreparation(
         HostConceptSelection selection,
         IReadOnlyList<HostTranscriptOperation> operations)
-    {
-        var previous = _concepts;
-        _concepts = selection;
-        try
-        {
-            // 在与实时库存隔离、且已回退到命令转录起点的副本上重建。
-            // 如果重放被拒绝，实时库存仍保持最终状态。
-            var candidateCollection = _characterCollection.CreateIsolatedCopy(_content.Document);
-            HostCollectionTranscriptRewinder.RewindToTranscriptStart(candidateCollection, operations);
-            var candidate = CreatePreparation();
-            RestoreSkillInventories(candidate, candidateCollection);
-            foreach (var operation in operations)
-            {
-                var seat = StageSeat(candidate.Stage);
-                switch (operation.Op)
-                {
-                    case "concept.select":
-                        break;
-                    case "collection.transfer":
-                        ReplayCharacterTransfer(
-                            candidate,
-                            candidateCollection,
-                            operation.FromSeat ?? throw new InvalidOperationException("Character transfer is missing its source seat."),
-                            operation.ToSeat ?? throw new InvalidOperationException("Character transfer is missing its target seat."),
-                            operation.CharacterInstanceId ?? throw new InvalidOperationException("Character transfer is missing its individual id."));
-                        break;
-                    case "collection.profile.update":
-                        ReplayCharacterProfileUpdate(candidate, candidateCollection, operation);
-                        break;
-                    case "collection.weapon.profile.update":
-                        ReplayWeaponProfileUpdate(candidate, candidateCollection, operation);
-                        break;
-                    case "collection.armor.create":
-                    case "collection.armor.delete":
-                    case "collection.armor.profile.update":
-                        ReplayArmorOperation(candidate, candidateCollection, operation);
-                        break;
-                    case "collection.skill.create":
-                        ReplayCreateSkillInstance(candidate, candidateCollection, operation);
-                        break;
-                    case "collection.skill.delete":
-                        ReplayDeleteSkillInstance(candidate, candidateCollection, operation);
-                        break;
-                    case "collection.skill.transfer":
-                        ReplaySkillInstanceTransfer(candidate, candidateCollection, operation);
-                        break;
-                    case "prep.setSlot":
-                        RequireReplay(candidate.SetSlot(seat, candidate.Revision, operation.SlotIndex!.Value, operation.Selection!).Accepted);
-                        break;
-                    case "prep.clearSlot":
-                        RequireReplay(candidate.ClearSlot(seat, candidate.Revision, operation.SlotIndex!.Value).Accepted);
-                        break;
-                    case "prep.setPosition":
-                        RequireReplay(candidate.SetPosition(seat, candidate.Revision, operation.SlotIndex!.Value, operation.Cell!.Value).Accepted);
-                        break;
-                    case "prep.configureSkillOrders":
-                        RequireReplay(candidate.ConfigureSkillOrders(seat, candidate.Revision, operation.SkillInstanceId!, operation.SkillOrders!).Accepted);
-                        break;
-                    case "prep.lock":
-                        RequireReplay(candidate.Lock(seat, candidate.Revision).Accepted);
-                        break;
-                }
-            }
-            return candidate;
-        }
-        finally
-        {
-            _concepts = previous;
-        }
-    }
-
-
-    private static void ReplayWeaponProfileUpdate(
-        PreparationSession preparation,
-        PlayerCharacterCollectionStore collection,
-        HostTranscriptOperation operation)
-    {
-        var weaponId = new WeaponInstanceId(operation.WeaponInstanceId
-            ?? throw new InvalidOperationException("Transcript weapon profile update is missing its weapon id."));
-        var profile = operation.WeaponProfile
-            ?? throw new InvalidOperationException("Transcript weapon profile update is missing its profile.");
-        var owner = operation.Seat ?? StageSeat(preparation.Stage);
-        var updated = collection.UpdateWeaponProfile(owner, weaponId, profile);
-        preparation.RegisterWeaponProfile(owner, weaponId.Value, updated.Definition, updated.Profile);
-        preparation.AdvanceRevisionForExternalMutation();
-    }
-
-    private static void ReplayArmorOperation(PreparationSession preparation, PlayerCharacterCollectionStore collection, HostTranscriptOperation operation)
-    {
-        var owner = operation.Seat ?? StageSeat(preparation.Stage);
-        var rawId = operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor operation is missing its instance id.");
-        var id = new ArmorInstanceId(rawId);
-        switch (operation.Op)
-        {
-            case "collection.armor.create":
-            {
-                var definitionId = operation.ArmorDefinitionId ?? throw new InvalidOperationException("Transcript armor creation is missing its definition id.");
-                if (!collection.GetArmorInventory(owner).TryGet(id, out var existing))
-                {
-                    var created = collection.CreateArmorInstance(owner, definitionId, rawId);
-                    preparation.RegisterArmorProfile(owner, created.Id.Value, created.Definition, created.Profile);
-                }
-                else if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal)) throw new InvalidOperationException("Transcript armor creation conflicts with an existing instance.");
-                break;
-            }
-            case "collection.armor.delete":
-                collection.RemoveArmorInstance(owner, id);
-                preparation.UnregisterArmorProfile(owner, id.Value);
-                break;
-            case "collection.armor.profile.update":
-            {
-                var profile = operation.ArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its profile.");
-                var updated = collection.UpdateArmorProfile(owner, id, profile);
-                preparation.RegisterArmorProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
-                break;
-            }
-        }
-        preparation.AdvanceRevisionForExternalMutation();
-    }
-    private static void ReplayCharacterProfileUpdate(
-        PreparationSession preparation,
-        PlayerCharacterCollectionStore collection,
-        HostTranscriptOperation operation)
-    {
-        var characterId = operation.CharacterInstanceId
-            ?? throw new InvalidOperationException("Transcript character profile update is missing its character id.");
-        var profile = operation.CharacterProfile
-            ?? throw new InvalidOperationException("Transcript character profile update is missing its profile.");
-        var owner = StageSeat(preparation.Stage);
-        var updated = collection.UpdateProfile(owner, characterId, profile);
-        preparation.RegisterCharacterProfile(owner, characterId, updated.RoleId, updated.Profile!);
-        preparation.AdvanceRevisionForExternalMutation();
-    }
-
-    private static void ReplayCharacterTransfer(
-        PreparationSession preparation,
-        PlayerCharacterCollectionStore collection,
-        PlayerSide from,
-        PlayerSide to,
-        string characterInstanceId)
-    {
-        if (from == to)
-            throw new InvalidOperationException("A character transfer must target the other seat.");
-        if (from != StageSeat(preparation.Stage))
-            throw new InvalidOperationException("Character transfer source does not match the preparation stage.");
-        if (!collection.TryGet(from, characterInstanceId, out var transferredCharacter))
-            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' is not in the recorded source seat.");
-        if (preparation.IsCharacterDeployed(from, characterInstanceId))
-            throw new InvalidOperationException($"Deployed character '{characterInstanceId}' cannot be transferred.");
-        if (!preparation.UnregisterCharacterProfile(from, characterInstanceId))
-            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no source-seat profile.");
-        try
-        {
-            preparation.RegisterCharacterProfile(to, characterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
-        }
-        catch
-        {
-            preparation.RegisterCharacterProfile(from, characterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
-            throw;
-        }
-
-        collection.TransferOwner(from, to, characterInstanceId);
-        preparation.AdvanceRevisionForExternalMutation();
-    }
-
-    private static PlayerSide StageSeat(PreparationStage stage) => stage switch
-    {
-        PreparationStage.PreparingPlayer0 => PlayerSide.Player0,
-        PreparationStage.PreparingPlayer1 => PlayerSide.Player1,
-        _ => PlayerSide.Player0,
-    };
-
-    private static void RequireReplay(bool accepted)
-    {
-        if (!accepted)
-            throw new InvalidOperationException("Accepted preparation commands cannot be replayed under the new concepts.");
-    }
+        => LocalDuelTranscriptReplayer.RebuildPreparation(new ReplayTarget(this), selection, operations);
 
     /// <summary>
     /// 将 Host 准备命令应用到 Authority 准备会话。
@@ -605,359 +429,13 @@ public sealed class LocalDuelService : IDisposable
     /// 预检期间绝不修改实时库存。
     /// </summary>
     private void RestoreStartingCollectionState(IReadOnlyList<HostTranscriptOperation> operations)
-    {
-        HostCollectionTranscriptRewinder.RewindToTranscriptStart(_characterCollection, operations);
-        _preparation = CreatePreparation();
-        RestoreSkillInventories();
-    }
-
-    private void ReplayCreateSkillInstance(HostTranscriptOperation operation)
-        => ReplayCreateSkillInstance(
-            _preparation ?? throw new InvalidOperationException("Skill scroll creation replay requires an active preparation."),
-            _characterCollection,
-            operation);
-
-    private static void ReplayCreateSkillInstance(
-        PreparationSession preparation,
-        PlayerCharacterCollectionStore collection,
-        HostTranscriptOperation operation)
-    {
-        var owner = operation.Seat
-            ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
-        var instance = operation.SkillInstance
-            ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
-        if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
-            throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
-
-        var library = collection.GetSkillInventory(owner);
-        if (library.Contains(instance.Id))
-            throw new InvalidOperationException($"Transcript skill scroll '{instance.Id}' already exists in the seat inventory.");
-        var updated = library.Add(instance.Validate());
-        collection.SaveSkillInventory(owner, updated);
-        preparation.RegisterSkillInventory(owner, updated);
-        preparation.AdvanceRevisionForExternalMutation();
-    }
-
-    private static void ReplayDeleteSkillInstance(
-        PreparationSession preparation,
-        PlayerCharacterCollectionStore collection,
-        HostTranscriptOperation operation)
-    {
-        var owner = operation.Seat
-            ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
-        var skillId = operation.SkillInstanceId
-            ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance id.");
-        var result = preparation.RemoveSkillInstance(owner, preparation.Revision, skillId);
-        if (!result.Accepted)
-            throw new InvalidOperationException($"Transcript skill deletion was rejected: {result.Reject}");
-        collection.RemoveSkillInstance(owner, new SkillInstanceId(skillId));
-    }
-
-    private static void ReplaySkillInstanceTransfer(
-        PreparationSession preparation,
-        PlayerCharacterCollectionStore collection,
-        HostTranscriptOperation operation)
-    {
-        var source = operation.SourceCharacterInstanceId
-            ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its source character.");
-        var target = operation.TargetCharacterInstanceId
-            ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its target character.");
-        var skillId = operation.SkillInstanceId
-            ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its scroll identity.");
-        var owner = operation.Seat ?? HostCollectionTranscriptRewinder.ResolveLegacySkillOwner(collection, source);
-        if (!collection.TryGet(owner, target, out _)
-            || !collection.GetSkillInventory(owner).Contains(new SkillInstanceId(skillId)))
-            throw new InvalidOperationException($"Legacy transcript skill transfer '{skillId}' cannot be resolved in the seat inventory.");
-        // 旧版按角色划分的移交只改变原有库存归属键。Schema 6 已将两侧库存合并为席位库存，
-        // 因此回放该操作时不再执行库存实体迁移。
-        // 
-    }
+        => LocalDuelTranscriptReplayer.RestoreStartingCollectionState(new ReplayTarget(this), operations);
 
     private static void ReplayTranscriptOperation(
         LocalDuelService replay,
         HostTranscriptOperation operation,
         int index)
-    {
-        switch (operation.Op)
-        {
-            case "concept.select":
-                var ids = operation.Concepts
-                    ?? throw new InvalidOperationException($"Transcript concept operation {index} is missing concept ids.");
-                var selected = HostConceptCatalog.Resolve(
-                    new HostConceptSelectionRequest
-                    {
-                        Battlefield = ids.GetValueOrDefault(HostConceptCatalog.BattlefieldSlot),
-                        PhaseGraph = ids.GetValueOrDefault(HostConceptCatalog.PhaseGraphSlot),
-                        Tempo = ids.GetValueOrDefault(HostConceptCatalog.TempoSlot),
-                        Visibility = ids.GetValueOrDefault(HostConceptCatalog.VisibilitySlot),
-                        RuleSet = ids.GetValueOrDefault(HostConceptCatalog.RuleSetSlot),
-                        Protocol = ids.GetValueOrDefault(HostConceptCatalog.ProtocolSlot),
-                    },
-                    replay._concepts,
-                    out var unknownSlot,
-                    out var unknownId);
-                if (selected is null)
-                {
-                    throw new InvalidOperationException(
-                        $"Transcript concept operation {index} references unknown concept '{unknownId}' for '{unknownSlot}'.");
-                }
-
-                RequireTranscriptOperationAccepted(
-                    replay.ApplyConcepts(new HostConceptSelectionRequest
-                    {
-                        Revision = replay.PreparationRevision,
-                        Battlefield = ids.GetValueOrDefault(HostConceptCatalog.BattlefieldSlot),
-                        PhaseGraph = ids.GetValueOrDefault(HostConceptCatalog.PhaseGraphSlot),
-                        Tempo = ids.GetValueOrDefault(HostConceptCatalog.TempoSlot),
-                        Visibility = ids.GetValueOrDefault(HostConceptCatalog.VisibilitySlot),
-                        RuleSet = ids.GetValueOrDefault(HostConceptCatalog.RuleSetSlot),
-                        Protocol = ids.GetValueOrDefault(HostConceptCatalog.ProtocolSlot),
-                    }).Accepted,
-                    operation,
-                    index);
-                break;
-            case "collection.weapon.create":
-            {
-                var owner = operation.Seat
-                    ?? throw new InvalidOperationException("Transcript weapon creation is missing its owner seat.");
-                var instanceId = operation.WeaponInstanceId
-                    ?? throw new InvalidOperationException("Transcript weapon creation is missing its instance id.");
-                var definitionId = operation.WeaponDefinitionId
-                    ?? throw new InvalidOperationException("Transcript weapon creation is missing its definition id.");
-                var library = replay._characterCollection.GetWeaponInventory(owner);
-                if (library.TryGet(new WeaponInstanceId(instanceId), out var existing))
-                {
-                    if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
-                        throw new InvalidOperationException($"Transcript weapon '{instanceId}' already exists with a different definition.");
-                }
-                else
-                {
-                    replay._characterCollection.CreateWeaponInstance(owner, definitionId, instanceId, operation.WeaponSkillSlotInstanceIds);
-                }
-                replay._preparation?.AdvanceRevisionForExternalMutation();
-                break;
-            }
-            case "collection.weapon.delete":
-            {
-                var owner = operation.Seat
-                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its owner seat.");
-                var instanceId = operation.WeaponInstanceId
-                    ?? throw new InvalidOperationException("Transcript weapon deletion is missing its instance id.");
-                replay._characterCollection.RemoveWeaponInstance(owner, new WeaponInstanceId(instanceId));
-                replay._preparation?.AdvanceRevisionForExternalMutation();
-                break;
-            }
-            case "collection.armor.create":
-            {
-                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor creation is missing its owner seat.");
-                var id = operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor creation is missing its instance id.");
-                var definitionId = operation.ArmorDefinitionId ?? throw new InvalidOperationException("Transcript armor creation is missing its definition id.");
-                if (!replay._characterCollection.GetArmorInventory(owner).Contains(new ArmorInstanceId(id)))
-                {
-                    var created = replay._characterCollection.CreateArmorInstance(owner, definitionId, id);
-                    replay._preparation?.RegisterArmorProfile(owner, created.Id.Value, created.Definition, created.Profile);
-                }
-                replay._preparation?.AdvanceRevisionForExternalMutation(); break;
-            }
-            case "collection.armor.delete":
-            {
-                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor deletion is missing its owner seat.");
-                var id = new ArmorInstanceId(operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor deletion is missing its instance id."));
-                replay._characterCollection.RemoveArmorInstance(owner, id);
-                replay._preparation?.UnregisterArmorProfile(owner, id.Value);
-                replay._preparation?.AdvanceRevisionForExternalMutation(); break;
-            }
-            case "collection.armor.profile.update":
-                if (operation.Seat is not { } armorSeat || armorSeat != replay.ActivePreparationSeat()) throw new InvalidOperationException("Transcript armor profile update does not match the active seat.");
-                var armorProfile = operation.ArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its profile.");
-                var updatedArmor = replay._characterCollection.UpdateArmorProfile(armorSeat, new ArmorInstanceId(operation.ArmorInstanceId ?? ""), armorProfile);
-                replay._preparation?.RegisterArmorProfile(armorSeat, updatedArmor.Id.Value, updatedArmor.Definition, updatedArmor.Profile);
-                replay._preparation?.AdvanceRevisionForExternalMutation(); break;
-            case "collection.skill.create":
-                replay.ReplayCreateSkillInstance(operation);
-                break;
-            case "collection.skill.delete":
-                ReplayDeleteSkillInstance(
-                    replay._preparation ?? throw new InvalidOperationException("Skill deletion replay requires preparation."),
-                    replay._characterCollection,
-                    operation);
-                break;
-            case "collection.skill.transfer":
-                ReplaySkillInstanceTransfer(
-                    replay._preparation ?? throw new InvalidOperationException("Skill transfer replay requires preparation."),
-                    replay._characterCollection,
-                    operation);
-                break;
-            case "collection.profile.update":
-                replay.UpdateCharacterProfile(new HostCharacterProfileUpdateRequest
-                {
-                    Revision = replay.PreparationRevision,
-                    CharacterInstanceId = operation.CharacterInstanceId ?? "",
-                    Profile = operation.CharacterProfile,
-                });
-                break;
-            case "collection.weapon.profile.update":
-                if (operation.Seat is not { } weaponProfileSeat || weaponProfileSeat != replay.ActivePreparationSeat())
-                    throw new InvalidOperationException($"Transcript weapon profile update {index} does not match the authoritative active seat.");
-                replay.UpdateWeaponProfile(new HostWeaponProfileUpdateRequest
-                {
-                    Revision = replay.PreparationRevision,
-                    WeaponInstanceId = operation.WeaponInstanceId ?? "",
-                    Profile = operation.WeaponProfile,
-                });
-                break;
-            case "collection.transfer":
-                if (operation.FromSeat is not { } transferSource || transferSource != replay.ActivePreparationSeat())
-                    throw new InvalidOperationException($"Transcript character transfer {index} does not match the authoritative active source seat.");
-                var expectedTransferTarget = transferSource == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
-                if (operation.ToSeat != expectedTransferTarget)
-                    throw new InvalidOperationException($"Transcript character transfer {index} does not target the opposite seat.");
-                RequireTranscriptOperationAccepted(
-                    replay.TransferCharacter(new HostCharacterTransferRequest
-                    {
-                        Revision = replay.PreparationRevision,
-                        CharacterInstanceId = operation.CharacterInstanceId ?? "",
-                    }).Accepted,
-                    operation,
-                    index);
-                break;
-            case "prep.setSlot":
-                RequireTranscriptOperationAccepted(
-                    replay.ApplyPreparation(new HostPreparationRequest
-                    {
-                        Operation = HostPreparationOperation.SetSlot,
-                        Revision = replay.PreparationRevision,
-                        SlotIndex = operation.SlotIndex,
-                        Selection = operation.Selection,
-                    }).Accepted,
-                    operation,
-                    index);
-                break;
-            case "prep.clearSlot":
-                RequireTranscriptOperationAccepted(
-                    replay.ApplyPreparation(new HostPreparationRequest
-                    {
-                        Operation = HostPreparationOperation.ClearSlot,
-                        Revision = replay.PreparationRevision,
-                        SlotIndex = operation.SlotIndex,
-                    }).Accepted,
-                    operation,
-                    index);
-                break;
-            case "prep.setPosition":
-                RequireTranscriptOperationAccepted(
-                    replay.ApplyPreparation(new HostPreparationRequest
-                    {
-                        Operation = HostPreparationOperation.SetPosition,
-                        Revision = replay.PreparationRevision,
-                        SlotIndex = operation.SlotIndex,
-                        Cell = operation.Cell,
-                    }).Accepted,
-                    operation,
-                    index);
-                break;
-            case "prep.configureSkillOrders":
-                RequireTranscriptOperationAccepted(
-                    replay.ApplyPreparation(new HostPreparationRequest
-                    {
-                        Operation = HostPreparationOperation.ConfigureSkillOrders,
-                        Revision = replay.PreparationRevision,
-                        SkillInstanceId = operation.SkillInstanceId,
-                        SkillOrders = operation.SkillOrders,
-                    }).Accepted,
-                    operation,
-                    index);
-                break;
-            case "prep.lock":
-                RequireTranscriptOperationAccepted(
-                    replay.ApplyPreparation(new HostPreparationRequest
-                    {
-                        Operation = HostPreparationOperation.Lock,
-                        Revision = replay.PreparationRevision,
-                    }).Accepted,
-                    operation,
-                    index);
-                break;
-            case "handoff":
-                if (!replay._hotSeat || replay._session is null)
-                {
-                    throw new InvalidOperationException(
-                        $"Transcript operation {index} (handoff) is invalid outside an active hot-seat battle.");
-                }
-
-                var previousSeat = replay._activeSeat;
-                replay.Handoff();
-                if (replay._activeSeat == previousSeat)
-                {
-                    throw new InvalidOperationException(
-                        $"Transcript operation {index} (handoff) does not match the authoritative pending seat.");
-                }
-
-                break;
-            case "intent":
-                if (operation.Kind is not { } kind)
-                {
-                    throw new InvalidOperationException($"Transcript intent operation {index} is missing kind.");
-                }
-
-                if (operation.Seat is not { } recordedSeat)
-                {
-                    throw new InvalidOperationException(
-                        $"Transcript intent operation {index} is missing seat.");
-                }
-
-                if (replay._hotSeat && recordedSeat != replay._activeSeat)
-                {
-                    throw new InvalidOperationException(
-                        $"Transcript intent operation {index} uses seat {recordedSeat} while hot-seat authority is assigned to {replay._activeSeat}.");
-                }
-
-                if (replay._session is null)
-                {
-                    if (kind != IntentKind.BeginBattle)
-                    {
-                        throw new InvalidOperationException(
-                            $"Transcript operation {index} requires a started battle.");
-                    }
-
-                    var began = replay.ApplyPreparation(new HostPreparationRequest
-                    {
-                        Operation = HostPreparationOperation.BeginBattle,
-                        Revision = replay.PreparationRevision,
-                    });
-                    RequireTranscriptOperationAccepted(
-                        began.Accepted && began.Ack?.Accepted == true,
-                        operation,
-                        index);
-                    break;
-                }
-
-                var ack = replay.SubmitForSeat(recordedSeat, new HostIntentRequest
-                {
-                    Kind = kind,
-                    Plan = operation.Plan,
-                    UnitId = operation.UnitId,
-                    NewTarget = operation.NewTarget,
-                }).Ack;
-                RequireTranscriptOperationAccepted(ack.Accepted, operation, index);
-                break;
-            default:
-                throw new ArgumentException(
-                    $"Unknown transcript operation '{operation.Op}' at {index}.");
-        }
-    }
-
-    private static void RequireTranscriptOperationAccepted(
-        bool accepted,
-        HostTranscriptOperation operation,
-        int index)
-    {
-        if (!accepted)
-        {
-            throw new InvalidOperationException(
-                $"Transcript operation {index} ({operation.Op}) was rejected during replay.");
-        }
-    }
+        => LocalDuelTranscriptReplayer.ReplayTranscriptOperation(new ReplayTarget(replay), operation, index);
 
     public void Dispose()
     {
@@ -1009,9 +487,6 @@ public sealed class LocalDuelService : IDisposable
 
     private void RestoreSkillInventories() => RestoreSkillInventories(_preparation, _characterCollection);
 
-    private void RestoreSkillInventories(PreparationSession? preparation)
-        => RestoreSkillInventories(preparation, _characterCollection);
-
     private static void RestoreSkillInventories(
         PreparationSession? preparation,
         PlayerCharacterCollectionStore collection)
@@ -1041,6 +516,7 @@ public sealed class LocalDuelService : IDisposable
             PreparationStage.PreparingPlayer1 => PlayerSide.Player1,
             _ => throw new InvalidOperationException("There is no active preparation seat."),
         };
+
 
     private HostSessionState CurrentState()
         => new(_content, _session, _preparation, _seed, _aiNote, _draftId, _activeSeat, _hotSeat, _concepts);
@@ -1139,4 +615,64 @@ public sealed class LocalDuelService : IDisposable
 
         _aiNote = "AI loop bound reached.";
     }
+
+    /// <summary>
+    /// Narrow adapter lets the single transcript replayer operate on a candidate service
+    /// without making the public LocalDuelService expose its internal replay port.
+    /// </summary>
+    private sealed class ReplayTarget(LocalDuelService service) : IHostReplayTarget
+    {
+        public HostConceptSelection Concepts
+        {
+            get => service._concepts;
+            set => service._concepts = value;
+        }
+
+        public HostContentRuntime Content => service._content;
+
+        public PlayerCharacterCollectionStore Collection
+        {
+            get => service._characterCollection;
+            set => service._characterCollection = value;
+        }
+
+        public PreparationSession? Preparation
+        {
+            get => service._preparation;
+            set => service._preparation = value;
+        }
+
+        public AuthoritySession? Session => service._session;
+        public bool HotSeat => service._hotSeat;
+        public PlayerSide ActiveSeat => service._activeSeat;
+        public long PreparationRevision => service.PreparationRevision;
+        public PlayerSide ActivePreparationSeat() => service.ActivePreparationSeat();
+        public PreparationSession CreatePreparation() => service.CreatePreparation();
+
+        public void RestoreSkillInventories(
+            PreparationSession? preparation,
+            PlayerCharacterCollectionStore collection)
+            => LocalDuelService.RestoreSkillInventories(preparation, collection);
+
+        public HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request)
+            => service.ApplyConcepts(request);
+
+        public HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
+            => service.UpdateCharacterProfile(request);
+
+        public HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
+            => service.UpdateWeaponProfile(request);
+
+        public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
+            => service.TransferCharacter(request);
+
+        public HostPreparationResponse ApplyPreparation(HostPreparationRequest request)
+            => service.ApplyPreparation(request);
+
+        public HostIntentResponse SubmitForSeat(PlayerSide seat, HostIntentRequest request)
+            => service.SubmitForSeat(seat, request);
+
+        public HostStateDto Handoff() => service.Handoff();
+    }
+
 }

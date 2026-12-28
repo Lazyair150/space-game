@@ -1,3 +1,4 @@
+using System.Reflection;
 using AtbDuel.Authority;
 using AtbDuel.Contracts;
 using AtbDuel.Host;
@@ -10,6 +11,18 @@ namespace AtbDuel.Host.Tests;
 /// </summary>
 public sealed class TranscriptReplayerTests
 {
+    [Fact]
+    public void Local_service_keeps_replay_port_behind_private_adapter()
+    {
+        Assert.DoesNotContain(typeof(IHostReplayTarget), typeof(LocalDuelService).GetInterfaces());
+        Assert.True(typeof(IHostReplayTarget).IsNotPublic);
+
+        var adapter = typeof(LocalDuelService).GetNestedType("ReplayTarget", BindingFlags.NonPublic);
+        Assert.NotNull(adapter);
+        Assert.True(adapter!.IsNestedPrivate);
+        Assert.Contains(typeof(IHostReplayTarget), adapter.GetInterfaces());
+    }
+
     [Fact]
     public void Unknown_operation_reports_its_transcript_index()
     {

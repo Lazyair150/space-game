@@ -572,3 +572,12 @@
 - **修复：** 在 PlayerCharacterCollectionStore 增加统一 EnsureArchiveEditable；所有业务写入口和 SavePendingChanges 在修改前执行，受保护状态抛 HostConflictException。直接 Create 的持久化失败也回滚新建记录。
 - **测试：** 扩展 ArchiveProtectionTests，覆盖 persist:false 暂存创建、SavePendingChanges、武器/防具 persist:false 创建/删除、技能删除，以及原始档案保持不变。测试已写入，尚未运行。
 - **状态：** 代码与测试已修改；因本地缺少 .NET SDK，待可运行环境完成 build/test，不标记为验证通过。
+
+### Host 架构问题：准备重建和完整转录导入存在重复回放解释器（2026-12-28）
+
+- **原问题：** LocalDuelService 内部存在完整的准备重建 replay switch、库存/装备/技能回放辅助函数和完整 Transcript replay switch；与此同时 LocalDuelTranscriptReplayer 已经实现同样职责。
+- **风险：** 两套 HostTranscriptOperation 解释规则会随功能演进产生语义漂移。实际差异包括角色 Profile 更新是否验证 Host 命令 Accepted，以及护甲删除是否同步清理 PreparationSession Profile。
+- **修复：** 将概念切换后的准备重建、回放起点库存恢复和完整转录逐项执行统一委托 LocalDuelTranscriptReplayer。LocalDuelService 仅通过私有 ReplayTarget 适配器暴露已有会话能力。
+- **附带修复：** 统一护甲删除的 Preparation Profile 注销；拒绝同 ID 不同定义的护甲创建冲突。
+- **验证：** 现有 ConceptSelectionHttpTests 覆盖准备重建和转录导入往返；TranscriptReplayerTests 覆盖畸形操作。测试未实际运行（无 .NET SDK）。
+- **状态：** 代码已修改；待具备 .NET SDK 的环境运行 Host.Tests。

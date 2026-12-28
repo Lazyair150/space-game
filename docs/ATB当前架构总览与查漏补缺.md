@@ -241,3 +241,11 @@ A1–A3 已完成；A4（PlayerCharacterCollectionStore 提交/恢复链）、A5
 ### 候选会话接管顺序补充
 
 AdoptSessionFrom 现在先对已验证候选执行 ResumePersistence，成功后才 Dispose 当前活动会话并替换引用。受保护档案或文件写入失败时，旧活动会话仍保持可用，避免接管失败造成活动会话被提前释放。
+
+## 13. Host 转录回放单一解释器（2026-12-28）
+
+- LocalDuelService 的准备重建、回放库存起点恢复、完整转录逐项执行，现统一委托 LocalDuelTranscriptReplayer。
+- LocalDuelService 通过私有嵌套 ReplayTarget 实现内部 IHostReplayTarget 端口；该适配器只代理服务已有状态和用例，不保存第二份会话、库存或概念状态，也不扩大公开 API。
+- 删除旧服务中的第二套逐项 replay switch 和角色/武器/护甲/技能/准备命令重放辅助函数；服务文件约从 1143 行降至 679 行。
+- 统一解释器修正护甲删除时注销 PreparationSession ArmorProfile，并拒绝同 ID 不同定义的重复护甲创建。
+- 现有 ConceptSelectionHttpTests 覆盖概念切换重建与 Transcript 导入/摘要往返；TranscriptReplayerTests 覆盖畸形转录索引错误和私有 ReplayTarget 封装边界。因无 .NET SDK，本轮未运行测试。

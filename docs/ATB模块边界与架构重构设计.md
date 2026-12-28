@@ -251,3 +251,11 @@ A4–A6 的源码事实与状态所有权矩阵以《ATB架构重构行动方案
 LocalDuelService 不再直接组装只读回放 DTO。它在服务锁内取得活动 AuthoritySession、概念、HostTranscript、内容和当前 HostSessionState，委托 HostReadOnlyReplayExporter 生成导出。
 
 Exporter 只负责 ViewerScope 解析、阶段/准备轨迹和投影 DTO 组装；不持有服务锁、不保存活动状态、不写库存、不执行回放。AuthorityProjector 仍是事件可见性分类的唯一来源。该边界没有改变导出契约或信息分类。
+
+## 14. Host Transcript 单一回放边界（2026-12-28）
+
+HostTranscriptOperation 的解释规则只属于 LocalDuelTranscriptReplayer。准备概念切换重建与完整转录导入是两种不同的应用流程，但共享同一操作解释器和库存回退逻辑。
+
+LocalDuelService 继续拥有会话锁、当前会话引用、库存、概念和转录生命周期。私有 ReplayTarget 将这些现有能力以 IHostReplayTarget 端口暴露给 Replayer；它只是临时适配器，不是新的状态所有者。回放期间所有 Host 命令仍经过服务的公开用例入口及其锁保护。
+
+该边界避免两套 replay switch 漂移，同时保持候选准备/库存隔离和摘要验证后才接管的原有流程。

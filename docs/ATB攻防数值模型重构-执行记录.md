@@ -1026,3 +1026,14 @@
 - 该切片为已有纯导出组件接通唯一调用路径，消除重复实现。未单独增加行为测试；当前环境无 .NET SDK，未运行 build/test，也未等待 CI。
 
 - 补强候选会话接管顺序：AdoptSessionFrom 先持久化已验证候选库存，再释放旧活动会话并替换引用；候选持久化失败时保留旧会话，避免接管过程半提交。
+
+## 阶段 C 第二个切片：统一 Host 转录回放解释器（2026-12-28）
+
+- 刷新基线：f8b8f8c2d9ac0b2a9726b53def13d27f555aaf56。
+- 确认 LocalDuelService 存在两套回放解释器：ApplyConcepts 触发的 Preparation 重建 switch，以及 ImportTranscript 使用的完整 HostTranscript switch；独立 LocalDuelTranscriptReplayer 已实现相同能力。
+- LocalDuelService 改为通过私有 ReplayTarget 适配器调用 LocalDuelTranscriptReplayer.RebuildPreparation、RestoreStartingCollectionState、ReplayTranscriptOperation。IHostReplayTarget 保持 internal，不扩大公开 API。
+- 删除服务内重复的角色转移、Profile 修改、武器/护甲/技能操作和 Preparation/Intent/Handoff 回放逻辑。服务源码从约 1143 行收敛到 679 行。
+- 对齐统一 Replayer 的行为：护甲删除同步注销 Preparation ArmorProfile；同 ID 不同定义的护甲重复创建被拒绝；错误文案统一使用 replay。
+- 现有 ConceptSelectionHttpTests 覆盖概念切换后的已接受准备命令重放和 Transcript 导入后 digest 往返；TranscriptReplayerTests 新增回放端口封装测试，验证公开 LocalDuelService 不直接实现 internal IHostReplayTarget，只有私有 ReplayTarget 实现该接口；同时保留畸形操作索引测试。未另造测试路径。
+- 静态检查：LocalDuelService 不再包含旧 replay helper/StageSeat/RequireReplay；重建、起点恢复、完整转录均调用统一 Replayer；服务与 Replayer 花括号计数平衡。
+- 本地无 .NET SDK，未实际运行 build/test；未等待 CI。未将测试标记为通过。

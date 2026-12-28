@@ -597,3 +597,32 @@ ResourceWorld 的 CommitId 是 WorldIncarnationId 内的提交编号，WorldVers
 ### A4/阶段 C 交界的候选会话接管保护补充
 
 档案保护统一拒绝也覆盖回放候选的 ResumePersistence。为保证候选写盘失败不破坏活动会话，LocalDuelService.AdoptSessionFrom 已调整为先让已验证候选库存恢复持久化并成功保存，再释放旧活动 AuthoritySession 并替换引用。候选持久化失败时，旧会话仍保持活动，不会留下“旧会话已 Dispose、候选未接管”的半完成状态。此顺序属于会话接管提交边界，不改变转录验证和 digest 规则。
+
+## 13. 阶段 C 第二个切片：统一 Host 转录回放解释器（2026-12-28）
+
+### 发现
+
+LocalDuelService 同时维护两套转录解释代码：
+
+1. ApplyConcepts 后的 Preparation 重建：遍历 concept.select、库存变更和 prep 命令，手工更新候选 PreparationSession/隔离库存。
+2. ImportTranscript：遍历同一 HostTranscriptOperation 类型，手工执行库存、概念、准备、handoff 和 intent 操作。
+
+LocalDuelTranscriptReplayer 已经实现这两条路径，但 LocalDuelService 仍保留一套近乎重复的 switch 和辅助函数。两套解释器的语义已经出现漂移：例如完整转录回放中的角色 Profile 更新，旧服务实现没有检查 HostWriteResponse.Accepted；装备删除路径的 Preparation Profile 注销行为也不一致。
+
+### 实施
+
+- LocalDuelService 不再实现准备重建的逐项回放循环和回放辅助函数，RebuildPreparation 只委托 LocalDuelTranscriptReplayer.RebuildPreparation。
+- RestoreStartingCollectionState 委托同一 Replayer，避免在 Host 服务重复实现“库存回退→重建准备→恢复席位技能库存”。
+- ImportTranscript 的逐项回放委托 LocalDuelTranscriptReplayer.ReplayTranscriptOperation。
+- 新增私有嵌套 ReplayTarget 适配器，将 LocalDuelService 的当前概念、库存、准备会话、Authority 会话和 Host 命令入口映射到 IHostReplayTarget。该接口保持 internal，不扩大 LocalDuelService 的公开 API；适配器不复制任何会话或库存状态。
+- 修复统一解释器的装备删除语义：从库存移除护甲时同步注销 PreparationSession 中对应 ArmorProfile。
+- 完整转录导入遇到同 ID、不同定义的护甲创建时明确拒绝，不再把冲突当成已存在实体而静默接受。
+- 回放拒绝错误文案统一标记为 replay。
+
+### 结果和行为边界
+
+LocalDuelService 从 1143 行收敛至约 679 行，删除了约 25 KB 的重复回放实现。现在只有 LocalDuelTranscriptReplayer 解释 HostTranscriptOperation；Host 服务仍拥有锁、活动会话、库存和转录生命周期，并通过 ReplayTarget 提供受控访问。
+
+现有 ConceptSelectionHttpTests 已覆盖概念切换后重放已接受准备命令，以及战斗转录导出/导入后摘要一致的端到端路径；TranscriptReplayerTests 覆盖畸形操作的索引错误，以及回放端口仅由私有适配器实现的封装边界。未新增平行测试框架。
+
+**验证限制：** 当前环境无 .NET SDK，以上测试未实际运行，不标记为通过；未等待 CI。静态检查确认 LocalDuelService 不再含有逐项回放辅助函数，准备重建、起点恢复和完整转录导入均委托同一 Replayer；两个源码文件括号计数平衡。
