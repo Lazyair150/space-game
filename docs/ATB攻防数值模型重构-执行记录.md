@@ -1024,3 +1024,5 @@
 - 将服务方法改为在服务锁内取得活动 AuthoritySession 和 CurrentState，再委托 HostReadOnlyReplayExporter.Export；Exporter 不接管锁或任何会话/库存状态。
 - 保持 ViewerScope 解析、Authority ProjectedReplay、阶段轨迹、准备协议轨迹和 DTO 格式不变；未接触 Kernel ReplayLog 或 HostTranscript 私有载荷。
 - 该切片为已有纯导出组件接通唯一调用路径，消除重复实现。未单独增加行为测试；当前环境无 .NET SDK，未运行 build/test，也未等待 CI。
+
+- 补强候选会话接管顺序：AdoptSessionFrom 先持久化已验证候选库存，再释放旧活动会话并替换引用；候选持久化失败时保留旧会话，避免接管过程半提交。

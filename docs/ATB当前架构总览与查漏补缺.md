@@ -237,3 +237,7 @@ A1–A3 已完成；A4（PlayerCharacterCollectionStore 提交/恢复链）、A5
 - 删除服务类中重复的 ViewerScope 解析、阶段/准备轨迹和 DTO 组装实现；投影仍唯一来自 AuthoritySession.ExportProjectedReplay(viewer)，不接触 Kernel 内部 ReplayLog 或 HostTranscript 私有载荷。
 - 此改动只移动纯组装职责，不移动 _gate、活动会话、概念、库存或转录所有权；属于行为等价的 Host 边界收敛。
 - 阶段 C 尚未完成；下一步继续审查 Reset/AdoptSessionFrom/ImportTranscript 与候选会话生命周期，不提前引入重复状态的 SessionCoordinator。
+
+### 候选会话接管顺序补充
+
+AdoptSessionFrom 现在先对已验证候选执行 ResumePersistence，成功后才 Dispose 当前活动会话并替换引用。受保护档案或文件写入失败时，旧活动会话仍保持可用，避免接管失败造成活动会话被提前释放。

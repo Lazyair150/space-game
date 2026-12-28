@@ -593,3 +593,7 @@ ResourceWorld 的 CommitId 是 WorldIncarnationId 内的提交编号，WorldVers
 - 该切片消除了两份并行的只读回放组装逻辑，明确 Host 服务负责串行化和提供状态，Exporter 负责纯投影/DTO 组装。
 
 **阶段 C 后续方向：** 继续梳理 LocalDuelService 中 Reset/AdoptSessionFrom/ImportTranscript/CreatePreparation 等会话生命周期职责，以及重复的 Transcript 重建逻辑；只有能明确证明不复制权威状态、并且有完整调用边界时才提取 SessionCoordinator。不要为缩短文件或制造接口而拆分。
+
+### A4/阶段 C 交界的候选会话接管保护补充
+
+档案保护统一拒绝也覆盖回放候选的 ResumePersistence。为保证候选写盘失败不破坏活动会话，LocalDuelService.AdoptSessionFrom 已调整为先让已验证候选库存恢复持久化并成功保存，再释放旧活动 AuthoritySession 并替换引用。候选持久化失败时，旧会话仍保持活动，不会留下“旧会话已 Dispose、候选未接管”的半完成状态。此顺序属于会话接管提交边界，不改变转录验证和 digest 规则。
