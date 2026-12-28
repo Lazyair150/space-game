@@ -62,10 +62,20 @@ internal readonly record struct CombatantAttack(int PhysicalAttack, int MagicAtt
 /// Immutable target-side defense snapshot. The action execution layer captures this immediately
 /// before each target settlement; the calculator never receives or reads a UnitState.
 /// </summary>
-internal sealed record TargetDefenseState(
-    int PhysicalArmor,
-    int MagicArmor,
-    IReadOnlyList<int> ResistanceBasisPoints);
+internal sealed record TargetDefenseState
+{
+    public TargetDefenseState(int physicalArmor, int magicArmor, IEnumerable<int> resistanceBasisPoints)
+    {
+        ArgumentNullException.ThrowIfNull(resistanceBasisPoints);
+        PhysicalArmor = physicalArmor;
+        MagicArmor = magicArmor;
+        ResistanceBasisPoints = Array.AsReadOnly(resistanceBasisPoints.ToArray());
+    }
+
+    public int PhysicalArmor { get; }
+    public int MagicArmor { get; }
+    public IReadOnlyList<int> ResistanceBasisPoints { get; }
+}
 
 /// <summary>
 /// One already-composed damage channel. RawDamageFixed is the amount before target resistance
@@ -78,10 +88,18 @@ internal sealed record DamagePacketComponent(CombatChannel? Channel, long RawDam
 /// Concrete result of attacker-side composition. It contains no weapon, skill, actor, target,
 /// RNG, or mutable combat-state references. Healing is kept separate from damage channels.
 /// </summary>
-internal sealed record DamagePacket(
-    IReadOnlyList<DamagePacketComponent> Components,
-    int Healing)
+internal sealed record DamagePacket
 {
+    public DamagePacket(IEnumerable<DamagePacketComponent> components, int healing)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+        Components = Array.AsReadOnly(components.ToArray());
+        Healing = healing;
+    }
+
+    public IReadOnlyList<DamagePacketComponent> Components { get; }
+    public int Healing { get; }
+
     public static DamagePacket Empty { get; } = new([], 0);
 }
 

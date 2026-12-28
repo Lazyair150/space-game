@@ -263,9 +263,9 @@ internal sealed class ActionContext
         var defense = new TargetDefenseState(
             target.PhysicalArmor,
             target.MagicArmor,
-            target.ChannelResistanceBasisPoints.ToArray());
+            target.ChannelResistanceBasisPoints);
         var result = Settlement.Resolve(packet, defense);
-        ApplySettlement(source, target, result);
+        CommitDamageSettlement(source, target, result);
     }
 
     /// <summary>
@@ -273,7 +273,7 @@ internal sealed class ActionContext
     /// then optional direct healing. Preview mutates the clone and records effects; resolution
     /// emits the existing DamageDealt/Healed facts with a deterministic settlement detail string.
     /// </summary>
-    public void ApplySettlement(UnitState source, UnitState target, DamageSettlementResult result)
+    public void CommitDamageSettlement(UnitState source, UnitState target, DamageSettlementResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         var physicalSpent = Math.Min(result.PhysicalArmorSpentRounded, target.PhysicalArmor);

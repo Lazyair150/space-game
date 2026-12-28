@@ -281,3 +281,16 @@
 ### 验证状态
 
 - 本轮新增测试尚未实际运行；当前环境没有可用 .NET SDK，未执行 dotnet build / dotnet test。
+
+
+## 第十五轮：固化结算输入快照与结果提交边界
+
+- 将 DamagePacket 与 TargetDefenseState 改为防御性复制输入集合，并通过只读集合公开通道组件和抗性数据，避免调用方在结算前后修改已构成的伤害包或已捕获的防御快照。
+- ActionContext 捕获防御时直接交由 TargetDefenseState 完成复制，避免外部数组与快照共享引用。
+- 将结果提交方法明确命名为 CommitDamageSettlement；ApplyDamagePacket 现在清楚表达“捕获目标快照 → 调用结算策略 → 提交结果”的完整协调流程。
+- 新增纯数据对象测试：修改原始输入集合不会改变伤害包/防御快照，且公开集合拒绝写入。
+- 本轮同时纳入混合伤害/治疗端到端测试：存活目标按 DamageDealt → Healed 提交；致死目标按 DamageDealt → UnitDied 提交且不会被后续治疗复活。
+
+### 验证状态
+
+- 尚未运行 dotnet build / dotnet test；当前执行环境无可用 .NET SDK。

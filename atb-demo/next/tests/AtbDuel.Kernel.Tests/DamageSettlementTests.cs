@@ -61,6 +61,30 @@ public sealed class DamageSettlementTests
             defense);
 
     [Fact]
+    public void Damage_packets_and_defense_snapshots_copy_and_protect_their_input_collections()
+    {
+        var sourceComponents = new List<DamagePacketComponent>
+        {
+            new(CombatChannel.Strike, 5L * CombatChannelRules.Scale),
+        };
+        var packet = new DamagePacket(sourceComponents, healing: 3);
+        sourceComponents.Clear();
+
+        Assert.Single(packet.Components);
+        Assert.Equal(5L * CombatChannelRules.Scale, packet.Components[0].RawDamageFixed);
+        var packetView = Assert.IsAssignableFrom<IList<DamagePacketComponent>>(packet.Components);
+        Assert.Throws<NotSupportedException>(() => packetView.Add(new DamagePacketComponent(null, 1)));
+
+        var sourceResistance = (int[])BaselineResistance.Clone();
+        var defense = new TargetDefenseState(10, 20, sourceResistance);
+        sourceResistance[(int)CombatChannel.Strike] = 20000;
+
+        Assert.Equal((int)CombatChannelRules.Scale, defense.ResistanceBasisPoints[(int)CombatChannel.Strike]);
+        var defenseView = Assert.IsAssignableFrom<IList<int>>(defense.ResistanceBasisPoints);
+        Assert.Throws<NotSupportedException>(() => defenseView[(int)CombatChannel.Strike] = 20000);
+    }
+
+    [Fact]
     public void Physical_weapon_uses_base_plus_coefficient_and_distributes_by_panel_ratio()
     {
         var weapon = Weapon(

@@ -107,6 +107,33 @@ public sealed class ActionPipelineTests
             => ctx.ApplyHeal(actor, actor, 5);
     }
 
+    private sealed class MixedSettlementAction(int damage, int healing) : IActionDefinition
+    {
+        public string ActionId => "test.mixed-settlement";
+        public ActionLockSlot LockSlot => ActionLockSlot.Prep;
+
+        public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+        {
+            if (step.TargetUnitId is not UnitId targetId)
+            {
+                return ActionRejectCode.TargetRequired;
+            }
+
+            return ctx.Find(targetId) is null ? ActionRejectCode.TargetNotFound : null;
+        }
+
+        public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+        {
+            var target = ctx.Find(step.TargetUnitId!.Value)!;
+            var packet = DamagePacketComposer.ComposeEffects(
+            [
+                new SkillEffectSpec(CombatChannel.Strike, damage),
+                new SkillEffectSpec(null, -healing),
+            ]);
+            ctx.ApplyDamagePacket(actor, target, packet);
+        }
+    }
+
     [Fact]
     public void Default_registry_lists_baseline_actions_and_unknown_actions_are_rejected()
     {
@@ -500,6 +527,90 @@ public sealed class ActionPipelineTests
         Assert.Equal(10, match.State.Battle.Find(Id(1))!.Hp);
         Assert.Contains(match.Events, e => e.Event is ActionStepExecuted { ActionId: "test.focus", LockSlot: ActionLockSlot.Prep });
         Assert.Contains(match.Events, e => e.Event is Healed { Amount: 5, BeforeHp: 5, AfterHp: 10 });
+    }
+
+    [Fact]
+    public void Mixed_damage_and_healing_commits_damage_first_then_heals_surviving_target()
+    {
+        var registry = ActionRegistry.Default.With(new MixedSettlementAction(damage: 4, healing: 5));
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20, hp: 10, physicalArmor: 2),
+        ],
+            actions: registry);
+        var plan = Plan(new PlanStep("test.mixed-settlement", Id(2)));
+
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        Assert.Equal(
+            [(PreviewEffectKind.Damage, 2), (PreviewEffectKind.Heal, 5)],
+            preview.Steps[0].Effects.Select(effect => (effect.Kind, effect.Value!.Value)).ToArray());
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        var target = match.State.Battle.Find(Id(2))!;
+        Assert.Equal(0, target.PhysicalArmor);
+        Assert.Equal(13, target.Hp);
+        Assert.False(target.Dead);
+
+        var effects = match.Events.Select(entry => entry.Event)
+            .Where(kernelEvent => kernelEvent is DamageDealt or Healed or UnitDied)
+            .ToArray();
+        Assert.Collection(
+            effects,
+            damage =>
+            {
+                var item = Assert.IsType<DamageDealt>(damage);
+                Assert.Equal(2, item.Amount);
+                Assert.Equal(10, item.BeforeHp);
+                Assert.Equal(8, item.AfterHp);
+            },
+            heal =>
+            {
+                var item = Assert.IsType<Healed>(heal);
+                Assert.Equal(5, item.Amount);
+                Assert.Equal(8, item.BeforeHp);
+                Assert.Equal(13, item.AfterHp);
+            });
+    }
+
+    [Fact]
+    public void Lethal_damage_in_mixed_packet_prevents_following_healing_and_emits_death_after_damage()
+    {
+        var registry = ActionRegistry.Default.With(new MixedSettlementAction(damage: 10, healing: 5));
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 5, hp: 5),
+        ],
+            actions: registry);
+        var plan = Plan(new PlanStep("test.mixed-settlement", Id(2)));
+
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        var predicted = Assert.Single(preview.Steps[0].Effects);
+        Assert.Equal(PreviewEffectKind.Damage, predicted.Kind);
+        Assert.Equal(5, predicted.Value);
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        var target = match.State.Battle.Find(Id(2))!;
+        Assert.Equal(0, target.Hp);
+        Assert.True(target.Dead);
+
+        var effects = match.Events.Select(entry => entry.Event)
+            .Where(kernelEvent => kernelEvent is DamageDealt or Healed or UnitDied)
+            .ToArray();
+        Assert.Collection(
+            effects,
+            damage =>
+            {
+                var item = Assert.IsType<DamageDealt>(damage);
+                Assert.Equal(5, item.Amount);
+                Assert.Equal(5, item.BeforeHp);
+                Assert.Equal(0, item.AfterHp);
+            },
+            death => Assert.Equal(Id(2), Assert.IsType<UnitDied>(death).Unit));
+        Assert.DoesNotContain(effects, kernelEvent => kernelEvent is Healed);
     }
 
     [Fact]
