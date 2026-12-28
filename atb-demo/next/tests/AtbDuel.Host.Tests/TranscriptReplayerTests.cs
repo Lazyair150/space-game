@@ -73,8 +73,8 @@ public sealed class TranscriptReplayerTests
         public PreparationSession CreatePreparation() => null!;
         public void RestoreSkillInventories(PreparationSession? preparation, PlayerCharacterCollectionStore collection) { }
         public HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request) => throw new InvalidOperationException("Not expected.");
-        public HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request) => throw new InvalidOperationException("Not expected.");
-        public HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request) => throw new InvalidOperationException("Not expected.");
+        public HostStateDto UpdateCharacterProfile(HostCharacterProfileUpdateRequest request) => throw new InvalidOperationException("Not expected.");
+        public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request) => throw new InvalidOperationException("Not expected.");
         public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request) => throw new InvalidOperationException("Not expected.");
         public HostPreparationResponse ApplyPreparation(HostPreparationRequest request) => throw new InvalidOperationException("Not expected.");
         public HostIntentResponse SubmitForSeat(PlayerSide seat, HostIntentRequest request) => throw new InvalidOperationException("Not expected.");
