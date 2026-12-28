@@ -218,3 +218,8 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 - 浏览器入口 `app.js` 当前约2,663行；已有 app-store、host-api、dom、format，以及 preparation、preparation-commands、battle、domain、replay 等 ES Module。模块化已真实发生，但入口和若干 Feature 仍较大，不能标记为前端拆分完成。
 - Authority 项目当前直接引用 V3Integration，且 AuthoritySetup 默认工厂为 V3DomainBackendFactory。该结构可运行，但与“适配器在外层、权威层只依赖端口”的目标仍有依赖倒置缺口。
 - 本分支当前架构的完整差距与优先顺序以 `ATB当前架构总览与查漏补缺.md` 为准。
+
+
+## 10. 架构重构执行顺序（纲领）
+
+本设计文档中的目标结构和历史方案，统一以《ATB架构重构行动方案与实施纲领.md》作为当前执行计划。该纲领定义阶段 A–H、模块职责、状态所有权、架构不变量、每阶段验收和暂缓事项。若目标设计与当前源码不一致，应先核验并更新事实基线，不可直接按图搬迁代码。

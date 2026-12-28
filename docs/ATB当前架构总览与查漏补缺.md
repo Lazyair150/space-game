@@ -191,3 +191,8 @@ Kernel / Contracts / Characters / ResourceWorld.Core / ResourceWorld.Contracts -
 - 已读取当前分支的项目引用、核心伤害结算、Authority/Preparation、CharacterDomain 端口与 V3 适配器、Host 协调器/用例/库存存储/转录、Contracts 投影/Replay，以及浏览器模块入口。
 - 这是架构层面的静态盘点，不等于逐行复审全部业务文件；上表结构性债务是从当前代码直接确认的，不代表每项都已经导致用户可见故障。
 - 未修改生产代码；未运行 .NET build/test；未触发或等待 CI。
+
+
+## 9. 执行纲领
+
+架构重构后续操作以 `ATB架构重构行动方案与实施纲领.md` 为执行顺序和验收标准。当前下一步为阶段 A（基线核验 A1–A3），之后优先进入阶段 B（Authority 与 V3Integration 解耦）。每个切片必须先刷新 HEAD、确认单一边界、补测试、复核差异、更新文档并单次提交。持久化命令幂等专项暂缓。
