@@ -974,3 +974,14 @@
 - 浏览器角色创建按钮发送当前 `prep.view.revision`；Host HTTP 测试加入过期 Revision 拒绝断言，并更新其他角色创建调用。
 - 审查确认 Revision 不等于 CommandId：当前 HostTranscript 是进程内记录，缺少角色创建操作，也没有持久化请求收据与原响应快照。因此本轮只封闭陈旧状态写入，不声称解决响应丢失后的幂等重试。
 - 测试代码已调整但未实际运行；无 .NET SDK，未执行 dotnet build/test。
+
+
+## 架构总盘点：当前架构基线与查漏补缺（2026-12-28）
+
+- 以分支当前 HEAD 为基线，静态审查项目引用、Kernel 伤害结算、Characters/CharacterDomain、V3Integration/ResourceWorld、Authority/Preparation、Host/Store/Transcript、Contracts/Replay 与浏览器 ES Modules。
+- 确认当前为模块化单体：Kernel 是战斗模拟内核；Characters 持有角色资源域与后端端口；V3Integration 适配 ResourceWorld；Authority 协调准备/战斗权威状态；Host 提供会话、库存持久化、HTTP 和用例编排；Browser 仅持有 UI 状态与服务端投影。
+- 伤害结算四阶段边界、个体身份、角色基础防御与装备贡献分离、准备/战斗快照、角色资源域 fork/adopt、按受众投影等设计已在代码中形成主要实现路径。
+- 查出并记录结构性缺口：Authority 对 V3Integration 的直接依赖；LocalDuelService 仍集中持有会话和回放协调；PlayerCharacterCollectionStore 仍是包含 Archive/Composition partial 的单一 Store；PreparationSession 仍是较大的状态聚合；app.js 与若干 Feature 仍较大；不同 Replay/Transcript 机制的范围需要正式区分。
+- 暂停持久化幂等协议专项，不把它列为当前主线。
+- 新增《ATB当前架构总览与查漏补缺.md》，并在《ATB模块边界与架构重构设计.md》追加当前实现状态校准。后续架构任务以总览文档中的 P1/P2 顺序推进。
+- 本次未修改生产代码；未运行 .NET build/test（执行环境无 SDK），未触发或等待 CI。

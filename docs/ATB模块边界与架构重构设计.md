@@ -206,3 +206,15 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 3. 把 app.js 中剩余准备/战斗/回放函数按职责迁出，只保留组合根、启动流程、Store/API 装配和必要的跨域协调。
 4. 为每个新模块补独立测试；保持现有 Host HTTP、两组浏览器 E2E、全量 .NET 测试和性能预算。
 5. 修复并重新验证当前分支已有的 Host 编译失败；不把其他分支 CI 的通过记录计入本分支验收。
+
+
+## 9. 当前分支实现状态校准（2026-12-28）
+
+本节以当前分支实际代码为准，校准第7节原有状态表。原表保留为历史阶段记录，不再作为最新实现状态。
+
+- `LocalDuelService` 当前约 1,189 行；已抽出 `LocalDuelCharacterUseCases`、`LocalDuelEquipmentUseCases`、`LocalDuelPreparationUseCases`、`LocalDuelBattleUseCases` 与 `LocalDuelTranscriptReplayer`，但会话、准备/战斗引用、库存 Store、HostTranscript 和候选重建协调仍由 LocalDuelService 持有。静态用例抽取不等于独立应用服务和状态边界完成。
+- `PlayerCharacterCollectionStore` 当前拆为主文件（约620行）、Archive（约478行）、Composition（约283行）等 partial 文件；这改善了文件定位，但仍是同一 Store 类型，schema 迁移、归档保护和多个库存子域尚未成为独立组件。
+- `PreparationSession` 主文件约1,047行，并已有 Checkpoints、Views、PreparationCompiler、Validator 等协作者。聚合仍持有准备状态、Revision、命令和锁定/消费语义；后续拆分必须保留唯一写入口。
+- 浏览器入口 `app.js` 当前约2,663行；已有 app-store、host-api、dom、format，以及 preparation、preparation-commands、battle、domain、replay 等 ES Module。模块化已真实发生，但入口和若干 Feature 仍较大，不能标记为前端拆分完成。
+- Authority 项目当前直接引用 V3Integration，且 AuthoritySetup 默认工厂为 V3DomainBackendFactory。该结构可运行，但与“适配器在外层、权威层只依赖端口”的目标仍有依赖倒置缺口。
+- 本分支当前架构的完整差距与优先顺序以 `ATB当前架构总览与查漏补缺.md` 为准。

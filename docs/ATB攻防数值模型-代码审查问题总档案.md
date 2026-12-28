@@ -531,3 +531,19 @@
 - **回归：** Host HTTP 测试先提交过期 Revision 的角色创建请求，断言 HTTP 409，再以当前 Revision 创建；其他角色创建测试同步提供 Revision。
 - **命令幂等审查结论：** 这项 Revision 检查只能拒绝过期命令，不能解决“命令已提交但响应丢失”的重试问题。当前 API 没有 CommandId，HostTranscript 仅在进程内记录操作且不包含角色创建事件，也没有将命令收据与库存归档一起持久化。因此本轮不把 Revision 冒充幂等键，也不引入易在重启后失效的内存去重缓存。可靠幂等仍需持久化命令收据、结果快照和归档事务边界的整体设计。
 - **验证状态：** 已静态核对 DTO、HTTP 校验、UseCase、浏览器请求及现有 Host 测试调用点；新增/调整测试尚未实际运行，当前环境没有可用 .NET SDK，未执行 `dotnet build` / `dotnet test`。未等待 CI。
+
+
+### 架构盘点：当前边界与结构性缺口（2026-12-28）
+
+- **审查范围：** 当前分支项目引用与依赖测试、Kernel 伤害包/结算/事件、AuthoritySession/AuthorityDomainStore/PreparationSession、Characters 的 CharacterDomain 后端端口、V3Integration、Host 会话/用例/库存 Store/归档适配器/HostTranscript、Contracts 投影与 Replay、浏览器 ES Modules。
+- **架构基线：** 系统是模块化单体。Kernel 负责战斗模拟；Characters 负责角色资源域和中立端口；V3Integration 连接 ResourceWorld；Authority 管理准备/战斗权威状态；Host 提供 HTTP、会话串行化、玩家集合档案与用例编排；Browser 只消费投影并提交命令。
+- **已确认结构性缺口：**
+  1. Authority 项目直接引用 V3Integration，AuthoritySetup 默认具体 V3DomainBackendFactory。权威层当前并非完全只依赖 Characters 端口；这是依赖倒置缺口，不是已确认的战斗运行故障。
+  2. LocalDuelService 仍拥有会话、准备/战斗切换、库存、转录和回放重建协调；静态用例抽取降低了方法集中度，但未形成独立应用服务/会话上下文边界。
+  3. PlayerCharacterCollectionStore 的主文件、Archive、Composition 虽分文件，仍是同一 partial Store；业务聚合、库存子域、schema 迁移、归档保护尚未完全分离。
+  4. PreparationSession 已有 Views、Checkpoints、Compiler 等协作者，但聚合仍持有核心状态与命令；继续拆分时必须保证所有写操作经聚合根。
+  5. 浏览器已有原生模块、Store、API、多个 Feature；app.js 约2,663行，preparation.js/domain.js 仍较大，不能视为拆分完成。
+  6. Kernel Replay、HostTranscript、只读 Replay、ResourceWorld 内部提交/事件记录是不同机制，必须明确各自覆盖范围，不能把 HostTranscript 当作持久化事件日志。
+- **不作为本轮缺陷的边界：** 持久化命令幂等、响应丢失后的原结果重放暂时列为后续可靠性专项；当前优先收口架构职责与依赖方向。Revision 只处理准备状态并发，不等同 CommandId。
+- **处理：** 本轮不改生产代码；新增 `docs/ATB当前架构总览与查漏补缺.md`，并校准架构设计文档的当前实现状态。原有审查档案与执行记录追加本次盘点结果。
+- **验证状态：** 已静态读取项目引用和核心源码；未运行 .NET build/test（当前环境无 SDK），未触发或等待 CI。没有声称测试通过。

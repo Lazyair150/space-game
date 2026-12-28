@@ -1,0 +1,193 @@
+# ATB 当前架构总览与查漏补缺
+
+> 基线：分支 `atb/code-review-hardening`，审查 HEAD `27ab9063e56ca7bb4d7efa082367bca3a4fe6827`（2026-12-28）。
+> 本文描述当前代码事实，不把目标设计、尚未完成的迁移或未运行的测试写成既成事实。
+> 当前执行环境没有 .NET SDK；本次为源码与项目引用静态审查，没有运行 build/test，也没有等待 CI。
+
+## 1. 架构结论
+
+当前系统应继续采用**模块化单体**，不需要拆微服务。核心结构由多个有明确依赖方向的程序集组成：
+
+- **Kernel**：最底层、内部可见的战斗模拟内核，负责确定性战斗状态、时序、行动执行、伤害结算、战斗事实和内核 Replay。
+- **Contracts**：跨边界的中立请求、命令、快照、投影和 Replay DTO；不引用其他 ATB 项目。
+- **Characters**：角色模板与个体模型、装备/技能概念、角色资源域、资源后端端口；不引用 Host、Kernel 或 V3 实现。
+- **ResourceWorld.Contracts / Core / Runtime**：独立资源世界引擎的契约、领域/求解核心与运行时会话。
+- **V3Integration**：将 Characters 后端端口适配到 ResourceWorld.Runtime；V3 类型不泄漏到 Characters、Kernel 或 Contracts。
+- **Authority**：战斗与准备阶段的权威应用/领域协调层，编译配置、管理准备状态、运行 Kernel、管理角色资源域事务、投影可见结果。
+- **Transport**：只依赖 Contracts 的传输消息模型。
+- **Host**：HTTP、单进程会话循环、角色集合库存、JSON 档案、Host 转录和用例编排。
+- **Browser**：原生 ES Modules；消费 Host 投影、发送命令、管理短暂 UI 状态，不拥有权威战斗或库存事实。
+
+### 1.1 依赖关系（按当前项目引用）
+
+```text
+                    Browser (ES Modules)
+                            |
+                         HTTP API
+                            |
+                           Host
+                     /      |       \
+               Contracts  Authority  Characters
+                           / |  \
+                          /  |   \
+                    Kernel  Characters  V3Integration
+                                      /       \
+                             Characters   ResourceWorld.Runtime
+                                               |
+                                  ResourceWorld.Core + Contracts
+
+Transport -> Contracts
+Authority -> Contracts + Kernel + Characters + V3Integration + Transport
+V3Integration -> Characters + ResourceWorld.Runtime
+ResourceWorld.Runtime -> ResourceWorld.Core + ResourceWorld.Contracts
+Kernel / Contracts / Characters / ResourceWorld.Core / ResourceWorld.Contracts -> 无项目引用
+```
+
+说明：图中列的是程序集依赖，不代表所有运行时调用路径。尤其 Authority 当前直接引用 V3Integration，是已存在的组合/默认实现耦合，见第 8 节。
+
+## 2. 各层职责与权威状态所有者
+
+| 层/模块 | 当前职责 | 权威状态 |
+|---|---|---|
+| Kernel | 战斗时序、单位状态、行动管线、伤害包结算、战斗事件、内核回放 | 单场战斗的模拟状态 |
+| Characters | 角色定义/个体 Profile、装备/技能领域概念、CharacterDomain 与后端端口 | 单角色资源域内的模块、装配、资源读数、领域事件和版本 |
+| PreparationSession | 准备阶段阵容槽、部署、技能配置、Profile 注册、锁定、Revision、编译消费 | 当前准备会话 |
+| AuthoritySession | Kernel 与角色资源域的协同、意图/行动权威校验、事务分叉、可见性投影 | 当前战斗会话及其角色资源域集合 |
+| PlayerCharacterCollectionStore | 玩家角色个体、席位装备/技能库存、角色装配引用、归档载入与迁移 | Host 持久化角色集合 |
+| LocalDuelService | 当前 Host 会话、准备/战斗切换、活动席位、概念选择、命令协调和转录导入导出 | Host 会话生命周期与当前会话引用 |
+| LocalDuelLoop | 专用线程队列，串行执行 Host 命令与会话访问 | 不应拥有独立领域状态 |
+| HostTranscript | 已接受 Host 操作的内存转录及导出数据 | 当前进程内转录列表，不是持久化日志 |
+| Browser app-store | 最近一次 Host 投影及 UI 状态 | 仅 UI 状态和服务端投影副本，不是领域事实 |
+
+关键原则：角色个体库存与战斗单位不是同一个身份；角色装配保存库存个体引用；Authority 编译战斗时建立单场战斗快照；战斗中的护甲消耗不自动写回战前装备 Profile。
+
+## 3. 核心运行流程
+
+### 3.1 内容与准备
+
+1. Host 加载并验证 ContentPackV2，提供 HostContentRuntime。
+2. PlayerCharacterCollectionStore 从角色集合档案加载角色、技能、武器、防具个体与装配关系；处理兼容迁移和异常档案保护。
+3. PreparationSession 创建时冻结 ContentPackV2 快照，初始化席位准备状态、库存与 Revision。
+4. Host 用例把浏览器命令转为准备会话命令；PreparationSession 校验席位、Revision、阶段、槽位和领域引用。
+5. PreparationViewProjector / PreparationSession.Views 输出只读准备投影；PreparationCompiler 将锁定后的准备配置编译为 AuthoritySetup / AuthoritySession。
+6. 编译以准备会话快照为输入；准备会话被消费后不再作为战斗实时状态源。
+
+### 3.2 战斗行动与伤害
+
+伤害路径已明确为四段：
+
+1. **攻击侧构成**：攻击者的武器/技能定义、属性来源、系数、通道面板、加成与段倍率构成目标无关的 DamagePacket。
+2. **行动组织**：武器/技能行动决定目标集合、Single/Group/Random、攻击段数与顺序；Random 多段按每段刷新候选。
+3. **共享结算**：DamageSettlement 仅使用 DamagePacket 与目标防御快照，计算抗性、物理/法术护甲池、溢出和逐通道结果。
+4. **结果提交**：ActionContext.ApplyDamagePacket 获取目标当前防御快照，执行结算，再由 CommitDamageSettlement 更新护甲/HP，并发出 DamageDealt、UnitDied 等事实。
+
+边界要求：
+- 攻击包构成不得读取目标抗性/护甲。
+- 结算器不得决定目标、阵营、随机或攻击段数。
+- 每个目标/攻击段必须基于当时目标防御状态结算，不能复用已过期防御快照。
+- DamageOutcomeSnapshot 是结构化事实；Detail 字符串仅为兼容展示。
+- 预览不得消耗真实 RNG 或提交真实战斗状态。
+
+### 3.3 角色资源域与资源世界
+
+1. Authority 为每个具有资源系统的战斗单位创建独立 CharacterDomain。
+2. CharacterDomain 持有模块个体、装配版本、领域事件、派生订单读数、生命周期策略和后端端口。
+3. V3DomainBackend 将端口操作映射到独立 V3WorldSession；ResourceWorld 的具体类型限制在 V3Integration / ResourceWorld 项目内。
+4. CharacterDomain 的 CreateFork / AdoptFork 与 AuthorityDomainStore 的事务分叉用于候选执行、预览或失败回滚；分叉提交由领域拥有者完成。
+5. Authority 仅将资源域私有细节投影给拥有者；公开/观战投影不应泄露对手资源明细。
+
+### 3.4 投影、事件与回放
+
+系统内存在多个不同用途的事件/回放机制，不能混为一谈：
+
+- **Kernel events / ReplayLog**：战斗内核接受的命令与战斗事实，用于确定性重建战斗。
+- **Authority projection**：按 Viewer/信息分类规则构建只读视图；不是可写状态，也不是完整隐藏状态日志。
+- **HostTranscript**：准备/库存/战斗 Host 操作的内存记录和可导出会话转录；当前不是持久化事件存储。
+- **ResourceWorld commit/event records**：资源世界引擎内部的命令提交、观察与资源转移事实，服务于资源引擎自己的确定性语义。
+- **Read-only replay export**：对外的只读回放/摘要 DTO，必须继续经过信息分级和投影。
+
+重建流程应先在隔离候选会话中重放并验证最终摘要，再接管当前会话；不能让未验证的回放部分状态覆盖实时会话。
+
+## 4. 当前已经形成的架构能力
+
+### 4.1 战斗数值内核
+- DamagePacketComposer 与 DamageSettlement 分离攻击侧构成和目标侧防御结算。
+- 武器与技能保留各自领域身份，共享攻击属性与结算内核。
+- 多段攻击、Random 目标刷新、Group 目标语义、前排遮挡、护甲池溢出等规则已集中到行动/结算路径。
+- 逐通道 DamageOutcomeSnapshot 已成为结构化事件载荷。
+- 固定点数运算、边界检查、跨通道聚合舍入与内容上限有专门约束。
+
+### 4.2 领域身份和快照
+- 角色模板、角色个体、战斗 UnitId、武器/护甲/技能个体身份彼此区分。
+- 角色基础防御与装备贡献分开，ArmorComposition 重新合成完整防御。
+- PreparationSession 创建时冻结内容包；Authority / Kernel 创建边界冻结会影响战斗的输入集合。
+- 武器、角色、防具个体 Profile 与部分投影使用防御性复制和只读包装。
+
+### 4.3 资源域隔离
+- CharacterDomain 对外只暴露中立接口与快照，不泄漏 V3 引擎类型。
+- 每个角色拥有独立资源域；资源转移是两个领域之间的显式宏事件。
+- 预览/候选事务使用 fork；提交由 CharacterDomain/AuthorityDomainStore 执行。
+- 资源读数与预期资源预测分开，预测带版本令牌，不被误写成已经提交的资源事实。
+
+### 4.4 Host 与前端
+- LocalDuelLoop 通过专用线程队列串行访问 Host 会话。
+- HTTP 路由通过 LocalDuelLoop 进入 Host，不直接操作领域对象。
+- 已抽出角色、装备、准备、战斗等若干静态用例模块和转录重放模块。
+- JSON 持久化字节读写已移入 PlayerCharacterCollectionFileAdapter；角色集合档案采用临时文件加原子替换。
+- 浏览器入口已改为 ES Module；API 客户端、Store、DOM、格式化、准备命令、准备视图、战斗、领域、回放等功能已有独立模块。
+
+## 5. 当前实现与目标设计之间的差距
+
+下表中的“未完成”指结构目标尚未达到，不等于现有功能不能工作。
+
+| 优先级 | 区域 | 当前实际状态 | 差距/风险 | 建议方向 |
+|---|---|---|---|---|
+| P1 | Authority → V3Integration | AuthoritySetup 默认引用 V3DomainBackendFactory；Authority 项目直接引用 V3Integration | 应用/权威层与具体资源引擎适配器耦合，替换后端需要触及 Authority 组合模型 | 把默认后端工厂下沉到 Host/组合根；Authority 只接收 Characters 端口 |
+| P1 | Host 会话协调 | LocalDuelService 仍约 1,189 行；拥有会话、准备、库存、转录、回放导入导出等引用和流程 | 已抽用例但仍以静态函数接收多个可变对象；状态协调和回放重建仍集中 | 先抽纯投影/转录验证，再抽候选重建与 SessionCoordinator；禁止复制权威状态 |
+| P1 | 角色集合存储 | Store 主文件约 620 行，Archive 约 478 行，Composition 约 283 行 | 仍为同一 partial Store；库存规则、schema 兼容、归档保护、持久化和多个子库存边界未完全分离 | 先把 Document/Migrator/FileAdapter 与聚合行为分开，再建立 PlayerCollection 聚合与内部库存组件 |
+| P1 | 准备聚合 | PreparationSession 主文件约 1,047 行，另有 Checkpoints / Views 等文件与 Compiler/Validator 协作者 | 命令状态、协议、验证、投影、编译职责仍较密集；不能继续用 partial 仅隐藏复杂度 | 保留 PreparationSession 唯一写入口，逐步抽纯验证、解析、快照和编译 |
+| P2 | Browser 入口 | app.js 约 2,663 行；app-store 约 32 行；preparation.js 约 764 行；domain.js 约 903 行 | 已模块化但仍有大量视图和跨域协调留在入口；部分 Feature 仍是大模块 | 继续按变化原因拆分准备编辑器/角色库、战斗命令/渲染、领域细节；app.js 只保留组合根 |
+| P2 | Host 用例层 | LocalDuel*UseCases 是静态用例，依赖具体 PreparationSession、Store、Transcript 和回调 | 缺少明确应用端口，难以独立测试事务编排与替换存储实现 | 在真实变化需求出现时抽窄端口，不为接口而接口 |
+| P2 | 持久化边界 | 单 JSON 档案原子替换；Host 写操作有 checkpoint/暂存/回滚切片 | 跨进程并发、进程崩溃恢复、请求响应不确定性仍未解决 | 当前幂等协议暂停；先保证架构主线稳定，后续作为独立可靠性任务 |
+| P2 | 回放边界 | Kernel Replay、HostTranscript、只读 Replay、ResourceWorld 内部记录并存 | 生命周期、版本策略和覆盖范围容易被误认为同一套完整日志 | 为每种回放明确输入范围、状态覆盖范围、版本兼容和安全等级 |
+| P3 | 内容与领域 | ContentPackV2、概念定义、规则策略、角色/装备个体模型并存 | 内容定义、运行时 Profile、持久化 Profile 的变换路径需要持续审计 | 建立从内容定义到个体 Profile、准备快照、战斗种子的映射表 |
+| P3 | 验证环境 | 多项目、多层单测与浏览器测试存在 | 当前执行环境无法运行 .NET 测试，源码新增覆盖不能替代实际执行 | 恢复可用 .NET SDK 后先跑分层测试，再跑集成与浏览器 E2E |
+
+## 6. 需要长期遵守的架构不变量
+
+1. **单一权威所有者**：一个可变领域事实只能有一个可写拥有者；投影、缓存和 DTO 不得反向成为权威状态。
+2. **依赖向内**：Kernel/Contracts/Characters 不依赖 Host 或具体引擎；适配器实现端口，组合根负责选择实现。
+3. **身份正交**：模板 ID、个体 ID、战斗 UnitId、模块 ID、后端句柄不可互相替代。
+4. **快照边界明确**：准备锁定、战斗创建、预览分叉、持久化提交都必须说明快照时间点及其可变性。
+5. **候选先验证后提交**：拒绝或异常不能留下库存、Authority、资源域、Revision、转录中的部分状态。
+6. **跨层提交有回滚策略**：内存聚合与单文件档案提交的先后顺序必须显式；不能依赖“异常通常不会发生”。
+7. **投影按受众分级**：公开、席位私有、Authority 内部数据分层；回放和诊断不能绕过信息分类。
+8. **确定性可重建**：随机种子、内容摘要、命令顺序、规则配置和资源世界身份必须足以解释重放差异。
+9. **事件不是状态**：领域事件、事实日志、命令转录和只读回放各自有明确语义；不能互相冒充。
+10. **测试证据分级**：已编写、已静态检查、已本地执行、CI 已执行是不同状态，必须准确记录。
+
+## 7. 查漏补缺清单（建议顺序）
+
+### 第一阶段：架构边界收口
+- [ ] Authority 移除对 V3Integration 的默认实现依赖，改由 Host 组合根注入后端工厂。
+- [ ] 给各类 Replay 写出范围表：输入命令、持久状态、隐藏数据、兼容版本、重建入口。
+- [ ] 确认 HostTranscript 中哪些库存操作属于会话重放范围，哪些是初始档案前提；不把它当作玩家库存审计日志。
+- [ ] 为 CharacterDomain、PreparationSession、AuthoritySession、PlayerCharacterCollectionStore 画出状态所有权和提交边界图。
+
+### 第二阶段：聚合和用例拆分
+- [ ] 将 LocalDuelService 缩减为会话协调器；候选回放在隔离上下文中构建。
+- [ ] 将 PlayerCharacterCollectionStore 的 schema/migration、持久化和库存聚合行为拆分；同一档案仍只由一个聚合提交。
+- [ ] 将 PreparationSession 的纯计算抽离为 Snapshot/Projector/Validator/Resolver/Compiler，写操作仍经聚合根。
+- [ ] 将 Host 静态用例模块演进为窄应用服务/端口，只有在确有可替换依赖时引入接口。
+
+### 第三阶段：前端与可验证性
+- [ ] 将 app.js 进一步压缩为组合根，迁出角色个体编辑器、战斗编排与跨域 UI 状态。
+- [ ] 对每个 Feature 建立边界测试，避免只测试入口整体。
+- [ ] 恢复 .NET SDK 执行环境，按 Kernel → Characters → Authority → Host → Integration/Browser 的顺序执行测试。
+- [ ] 对持久化故障、回放失败、进程重启和并发命令建立端到端验证矩阵。
+
+## 8. 本次盘点的审查边界
+
+- 已读取当前分支的项目引用、核心伤害结算、Authority/Preparation、CharacterDomain 端口与 V3 适配器、Host 协调器/用例/库存存储/转录、Contracts 投影/Replay，以及浏览器模块入口。
+- 这是架构层面的静态盘点，不等于逐行复审全部业务文件；上表结构性债务是从当前代码直接确认的，不代表每项都已经导致用户可见故障。
+- 未修改生产代码；未运行 .NET build/test；未触发或等待 CI。
