@@ -173,6 +173,7 @@ internal sealed partial class PlayerCharacterCollectionStore
 
     public PlayerOwnedCharacterProfile TransferOwner(PlayerSide from, PlayerSide to, string characterInstanceId)
     {
+        EnsureArchiveEditable();
         if (from == to)
             throw new ArgumentException("A character transfer must target the other seat.", nameof(to));
         if (!_characterInventory.TryGet(characterInstanceId, out var character))
@@ -228,7 +229,10 @@ internal sealed partial class PlayerCharacterCollectionStore
         => _skillInventory.TryGet(owner, out library);
 
     public void SaveSkillInventory(PlayerSide owner, SkillLibrary library)
-        => _skillInventory.Save(owner, library, _archivePreserved, Save);
+    {
+        EnsureArchiveEditable();
+        _skillInventory.Save(owner, library, _archivePreserved, Save);
+    }
 
     public WeaponLibrary GetWeaponInventory(PlayerSide owner)
         => _weaponInventory.Get(owner);
@@ -240,27 +244,35 @@ internal sealed partial class PlayerCharacterCollectionStore
         => _armorInventory.GetFor(owner);
 
     public ArmorInstance CreateArmorInstance(PlayerSide owner, string definitionId, string? instanceId = null, bool persist = true)
-        => _armorInventory.Create(owner, definitionId, instanceId, _archivePreserved, Save, persist);
+    {
+        EnsureArchiveEditable();
+        return _armorInventory.Create(owner, definitionId, instanceId, _archivePreserved, Save, persist);
+    }
 
     public ArmorInstance UpdateArmorProfile(PlayerSide owner, ArmorInstanceId id, ArmorInstanceProfile profile)
-        => _armorInventory.UpdateProfile(owner, id, profile, _archivePreserved, Save);
+    {
+        EnsureArchiveEditable();
+        return _armorInventory.UpdateProfile(owner, id, profile, _archivePreserved, Save);
+    }
 
     public void RemoveArmorInstance(PlayerSide owner, ArmorInstanceId id, bool persist = true)
-        => _armorInventory.Remove(
+    {
+        EnsureArchiveEditable();
+        _armorInventory.Remove(
             owner,
             id,
             _archivePreserved,
             installed: candidate => _characterCompositions.Selections.Values.Any(selection =>
                 (selection.ArmorInstanceIds ?? []).Contains(candidate.Value, StringComparer.Ordinal)),
             persist: persist ? Save : static () => { });
+    }
 
     public PreparationSlotSelection PrepareLoadout(
         PlayerSide owner,
         PreparationSlotSelection selection,
         bool persist = true)
     {
-        if (_archivePreserved)
-            throw new InvalidOperationException("The collection archive is preserved for recovery; loadout edits are disabled until it is repaired.");
+        EnsureArchiveEditable();
         if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId) || !TryGet(owner, selection.CharacterInstanceId, out _))
             throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
 
@@ -295,7 +307,10 @@ internal sealed partial class PlayerCharacterCollectionStore
         => _weaponInventory.GetFor(owner, GetWeaponSkillIds);
 
     public WeaponInstance UpdateWeaponProfile(PlayerSide owner, WeaponInstanceId id, WeaponInstanceProfile profile)
-        => _weaponInventory.UpdateProfile(owner, id, profile, _archivePreserved, Save);
+    {
+        EnsureArchiveEditable();
+        return _weaponInventory.UpdateProfile(owner, id, profile, _archivePreserved, Save);
+    }
 
     public WeaponInstance CreateWeaponInstance(
         PlayerSide owner,
@@ -304,8 +319,7 @@ internal sealed partial class PlayerCharacterCollectionStore
         IReadOnlyList<string?>? skillSlotInstanceIds = null,
         bool persist = true)
     {
-        if (_archivePreserved)
-            throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
+        EnsureArchiveEditable();
         if (!_weaponDefinitions.TryGetValue(definitionId, out var definition))
             throw new ArgumentException($"Unknown weapon definition '{definitionId}'.", nameof(definitionId));
 
@@ -338,8 +352,7 @@ internal sealed partial class PlayerCharacterCollectionStore
 
     public void RemoveWeaponInstance(PlayerSide owner, WeaponInstanceId id, bool persist = true)
     {
-        if (_archivePreserved)
-            throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
+        EnsureArchiveEditable();
         if (!_weaponInventory.Inventories[owner].TryGet(id, out _))
             throw new InvalidOperationException($"Weapon instance '{id}' is not in the {owner} inventory.");
         if (_characterCompositions.Selections.Values.Any(selection =>
@@ -364,7 +377,11 @@ internal sealed partial class PlayerCharacterCollectionStore
     }
 
     /// <summary>Persists already-staged inventory changes as one archive replacement.</summary>
-    public void SavePendingChanges() => Save();
+    public void SavePendingChanges()
+    {
+        EnsureArchiveEditable();
+        Save();
+    }
 
     // 兼容旧版 Host 路由：角色 ID 仅用于定位所属席位，
     // 不表示技能库存由该角色拥有或按角色拆分。
@@ -408,6 +425,7 @@ internal sealed partial class PlayerCharacterCollectionStore
 
     public void RemoveSkillInstance(PlayerSide owner, SkillInstanceId skillInstanceId)
     {
+        EnsureArchiveEditable();
         var library = GetSkillInventory(owner);
         if (!library.Contains(skillInstanceId))
             throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not in the {owner} inventory.");
@@ -455,6 +473,7 @@ internal sealed partial class PlayerCharacterCollectionStore
 
     public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name, bool persist = true)
     {
+        EnsureArchiveEditable();
         if (!_roles.TryGetValue(roleId, out var role))
             throw new ArgumentException($"Unknown role template '{roleId}'.", nameof(roleId));
 
@@ -468,8 +487,16 @@ internal sealed partial class PlayerCharacterCollectionStore
             id, owner, role.Id, displayName, null, CharacterInstanceProfile.FromDefinition(role));
         _ = character.Instance;
         _characterInventory.Add(character);
-        if (persist)
-            Save();
+        try
+        {
+            if (persist)
+                Save();
+        }
+        catch
+        {
+            _characterInventory.Remove(id);
+            throw;
+        }
         return WithComposition(character);
     }
 
@@ -484,6 +511,7 @@ internal sealed partial class PlayerCharacterCollectionStore
     /// <summary>角色从阵容槽位清除后，删除其独立装配记录。</summary>
     public void ClearLoadout(PlayerSide owner, string characterInstanceId)
     {
+        EnsureArchiveEditable();
         if (!TryGet(owner, characterInstanceId, out _)
             || !_characterCompositions.TryRemove(characterInstanceId, out var previous))
             return;
@@ -500,6 +528,7 @@ internal sealed partial class PlayerCharacterCollectionStore
         PreparationSlotSelection selection,
         SkillLibrary? skillInventory = null)
     {
+        EnsureArchiveEditable();
         if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId)
             || !TryGet(owner, selection.CharacterInstanceId, out var character))
             throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
@@ -557,8 +586,7 @@ internal sealed partial class PlayerCharacterCollectionStore
         CharacterInstanceProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        if (_archivePreserved)
-            throw new InvalidOperationException("The collection archive is preserved for recovery; profile edits are disabled until it is repaired.");
+        EnsureArchiveEditable();
         if (!TryGet(owner, characterInstanceId, out var character))
             throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
         var normalized = profile.Validate(_roles[character.RoleId], _shapes, _weaponCategoryIds);
@@ -580,8 +608,15 @@ internal sealed partial class PlayerCharacterCollectionStore
     /// <summary>回放候选会话通过验证并接管后，重新启用持久化写入。</summary>
     public void ResumePersistence()
     {
+        EnsureArchiveEditable();
         _suppressWrites = false;
         Save();
+    }
+
+    private void EnsureArchiveEditable()
+    {
+        if (_archivePreserved)
+            throw new HostConflictException("The collection archive is preserved for recovery; inventory and loadout edits are disabled until it is repaired.");
     }
 
     private void Save()

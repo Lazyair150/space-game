@@ -235,3 +235,13 @@ Authority 对具体资源引擎的依赖已从项目引用与默认构造两处�
 - Architecture Tests 约束 Authority 不得引用 V3Integration，并验证 Host 组合根装配 V3 工厂。
 
 这不是把 V3 类型搬进新的 Authority 抽象命名空间，也没有改变资源域事务、fork/adopt 或战斗规则。当前实现解决的是依赖方向，不代表 A4–A6 的状态/持久化/回放基线核验已完成。
+
+## 12. 库存、回放和聚合状态边界的源码核验（2026-12-28）
+
+A4–A6 的源码事实与状态所有权矩阵以《ATB架构重构行动方案与实施纲领.md》第11节为准。这里记录模块边界结论：
+
+- Host 库存聚合不是一个平铺的仓库：角色身份、装配关系、席位技能、武器、防具由不同子库存持有；PlayerCharacterCollectionStore 是跨库存协调和持久化边界，FileAdapter 只做字节读写和文件替换。
+- 档案保护必须在业务写入口处拒绝。Save 对受保护档案的跳过行为仅用于防止启动/迁移覆盖损坏原档案，不能被调用方误当作成功提交。已通过 EnsureArchiveEditable 将受保护状态转成明确 HostConflictException。
+- HostTranscript 是 Host 命令转录，不是观战事件流；Kernel ReplayLog 是内部权威重建输入；ProjectedReplay 是按观察者分类的公开投影。ResourceWorld ExecutionEvent 与 World CommitEnvelope 分别表示执行过程观察和世界原子提交事实。
+- KernelMatch、PreparationSession、AuthorityDomainStore、World 各自拥有独立的权威状态和提交边界；Host 只负责协调，不直接维护这些领域状态的镜像。
+- 阶段 A 已完成。后续阶段 C 应先收敛 LocalDuelService 的会话生命周期与用例依赖，不以 partial 文件数量或代码行数作为拆分目标。

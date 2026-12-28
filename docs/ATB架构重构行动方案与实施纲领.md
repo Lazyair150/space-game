@@ -489,3 +489,95 @@ PreparationCompiler 只负责把已验证准备配置物化为 AuthoritySession�
 ### 下一步
 
 以一个整体审查切片完成 A4–A6：归档候选与磁盘提交/失败恢复、各类回放记录的范围和权威性、关键聚合写入口与快照/提交点。随后进入阶段 C。持久化 Command Receipt 仍暂缓。
+
+## 11. A4–A6 基线核验与档案保护修复（2026-12-28）
+
+本轮完成 A4–A6 核验，并修复档案保护边界中的静默内存写入缺陷。阶段 A（A1–A6）现在具备完整的源码事实基线；B 阶段已在上一轮完成。
+
+### A4. PlayerCharacterCollectionStore 的所有权与持久化链
+
+**状态所有权**
+
+- PlayerCharacterInventory：角色个体身份、席位归属、本体 Profile。
+- PlayerCharacterCompositionStore：角色装配关系及对席位库存个体的引用。
+- PlayerSkillInventory：按席位持有的技能个体，以及武器技能安装索引。
+- PlayerWeaponInventory：按席位持有的武器个体与 Profile。
+- PlayerArmorInventory：按席位持有的防具个体与 Profile。
+- PlayerCharacterCollectionStore：协调跨库存引用、校验、档案组装、加载/迁移和提交；它不再复制一套平行库存镜像。
+- PlayerCharacterCollectionFileAdapter：只负责 JSON 档案读取和临时文件写入/替换；不承载领域规则或迁移逻辑。
+
+**加载和恢复**
+
+- 当前档案 schema 为 11，兼容迁移 schema 4–10。
+- Load 先重建各子库存，再验证角色、装配、技能、武器、防具之间的身份和引用完整性，执行必要的旧格式迁移与技能库存协调。
+- JSON 无法读取、schema 不支持、实体无效或跨库存引用冲突时，设置 LoadWarning 并保留原档案；当前进程可以建立初始内存库存，但写入被禁止，不覆盖原始档案。
+- 成功迁移且未触发保护时，迁移结果通过同一档案保存路径落盘。
+
+**提交和失败恢复**
+
+- Save 将角色、席位技能库存、装配、武器、防具序列化为同一个完整 PersistedDocument。
+- FileAdapter 先写同目录唯一临时文件，再以覆盖移动替换目标档案；临时文件在 finally 中清理。
+- 单项库存更新由所属子库存保留前态并在 Save 失败时恢复；跨域用例（角色/装备创建、装配保存、技能删除等）由 Host 用例捕获 PreparationSession.Checkpoint，在一个档案替换点提交，失败时同时恢复库存与 Authority 准备状态。
+- CreateCharacter、CreateWeaponInstance、CreateArmorInstance 的 Host 正常路径均先 persist:false 暂存，再注册 Authority，最后 SavePendingChanges；转录只在提交成功后追加。
+- SavePendingChanges 是暂存式多域修改的显式持久化提交点。Save 在无持久化路径或隔离副本模式下跳过写盘是有意行为；档案保护状态则必须拒绝写入，不能与隔离副本的静默写入模式混淆。
+
+**本轮发现并修复**
+
+原有 _archivePreserved 只在部分入口检查；角色创建（包括 persist:false 暂存）、席位转移、装配保存/清除和统一提交入口等缺少一致的前置拒绝。由于 Save 对受保护档案静默返回，可能造成内存状态改变而磁盘档案不变。
+
+修复：集中增加 EnsureArchiveEditable()，在所有业务写入口和 SavePendingChanges 触碰内存前执行；受保护档案统一抛出 HostConflictException（HTTP 409 业务冲突）。保留 RemoveUncommittedCharacter、RestoreArmorInventory 等失败回滚/清理入口的必要可用性。直接持久化的 Create 也增加写盘失败后的内存回滚。扩展 ArchiveProtectionTests 覆盖 persist:false 暂存创建、SavePendingChanges、武器/防具删除等路径。
+
+**边界说明：** 临时文件替换提供单文件替换边界；当前实现没有显式 fsync/目录同步协议，不把它描述为抵御任意断电的强持久性保证。当前也没有跨进程并发写锁；多进程并发仍属于暂缓事项。
+
+### A5. Replay、Transcript、投影事件与资源提交记录的语义
+
+| 记录类型 | 权威范围 | 内容/用途 | 持久性与限制 |
+|---|---|---|---|
+| Kernel ReplayLog | KernelMatch | 初始 UnitSeed/技能、规则集身份、已接受 Kernel 命令、配置摘要和最终摘要；用于确定性重建 | 内部权威回放数据，含未公开装备等隐藏事实，不得直接作为客户端投影 |
+| Authority ProjectedReplay | AuthorityProjector | 按 ViewerScope 生成初始视图、事件流、最终视图 | 通过 FactAudience 与字段声明过滤；AuthorityOnly 不外发，Owner 只发所属玩家，Public 发给全部观察者；每个观察者独立连续编号，隐藏事件不造成序号缺口 |
+| HostTranscript | HostTranscript | Host 已接受的准备、库存、概念选择、交接和战斗意图操作；用于导出/导入后重建 Host 会话 | 全量操作载荷可能包含角色/装备 Profile、技能个体等私有信息；不是只读观战投影，也不等同于 Kernel ReplayLog；当前保存在会话内存，按需导出 |
+| ResourceWorld ExecutionEvent | ExecutionEventStream | 单次 Execution 的过程观察、步骤检查和状态展示 | 每次 Execution 自己编号；SchemaVersion 当前为 10；观察者异常被记录而不改变事件发布结果；不是持久化事件源，也不是世界提交账本 |
+| ResourceWorld CommitEnvelope / WorldCommitRecord | World | 一次成功 Primitive Transition 的提交身份、事实、变更区/队列/通道和提交后版本 | World 内部追加账目；最多保留最近 256 个 envelope，并另存 Last；不是完整无限事件历史，不提供回滚/恢复 |
+| ResourceWorld CommitFaultRecord | World | 提交在 Validate/Apply/Publish 等阶段发生故障的诊断与进度 | 与成功提交分开记录；RequiresRecovery=true，World 进入 faulted 状态并拒绝普通后续提交，不承诺自动回滚 |
+
+HostTranscript 导入流程在新的 LocalDuelService/库存副本中预检：从当前库存重建转录起点，逐条重放已接受操作，经 Authority 正常命令路径验证，最终比较 Kernel digest；只有成功后才 ResumePersistence 并接管活动会话。失败候选不会替换活动会话或活动转录。
+
+HostReadOnlyReplayExporter 只调用 AuthoritySession.ExportProjectedReplay(viewer)，并附加规则/准备协议上下文；它不导出 Kernel ReplayLog，也不把 HostTranscript 操作载荷混入观战输出。HostTranscriptDto 是导入/导出完整命令转录，应按有权限的会话工件处理，不能误当作公开回放 DTO。
+
+ResourceWorld 的 CommitId 是 WorldIncarnationId 内的提交编号，WorldVersion 是提交后的世界版本，不是时间戳；WorldResourceSnapshot 是提交后当前状态快照，不支持按全局事件序号查询历史。ExecutionEvent.Sequence 是单次 Execution 内的观察序号。三者不能混用。
+
+### A6. 关键聚合状态所有权、写入口和提交点
+
+| 聚合/组件 | 唯一权威可变状态 | 主要写入口/提交边界 | 快照/观察出口 |
+|---|---|---|---|
+| LocalDuelService | 活动 Authority/Preparation 会话引用、概念、活动席位、Host 生命周期协调 | 服务聚合锁内的 Host 用例；候选会话验证后 AdoptSessionFrom | HostStateSnapshotter、只读回放导出 |
+| PlayerCharacterCollectionStore 及子库存 | 角色、装配、技能、武器、防具库存及其引用 | 子库存命令；跨库存用例以 Save/SavePendingChanges 做单档案提交 | Host DTO、PersistedDocument |
+| PreparationSession | 准备编成、部署、阵位、技能库存视图、角色/装备 Profile 注册、锁定/协议节点、Preparation Revision | Preparation 命令；多层 Host 命令使用同会话 Checkpoint/RestoreCheckpoint | PreparationSession.Views 投影；Compile 生成 AuthoritySetup |
+| AuthoritySession | 权威协调、生命周期、公开 Revision、初始/隔离视图、域和投影的协调关系 | Authority 命令；Kernel 命令与 AuthorityDomainStore 的 fork/commit 边界 | ViewerScope 视图、ProjectedEvent、ProjectedReplay |
+| KernelMatch | MatchState、确定性 RNG、已接受命令、Kernel 事件、Kernel Revision | Run：克隆 MatchState/RNG → 命令执行 → beforeCommit → 替换状态并追加事件 | State、Events、ReplayLog/摘要 |
+| AuthorityDomainStore | 确认态 CharacterDomain 集合与累计 GlobalTick；活动命令期间另有 staged fork 集合 | BeginTransaction 创建全量 fork；CommitTransaction 先验证完整集合再 AdoptFork；失败 AbortTransaction | ConfirmedDomains/ActiveDomains 只读字典视图 |
+| AuthorityProjector | 各 ViewerScope 投影事件流、已揭示武器身份和 Kernel→Viewer 序号映射 | 由 Authority 在 Kernel 提交后按事实声明投影 | 每个 Viewer 独立事件流、EventsAfter、ProjectedReplay |
+| World | Zone/Workbench/MovementChannel 资源状态、版本、提交账本、故障状态 | RunTransition：验证 → 资源修改 → 事实契约/参与者 Validate → Apply → Publish → 落账 → 通知 | WorldCommitRecord/CommitEnvelope、CommitFaultRecord、WorldResourceSnapshot |
+| Execution | 单次执行的阶段、待处理动作、锁/预留协作状态和步骤检查 | Execution 自身推进；资源实际变化通过 World.RunTransition | ExecutionEventStream（单次执行观察流） |
+
+**关键提交点和版本边界**
+
+- Preparation Revision 是准备聚合的乐观并发令牌，不是 CommandId，也不提供响应丢失后的结果重放。
+- Kernel Revision 在已接受命令的 Run 提交时推进；命令拒绝不改变状态、Revision 或事件日志。
+- Authority PublicRevision 属于对外权威视图版本，不与 Kernel Revision 或 Preparation Revision 等同。
+- CharacterDomain fork/adopt 由 AuthorityDomainStore 管理；KernelMatch 的命令状态由 KernelMatch 自己克隆提交。二者通过 Authority 的命令边界协调，不由 Host 直接写入内部状态。
+- World CommitId、WorldVersion、ExecutionEvent.Sequence 分别属于 World 提交身份、World 状态版本、单次 Execution 观察序号。
+- 快照只代表其明确捕获时点；Host DTO、Preparation View、ProjectedReplay、WorldResourceSnapshot 均不是可写回的第二份权威状态。
+
+### 阶段 A 验收
+
+- [x] A1 项目依赖矩阵核验。
+- [x] A2 后端工厂创建与组合根核验。
+- [x] A3 Preparation 到 Kernel 的真实创建链核验。
+- [x] A4 库存聚合、归档提交和失败恢复核验；修复档案保护静默写入缺口。
+- [x] A5 Replay/Transcript/Projection/ExecutionEvent/World Commit 语义分类。
+- [x] A6 关键聚合状态所有权、写入口、快照和提交点。
+
+**阶段 A 已完成基线验收。** B 阶段 Authority/V3Integration 解耦已实施。下一步进入阶段 C：Host 会话协调与用例边界收敛。按纲领先做调用图与职责归类，再以一个有明确边界的切片提取查询投影/DTO/格式验证或会话生命周期协调；不为拆文件而拆文件。
+
+**验证限制：** 本地没有 .NET SDK（dotnet --info 返回 dotnet: command not found）。本轮测试已补充但未实际运行，不标记为通过；未等待 CI。

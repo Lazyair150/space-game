@@ -220,3 +220,13 @@ Kernel / Contracts / Characters -X→ Host / V3Integration
 A1–A3 已完成；A4（PlayerCharacterCollectionStore 提交/恢复链）、A5（Replay/Transcript/Domain Event/ResourceWorld 记录语义）、A6（关键聚合状态所有权、写入口和提交点）仍未完成。不要将阶段 A 整体标记为完成。
 
 本轮本地没有 .NET SDK（dotnet --info 返回 dotnet: command not found），未实际运行构建或测试，也未等待 CI。测试代码和架构门禁已添加，但执行状态仍是“未运行”。
+
+## 11. A4–A6 基线核验结论（2026-12-28）
+
+- **A4 库存聚合：** PlayerCharacterCollectionStore 协调角色身份、角色装配、席位技能、武器、防具子库存；子库存各自拥有唯一运行时状态，Store 负责跨库存引用验证和完整档案序列化。当前 schema 11，支持 schema 4–10 迁移。单项更新由子库存回滚，跨层创建/装配用例以 PreparationSession.Checkpoint + SavePendingChanges 形成单次档案提交。
+- **A4 缺陷修复：** 原先 _archivePreserved 检查不完整，部分 persist:false 暂存写入口可以改变内存，而 Save 静默跳过受保护档案。现增加统一 EnsureArchiveEditable，在所有业务写入口和 SavePendingChanges 前拒绝，抛 HostConflictException；直接 Create 的持久化失败也恢复内存记录。ArchiveProtectionTests 扩展覆盖暂存创建、统一提交和删除入口。
+- **A5 回放语义：** Kernel ReplayLog 是含隐藏初始配置/命令的内部权威重建输入；Authority ProjectedReplay 是经过每个 ViewerScope 独立过滤的只读观战投影；HostTranscript 是完整 Host 已接受命令转录，用于隔离候选会话重建和 digest 验证；ResourceWorld ExecutionEvent 是单次执行观察流；World CommitEnvelope/Record 是有界成功提交账目，CommitFaultRecord 是需要恢复的故障诊断。它们不是同一种日志。
+- **A6 状态所有权：** 已在行动纲领第11节列出 LocalDuelService、库存 Store/子库存、PreparationSession、AuthoritySession、KernelMatch、AuthorityDomainStore、AuthorityProjector、World、Execution 的权威状态与提交/快照边界。
+- **阶段 A：** A1–A6 均已核验；阶段 A 基线验收完成。B 阶段适配器解耦已实施。
+- **验证：** 当前环境无 .NET SDK，本轮 build/test 未实际运行；未等待 CI。测试代码已扩展，执行状态仍为“未运行”。
+- **下一阶段：** 阶段 C，Host 会话协调与用例边界收敛。

@@ -564,3 +564,11 @@
 - **处理：** 移除 Authority→V3Integration 项目引用和直接类型使用；AuthoritySetup 接收中立工厂端口；PreparationSession 将注入工厂带入编译配置；Host Program 注册真实 V3 工厂；LocalDuelLoop/LocalDuelService/HostFixtureFactory 仅传递端口。增加架构依赖门禁和工厂注入测试。
 - **结果：** 生产依赖方向已收敛为 Host→V3Integration→Characters/ResourceWorld，Authority→Characters Ports。没有搬移 V3 类型，没有改变资源域事务与战斗行为。
 - **遗留：** A4–A6 基线核验未完成；本地缺少 .NET SDK，测试未实际运行。该问题标记为代码已修改、静态检查待最终构建/测试，不标记为运行验证通过。
+
+### 架构/持久化问题：受保护档案仍可被部分暂存入口静默修改（2026-12-28）
+
+- **原问题：** _archivePreserved 只在部分 Store 写入口检查；Create（包括 persist:false）、TransferOwner、SaveLoadout、ClearLoadout、SavePendingChanges 等路径未统一检查。Save 在 _archivePreserved 时直接返回，因此部分调用会修改内存却不落盘。
+- **影响：** 当前进程内存库存可能与保留的原始档案分叉；Host 用例可能误把未持久化的暂存修改视为成功。
+- **修复：** 在 PlayerCharacterCollectionStore 增加统一 EnsureArchiveEditable；所有业务写入口和 SavePendingChanges 在修改前执行，受保护状态抛 HostConflictException。直接 Create 的持久化失败也回滚新建记录。
+- **测试：** 扩展 ArchiveProtectionTests，覆盖 persist:false 暂存创建、SavePendingChanges、武器/防具 persist:false 创建/删除、技能删除，以及原始档案保持不变。测试已写入，尚未运行。
+- **状态：** 代码与测试已修改；因本地缺少 .NET SDK，待可运行环境完成 build/test，不标记为验证通过。

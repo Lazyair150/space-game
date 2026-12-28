@@ -1005,3 +1005,15 @@
 - A1–A3 已核验；A4–A6 仍待完成，阶段 A 整体尚未验收。
 - 本地 dotnet --info 返回 dotnet: command not found，未运行 build/test；未触发或等待 CI。测试未宣称通过。
 - 本轮代码、测试和架构文档将合并为一个提交。
+
+## A4–A6 基线核验与档案保护修复（2026-12-28）
+
+- 刷新基线：b6849312c9921146a8baa538662b4b8999246d17。
+- A4 核验 PlayerCharacterCollectionStore schema 11、schema 4–10 迁移、跨库存引用验证、只读档案保护、Save/SavePendingChanges、原子临时文件替换、子库存回滚和 Host 多层事务编排。
+- 发现受保护档案检查不完整：部分业务写入口可以先改内存，随后 Save 因 _archivePreserved 静默返回。补充统一 EnsureArchiveEditable；角色创建（含 persist:false）、席位转移、装备/技能写入口、装配保存/清除和 SavePendingChanges 均在写入前拒绝。直接 Create 的持久化失败增加内存回滚。
+- 扩展 ArchiveProtectionTests：覆盖 persist:false 暂存创建、统一提交、装备创建/删除、技能删除；保留原档案字节不变断言。
+- A5 分类 Kernel ReplayLog、Authority ProjectedReplay、HostTranscript、ResourceWorld ExecutionEvent、World CommitEnvelope/WorldCommitRecord、CommitFaultRecord 的权威范围、隐私、生命周期和限制。
+- A6 记录 LocalDuelService、PlayerCharacterCollectionStore 子库存、PreparationSession、AuthoritySession、KernelMatch、AuthorityDomainStore、AuthorityProjector、World、Execution 的状态所有权和写入/提交/快照边界，详见行动纲领第11节。
+- 阶段 A（A1–A6）基线验收完成；B 阶段适配器解耦已完成。下一阶段进入 C：Host 会话协调与用例边界收敛。
+- 本地 dotnet --info 返回 dotnet: command not found，未实际运行 build/test；未等待 CI。测试未宣称通过。
+- 本轮代码、测试和架构文档合并为一个提交。

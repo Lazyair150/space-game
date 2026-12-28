@@ -33,6 +33,8 @@ public sealed class ArchiveProtectionTests
 
             // 只读保护属于业务冲突（可解释、可重试），不是内部故障。
             Assert.Throws<HostConflictException>(() => store.Create(owner, pack.Roles[0].Id, null));
+            Assert.Throws<HostConflictException>(() => store.Create(owner, pack.Roles[0].Id, null, persist: false));
+            Assert.Throws<HostConflictException>(() => store.SavePendingChanges());
             Assert.Throws<HostConflictException>(() => store.TransferOwner(owner, PlayerSide.Player1, character.CharacterInstanceId));
             Assert.Throws<HostConflictException>(() => store.PrepareLoadout(owner, selection));
             Assert.Throws<HostConflictException>(() => store.SaveLoadout(owner, selection));
@@ -41,6 +43,11 @@ public sealed class ArchiveProtectionTests
             Assert.Throws<HostConflictException>(() => store.CreateWeaponInstance(owner, pack.Weapons[0].Id));
             Assert.Throws<HostConflictException>(() => store.CreateArmorInstance(owner, pack.ArmorLibrary[0].Id));
             Assert.Throws<HostConflictException>(() => store.SaveSkillInventory(owner, store.GetSkillInventory(owner)));
+            Assert.Throws<HostConflictException>(() => store.CreateWeaponInstance(owner, pack.Weapons[0].Id, persist: false));
+            Assert.Throws<HostConflictException>(() => store.CreateArmorInstance(owner, pack.ArmorLibrary[0].Id, persist: false));
+            Assert.Throws<HostConflictException>(() => store.RemoveWeaponInstance(owner, new WeaponInstanceId("weapon:missing"), persist: false));
+            Assert.Throws<HostConflictException>(() => store.RemoveArmorInstance(owner, new ArmorInstanceId("armor:missing"), persist: false));
+            Assert.Throws<HostConflictException>(() => store.RemoveSkillInstance(owner, store.GetSkillInventory(owner).Instances[0].Id));
             // 原档案未被改写。
             Assert.Equal("{\"schemaVersion\":999,\"characters\":[]}", File.ReadAllText(path));
             Assert.NotNull(other);
