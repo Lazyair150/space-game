@@ -401,6 +401,66 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Different_channels_share_their_layer_pool_in_packet_order_without_changing_pool_totals()
+    {
+        var physicalPacket = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Strike, 11250),
+            new DamagePacketComponent(CombatChannel.Slash, 11250),
+        ],
+        healing: 0);
+        var physicalDefense = Defense(
+            physical: 1,
+            magic: 0,
+            (CombatChannel.Strike, 15000),
+            (CombatChannel.Slash, 15000));
+
+        var physicalForward = DamageSettlement.Resolve(physicalPacket, physicalDefense);
+        var physicalReverse = DamageSettlement.Resolve(
+            new DamagePacket(physicalPacket.Components.Reverse(), healing: 0),
+            physicalDefense);
+
+        // Each channel consumes 7500 fixed units. The first spends 7500 armor;
+        // the second spends the remaining 2500 and overflows by 5000.
+        Assert.Equal(10000L, physicalForward.PhysicalArmorSpentFixed);
+        Assert.Equal(5000L, physicalForward.HpLossFixed);
+        Assert.Equal([7500L, 2500L], physicalForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).ToArray());
+        Assert.Equal([0L, 5000L], physicalForward.Outcomes.Select(outcome => outcome.OverflowFixed).ToArray());
+        Assert.Equal(physicalForward.PhysicalArmorSpentFixed, physicalReverse.PhysicalArmorSpentFixed);
+        Assert.Equal(physicalForward.HpLossFixed, physicalReverse.HpLossFixed);
+        Assert.Equal(
+            physicalForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).Reverse(),
+            physicalReverse.Outcomes.Select(outcome => outcome.ArmorSpentFixed));
+
+        var magicPacket = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Fire, 11250),
+            new DamagePacketComponent(CombatChannel.Water, 11250),
+        ],
+        healing: 0);
+        var magicDefense = Defense(
+            physical: 0,
+            magic: 1,
+            (CombatChannel.Fire, 15000),
+            (CombatChannel.Water, 15000));
+
+        var magicForward = DamageSettlement.Resolve(magicPacket, magicDefense);
+        var magicReverse = DamageSettlement.Resolve(
+            new DamagePacket(magicPacket.Components.Reverse(), healing: 0),
+            magicDefense);
+
+        Assert.Equal(10000L, magicForward.MagicArmorSpentFixed);
+        Assert.Equal(5000L, magicForward.HpLossFixed);
+        Assert.Equal([7500L, 2500L], magicForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).ToArray());
+        Assert.Equal([0L, 5000L], magicForward.Outcomes.Select(outcome => outcome.OverflowFixed).ToArray());
+        Assert.Equal(magicForward.MagicArmorSpentFixed, magicReverse.MagicArmorSpentFixed);
+        Assert.Equal(magicForward.HpLossFixed, magicReverse.HpLossFixed);
+        Assert.Equal(
+            magicForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).Reverse(),
+            magicReverse.Outcomes.Select(outcome => outcome.ArmorSpentFixed));
+    }
+
+    [Fact]
     public void Healing_and_channel_less_damage_bypass_armor_and_kc()
     {
         var heal = ResolveEffects(

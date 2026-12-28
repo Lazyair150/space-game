@@ -488,6 +488,9 @@ internal static class DamageSettlement
         long magicSpent = 0;
         long hpLoss = 0;
 
+        // Channel-level resistance rounding is precomputed above, but armor is still
+        // consumed in the packet's original component order. Components that share a layer
+        // therefore compete for the same remaining pool in a deterministic, authored order.
         for (var componentIndex = 0; componentIndex < packet.Components.Count; componentIndex++)
         {
             var component = packet.Components[componentIndex];
