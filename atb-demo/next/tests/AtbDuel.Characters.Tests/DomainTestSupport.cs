@@ -260,8 +260,11 @@ internal sealed class FakeBackendFactory : ICharacterDomainBackendFactory
 {
     public FakeDomainBackend? Last { get; private set; }
 
+    public CharacterDomainBackendSpec? LastSpec { get; private set; }
+
     public ICharacterDomainBackend Create(CharacterDomainBackendSpec spec)
     {
+        LastSpec = spec;
         Last = new FakeDomainBackend(spec);
         return Last;
     }

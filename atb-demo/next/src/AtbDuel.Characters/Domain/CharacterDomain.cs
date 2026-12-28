@@ -182,10 +182,14 @@ public sealed class CharacterDomain : IDisposable
     {
         ArgumentNullException.ThrowIfNull(setup);
         ArgumentNullException.ThrowIfNull(factory);
-        ValidateSetup(setup);
-        var backend = factory.Create(new CharacterDomainBackendSpec(setup.Shapes, setup))
+        // Freeze the complete configuration graph before validation and before handing
+        // it to an injected backend factory. Factories/backends may retain the spec for
+        // later fork reconstruction, so they must never receive caller-owned collections.
+        var frozenSetup = FreezeSetup(setup);
+        ValidateSetup(frozenSetup);
+        var backend = factory.Create(new CharacterDomainBackendSpec(frozenSetup.Shapes, frozenSetup))
                       ?? throw new InvalidOperationException("Backend factory returned null.");
-        return new CharacterDomain(setup, backend, lifecycle ?? StatelessOrderLifecyclePolicy.Instance);
+        return new CharacterDomain(frozenSetup, backend, lifecycle ?? StatelessOrderLifecyclePolicy.Instance);
     }
 
     /// <summary>
@@ -940,6 +944,48 @@ public sealed class CharacterDomain : IDisposable
         => _events.Add(causeEventId is int cause ? domainEvent with { CauseEventId = cause } : domainEvent);
 
     private int NextEventSequence() => ++_eventSequence;
+
+    private static CharacterDomainSetup FreezeSetup(CharacterDomainSetup setup)
+    {
+        var role = setup.Role;
+        var world = role.World is null
+            ? null
+            : role.World with
+            {
+                Workbench = role.World.Workbench with
+                {
+                    MainShapes = FreezeList(role.World.Workbench.MainShapes),
+                    ExtraShapes = FreezeList(role.World.Workbench.ExtraShapes),
+                    AcceptedLiquids = FreezeList(role.World.Workbench.AcceptedLiquids),
+                },
+            };
+        var defaults = role.Defaults is null
+            ? null
+            : role.Defaults with
+            {
+                ProducerIds = FreezeList(role.Defaults.ProducerIds),
+                ArmorIds = role.Defaults.ArmorIds is null ? null : FreezeList(role.Defaults.ArmorIds),
+            };
+        var frozenRole = role with
+        {
+            WeaponCategories = FreezeList(role.WeaponCategories),
+            ChannelResistanceBasisPoints = role.ChannelResistanceBasisPoints is null
+                ? null
+                : FreezeList(role.ChannelResistanceBasisPoints),
+            World = world,
+            Defaults = defaults,
+        };
+
+        return setup with
+        {
+            Role = frozenRole,
+            ResourceAcceptedLiquids = FreezeList(setup.ResourceAcceptedLiquids),
+            InitialJars = setup.InitialJars is null ? null : FreezeList(setup.InitialJars),
+        };
+    }
+
+    private static IReadOnlyList<T> FreezeList<T>(IReadOnlyList<T>? values)
+        => values is null ? null! : Array.AsReadOnly(values.ToArray());
 
     private static void ValidateSetup(CharacterDomainSetup setup)
     {

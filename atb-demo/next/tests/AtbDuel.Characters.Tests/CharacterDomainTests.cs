@@ -522,4 +522,70 @@ public sealed class CharacterDomainTests
         Assert.Throws<ArgumentOutOfRangeException>(() => domainB.OnWorldTickEnd(3));
         Assert.Equal(3, domainB.LastWorldTick);
     }
+
+    [Fact]
+    public void Create_freezes_setup_and_nested_role_configuration_before_backend_factory_receives_it()
+    {
+        var accepted = new List<LiquidKind> { LiquidKind.Yin, LiquidKind.Yang };
+        var initialJars = new List<CharacterInitialJar>
+        {
+            new(DomainFixtures.Wood, LiquidKind.Yin),
+        };
+        var weaponCategories = new List<string> { "blade" };
+        var resistances = Enumerable.Repeat(10_000, DamageChannelRules.MaxChannelCount).ToList();
+        var producerIds = new List<string> { "prod-default" };
+        var armorIds = new List<string> { "armor-default" };
+        var mainShapes = new List<ShapeId> { DomainFixtures.Wood };
+        var extraShapes = new List<ShapeId> { DomainFixtures.Fire };
+        var workbenchLiquids = new List<LiquidKind> { LiquidKind.Yin, LiquidKind.Yang };
+        var role = DomainFixtures.Role() with
+        {
+            WeaponCategories = weaponCategories,
+            ChannelResistanceBasisPoints = resistances,
+            Defaults = new RoleConstructDefaults(producerIds, "wb-default", "weapon-a", "weapon-b", armorIds),
+            World = DomainFixtures.Role().World! with
+            {
+                Workbench = DomainFixtures.Workbench() with
+                {
+                    MainShapes = mainShapes,
+                    ExtraShapes = extraShapes,
+                    AcceptedLiquids = workbenchLiquids,
+                },
+            },
+        };
+        var setup = DomainFixtures.Setup(role: role, accepted: accepted, initialJars: initialJars);
+        var factory = new FakeBackendFactory();
+
+        using var domain = CharacterDomain.Create(setup, factory);
+
+        accepted.Clear();
+        initialJars.Clear();
+        weaponCategories[0] = "mutated";
+        resistances[0] = 99;
+        producerIds.Clear();
+        armorIds[0] = "mutated-armor";
+        mainShapes.Clear();
+        extraShapes[0] = new ShapeId("mutated-shape");
+        workbenchLiquids.Clear();
+
+        var captured = Assert.IsType<CharacterDomainBackendSpec>(factory.LastSpec);
+        Assert.NotSame(setup, captured.Setup);
+        Assert.Same(domain.Role, captured.Setup.Role);
+        Assert.Equal([LiquidKind.Yin, LiquidKind.Yang], captured.Setup.ResourceAcceptedLiquids);
+        Assert.Single(captured.Setup.InitialJars!);
+        Assert.Equal("blade", Assert.Single(domain.Role.WeaponCategories));
+        Assert.Equal(10_000, domain.Role.ChannelResistanceBasisPoints![0]);
+        Assert.Equal("prod-default", Assert.Single(domain.Role.Defaults!.ProducerIds));
+        Assert.Equal("armor-default", Assert.Single(domain.Role.Defaults.ArmorIds!));
+        Assert.Equal(DomainFixtures.Wood, Assert.Single(domain.Role.World!.Workbench.MainShapes));
+        Assert.Equal(DomainFixtures.Fire, Assert.Single(domain.Role.World.Workbench.ExtraShapes));
+        Assert.Equal([LiquidKind.Yin, LiquidKind.Yang], domain.Role.World.Workbench.AcceptedLiquids);
+
+        Assert.True(((IList<LiquidKind>)captured.Setup.ResourceAcceptedLiquids).IsReadOnly);
+        Assert.True(((IList<CharacterInitialJar>)captured.Setup.InitialJars!).IsReadOnly);
+        Assert.True(((IList<string>)domain.Role.WeaponCategories).IsReadOnly);
+        Assert.True(((IList<int>)domain.Role.ChannelResistanceBasisPoints!).IsReadOnly);
+        Assert.True(((IList<ShapeId>)domain.Role.World.Workbench.MainShapes).IsReadOnly);
+        Assert.True(((IList<LiquidKind>)domain.Role.World.Workbench.AcceptedLiquids).IsReadOnly);
+    }
 }

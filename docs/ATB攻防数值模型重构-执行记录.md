@@ -808,3 +808,13 @@
 - 已静态检查 Authority 编译器转换、KernelMatch.Create 快照和 Replay 初始配置来源。
 - 本轮没有新增测试；现有相关测试未实际运行。当前环境没有可用 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
 - 本轮唯一提交仅更新两份审查文档，提交后 HEAD 以分支当前值为准。
+
+
+## 第五十三轮：冻结角色资源域创建配置及后端工厂输入
+
+- 起点 HEAD：`10c8c0ffaf07c10fe373b4b1fdb0894b76f2f457`。
+- 生产修复：`CharacterDomain.Create` 先对 `CharacterDomainSetup` 做深度配置快照，再验证并将同一快照交给后端工厂和资源域实例；冻结资源域初始液性/JAR 集合，以及角色模板武器类别、通道抗性、默认装配 ID、内嵌工作台形状与液性集合。
+- 回归测试：`CharacterDomainTests.Create_freezes_setup_and_nested_role_configuration_before_backend_factory_receives_it`。
+- 未改变防具装备关系与个体 Profile 的显式运行时编辑语义；未将可变装备槽冻结。
+- 当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+- 本轮唯一提交；提交后 HEAD 以分支当前值为准。

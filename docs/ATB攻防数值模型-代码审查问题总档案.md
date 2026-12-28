@@ -328,3 +328,20 @@
 - **测试：** 本轮为跨层源码审查，没有新增回归测试；现有相关冻结测试仍未实际运行。
 - **验证状态：** 已静态检查编译器转换、KernelMatch.Create 的快照步骤及 Replay 初始配置来源。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
 - **后续审查方向：** 转向 AuthorityUnitSetup 中角色模板、CharacterDomainSetup、RoleInstance、ArmorEquipment 及后端工厂接收配置的生命周期；重点确认资源域创建后哪些嵌套集合会被延迟读取，而非把本轮“Authority → Kernel 编译链路无别名”扩大到资源域。
+
+
+## 第五十三轮：冻结角色资源域创建配置及后端工厂输入
+
+- 重新 fetch 分支并确认审查起点 HEAD 为 `10c8c0ffaf07c10fe373b4b1fdb0894b76f2f457`。
+- 沿 CharacterDomain.Create → CharacterDomainBackendSpec → 后端工厂 → V3DomainBackend._spec → CreateForkCore 检查配置生命周期。发现 CharacterDomain.Create 原样保留调用方传入的 CharacterDomainSetup，并将同一对象交给可注入工厂；setup 中的 ResourceAcceptedLiquids、InitialJars，以及 RoleCoreDefinition 的 WeaponCategories、ChannelResistanceBasisPoints、RoleConstructDefaults 集合、角色内嵌 Workbench 的形状/液性集合均可被调用方持有并修改。V3 后端将 spec 保存到 _spec，事务分叉会在未来再次读取该配置，形成创建后配置漂移。
+- 在 CharacterDomain.Create 的验证与工厂调用之前增加 FreezeSetup：冻结 setup 的外层集合，并深度复制角色模板中实际嵌套的可变集合；工厂收到的 CharacterDomainBackendSpec 与 CharacterDomain 自身统一持有该冻结快照。标量 RoleWorld/Producer 数据及不可变 ShapeCatalog 不做多余包装。
+- 新增 `Create_freezes_setup_and_nested_role_configuration_before_backend_factory_receives_it`，覆盖调用方在创建后修改初始资源液性、初始 JAR、角色武器类别、通道抗性、默认生产器/防具 ID，以及角色内嵌工作台形状和液性集合；验证 Domain 与工厂持有同一份冻结配置，来源修改不再影响，并检查公开集合只读。
+- 本轮未发现需要改写 ArmorEquipment/ArmorInstance 的运行时关系语义：ArmorEquipment 是指向独立 ArmorInstance 的穿戴关系，ArmorInstance.UpdateProfile 是显式运行时个体编辑入口；ArmorComposition 在每次求值时读取当前 Profile 并返回独立只读防御快照。它不同于资源域创建时应冻结的配置输入。本轮也未将可变装备槽状态误冻结为模板配置。
+- 角色资源域路径中没有名为 RoleInstance 的运行时类型；持久化角色个体为 CharacterInstance，其 Profile 与角色资源域创建快照属于不同边界，后续可独立审查其验证/保存生命周期。
+- 下一轮继续检查 CharacterDomain 的 CreateProducer/CreateWorkbench/CreateOrder 输入定义是否在创建模块个体时冻结嵌套集合，以及后端接口在安装/预览/执行时是否延迟读取调用方仍可修改的定义。
+ 
+### 验证状态
+
+- 已完成 CharacterDomain.Create、CharacterDomainSetup、RoleCoreDefinition 嵌套集合、CharacterDomainBackendSpec、V3DomainBackend._spec 和事务分叉配置读取链路的静态审查。
+- 新增 Characters.Tests 回归测试；当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI，不宣称测试通过。
+- 本轮唯一提交同时包含生产代码、测试与本档案更新；提交后 HEAD 以分支当前值为准。
