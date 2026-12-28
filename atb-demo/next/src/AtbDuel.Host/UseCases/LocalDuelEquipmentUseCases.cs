@@ -31,6 +31,17 @@ internal static class LocalDuelEquipmentUseCases
         RequireRevision(session, request.Revision);
         var owner = activeSeat();
         var instance = collection.CreateWeaponInstance(owner, request.DefinitionId);
+        var checkpoint = session.CaptureCheckpoint();
+        try
+        {
+            session.RegisterWeaponProfile(owner, instance.Id.Value, instance.Definition, instance.Profile);
+        }
+        catch
+        {
+            collection.RemoveWeaponInstance(owner, instance.Id);
+            session.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordWeaponCreate(owner, instance);
         return snapshot();
@@ -46,9 +57,19 @@ internal static class LocalDuelEquipmentUseCases
         if (!collection.GetWeaponInventory(owner).TryGet(id, out var existing))
             throw new InvalidOperationException("The target weapon does not belong to the active player's inventory.");
         var previousProfile = existing.Profile;
-        var updated = collection.UpdateWeaponProfile(owner, id, request.Profile
-            ?? throw new ArgumentException("A weapon individual profile is required.", nameof(request)));
-        session.RegisterWeaponProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
+        var checkpoint = session.CaptureCheckpoint();
+        session.RegisterWeaponProfile(owner, existing.Id.Value, existing.Definition,
+            request.Profile ?? throw new ArgumentException("A weapon individual profile is required.", nameof(request)));
+        WeaponInstance updated;
+        try
+        {
+            updated = collection.UpdateWeaponProfile(owner, id, request.Profile!);
+        }
+        catch
+        {
+            session.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordWeaponProfileUpdate(owner, updated.Id.Value, previousProfile, updated.Profile);
         return snapshot();
@@ -63,7 +84,17 @@ internal static class LocalDuelEquipmentUseCases
         var id = new WeaponInstanceId(request.WeaponInstanceId);
         if (!collection.GetWeaponInventory(owner).TryGet(id, out var instance))
             throw new InvalidOperationException("The selected weapon individual is not held by the active player's inventory.");
-        collection.RemoveWeaponInstance(owner, id);
+        var checkpoint = session.CaptureCheckpoint();
+        session.UnregisterWeaponProfile(owner, id.Value);
+        try
+        {
+            collection.RemoveWeaponInstance(owner, id);
+        }
+        catch
+        {
+            session.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordWeaponDelete(owner, instance);
         return snapshot();
@@ -76,7 +107,17 @@ internal static class LocalDuelEquipmentUseCases
         RequireRevision(session, request.Revision);
         var owner = activeSeat();
         var instance = collection.CreateArmorInstance(owner, request.DefinitionId);
-        session.RegisterArmorProfile(owner, instance.Id.Value, instance.Definition, instance.Profile);
+        var checkpoint = session.CaptureCheckpoint();
+        try
+        {
+            session.RegisterArmorProfile(owner, instance.Id.Value, instance.Definition, instance.Profile);
+        }
+        catch
+        {
+            collection.RemoveArmorInstance(owner, instance.Id);
+            session.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordArmorCreate(owner, instance);
         return snapshot();
@@ -92,9 +133,19 @@ internal static class LocalDuelEquipmentUseCases
         if (!collection.GetArmorInventory(owner).TryGet(id, out var existing))
             throw new InvalidOperationException("The target armor does not belong to the active player inventory.");
         var previous = existing.Profile;
-        var updated = collection.UpdateArmorProfile(owner, id, request.Profile
-            ?? throw new ArgumentException("Armor profile is required.", nameof(request)));
-        session.RegisterArmorProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
+        var checkpoint = session.CaptureCheckpoint();
+        session.RegisterArmorProfile(owner, existing.Id.Value, existing.Definition,
+            request.Profile ?? throw new ArgumentException("Armor profile is required.", nameof(request)));
+        ArmorInstance updated;
+        try
+        {
+            updated = collection.UpdateArmorProfile(owner, id, request.Profile!);
+        }
+        catch
+        {
+            session.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordArmorProfileUpdate(owner, updated.Id.Value, previous, updated.Profile);
         return snapshot();
@@ -109,8 +160,17 @@ internal static class LocalDuelEquipmentUseCases
         var id = new ArmorInstanceId(request.ArmorInstanceId);
         if (!collection.GetArmorInventory(owner).TryGet(id, out var instance))
             throw new InvalidOperationException("The selected armor is not held by the active player.");
-        collection.RemoveArmorInstance(owner, id);
+        var checkpoint = session.CaptureCheckpoint();
         session.UnregisterArmorProfile(owner, id.Value);
+        try
+        {
+            collection.RemoveArmorInstance(owner, id);
+        }
+        catch
+        {
+            session.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordArmorDelete(owner, instance);
         return snapshot();
@@ -131,8 +191,17 @@ internal static class LocalDuelEquipmentUseCases
         var library = collection.GetSkillInventory(owner);
         var instance = SkillInventoryFactory.CreateAdditionalInstance(definition, library);
         var updated = library.Add(instance);
-        collection.SaveSkillInventory(owner, updated);
+        var checkpoint = session.CaptureCheckpoint();
         session.RegisterSkillInventory(owner, updated);
+        try
+        {
+            collection.SaveSkillInventory(owner, updated);
+        }
+        catch
+        {
+            session.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordSkillCreate(owner, instance);
         return snapshot();
@@ -150,13 +219,21 @@ internal static class LocalDuelEquipmentUseCases
             || !session.ContainsSkillInstance(owner, request.SkillInstanceId))
             throw new InvalidOperationException("The selected skill scroll is not held by the active player's inventory and preparation state.");
 
-        // Persist the seat inventory first. If Authority rejects the removal, restore the instance.
-        collection.RemoveSkillInstance(owner, skillId);
+        // Authority is the first state transition. The collection store internally
+        // rolls back inventory, character installations, weapon slots and registry if
+        // its archive replacement fails; restore the Authority checkpoint as well.
+        var checkpoint = session.CaptureCheckpoint();
         var result = session.RemoveSkillInstance(owner, request.Revision!.Value, request.SkillInstanceId);
         if (!result.Accepted)
+            throw new InvalidOperationException($"Skill scroll removal was rejected: {result.Reject}");
+        try
         {
-            collection.SaveSkillInventory(owner, collection.GetSkillInventory(owner).Add(instance));
-            throw new InvalidOperationException($"Skill scroll removal was rejected after persistence: {result.Reject}");
+            collection.RemoveSkillInstance(owner, skillId);
+        }
+        catch
+        {
+            session.RestoreCheckpoint(checkpoint);
+            throw;
         }
 
         transcript.RecordSkillDelete(owner, instance);

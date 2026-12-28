@@ -349,6 +349,24 @@ public sealed partial class PreparationSession
         _armorProfiles[seatIndex][armorInstanceId] = new ArmorProfileRegistration(definition, profile.Validate(definition));
     }
 
+    /// <summary>武器个体从席位库存删除时，释放该席位对其身份与定义的注册。</summary>
+    public bool UnregisterWeaponProfile(PlayerSide seat, string weaponInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(weaponInstanceId))
+            throw new ArgumentException("A weapon instance id is required for a profile.", nameof(weaponInstanceId));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Weapon profiles can only be removed while the seat is drafting.");
+        if (_compositions[seatIndex].Values.Any(composition =>
+            composition.CurrentWeaponInstanceId == weaponInstanceId
+            || composition.ReserveWeaponInstanceId == weaponInstanceId))
+        {
+            throw new InvalidOperationException(
+                $"Weapon instance '{weaponInstanceId}' cannot be unregistered while it is installed in a character composition.");
+        }
+        return _weaponProfiles[seatIndex].Remove(weaponInstanceId);
+    }
+
     /// <summary>防具个体从席位库存删除时，释放该席位对其身份与定义的注册。</summary>
     public bool UnregisterArmorProfile(PlayerSide seat, string armorInstanceId)
     {

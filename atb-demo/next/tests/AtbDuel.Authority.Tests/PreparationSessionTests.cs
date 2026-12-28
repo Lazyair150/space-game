@@ -1241,6 +1241,38 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Weapon_profile_registration_can_be_released_before_reusing_an_instance_identity()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 20261231UL);
+        var original = pack.Weapons[0];
+        var replacement = pack.Weapons.First(item => item.Id != original.Id);
+        const string instanceId = "weapon:deleted-and-recreated";
+
+        session.RegisterWeaponProfile(PlayerSide.Player0, instanceId, original, WeaponInstanceProfile.FromDefinition(original));
+        Assert.True(session.UnregisterWeaponProfile(PlayerSide.Player0, instanceId));
+        session.RegisterWeaponProfile(PlayerSide.Player0, instanceId, replacement, WeaponInstanceProfile.FromDefinition(replacement));
+    }
+
+    [Fact]
+    public void Weapon_profile_registration_cannot_be_released_while_the_individual_is_equipped()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 20261232UL);
+        var role = pack.Roles[0];
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        const string instanceId = "weapon:still-equipped";
+
+        session.RegisterWeaponProfile(PlayerSide.Player0, instanceId, weapon, WeaponInstanceProfile.FromDefinition(weapon));
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
+            role.Id, 0, weapon.Id, null,
+            CharacterInstanceId: "char-weapon-still-equipped",
+            CurrentWeaponInstanceId: instanceId)).Accepted);
+
+        Assert.Throws<InvalidOperationException>(() => session.UnregisterWeaponProfile(PlayerSide.Player0, instanceId));
+    }
+
+    [Fact]
     public void Armor_profile_registration_can_be_released_before_reusing_an_instance_identity()
     {
         var pack = Pack.Value;

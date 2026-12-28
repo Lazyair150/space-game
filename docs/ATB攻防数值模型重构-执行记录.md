@@ -923,3 +923,15 @@
 - 新增 Preparation_checkpoint_restores_composition_profiles_inventory_and_revision，覆盖角色技能装配、阵位、部署、Revision 和候选防具 Profile 注册恢复。
 - 未增加 Host 文件写入故障注入测试；Authority 测试已编写但未运行。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
 - 本轮代码、测试、问题总档案与执行记录合并为一个提交。
+
+## 第六十三轮：库存与 Authority 的技能/装备 Profile 变更顺序
+
+- 起点 HEAD：835b4f7ae04a02b5af5556fe01369f8fa42260e3。
+- 修复技能删除顺序：Authority 先接受移除，Host Store 再删除并保存；Store 失败时恢复 Authority checkpoint。避免旧补偿只恢复技能库存、却遗漏角色技能槽/武器技能槽/Registry 的问题。
+- 技能新增改为先暂存 Authority SkillLibrary，再持久化 Host 库存；失败时恢复 Authority。
+- 武器/防具 Profile 更新改为 Authority 先注册候选 Profile，Store 保存成功后才递增 Revision；失败恢复 Authority。
+- 武器/防具删除改为先注销 Authority Profile，再持久化库存删除；失败恢复 Authority。新增 UnregisterWeaponProfile，禁止注销仍装配中的武器个体。
+- 武器创建增加 Authority Profile 注册；注册失败时补偿删除新建武器。防具创建保留同样的补偿式处理。
+- 新增两项 Authority 测试，覆盖武器 Profile 身份复用及仍装配时禁止注销。Host 现有技能创建/删除 happy-path 测试已核对。
+- 本轮未建立 Host 文件写入故障注入；Authority 测试已编写但未运行。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+- 已知边界：武器/防具创建仍有先持久化库存、后注册 Authority Profile 的短暂非原子窗口；下轮应统一改为暂存候选并在一次 archive replace 中提交。

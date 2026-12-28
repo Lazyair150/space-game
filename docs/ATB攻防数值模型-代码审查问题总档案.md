@@ -468,3 +468,16 @@
 - 新增 Preparation_checkpoint_restores_composition_profiles_inventory_and_revision，覆盖清槽后的部署/阵位/技能装配/Revision 恢复，以及候选防具注册回滚。
 - 本轮未建立可控的 Host 文件写入故障注入；跨层持久化异常路径通过源码控制流审查，Authority checkpoint 有新增回归测试但尚未运行。后续仍需补充 Host 级 Save 失败测试，并继续审查其他会改变 Authority 再持久化的库存操作。
 - 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
+
+
+### 第六十三轮：库存与 Authority 的技能/装备 Profile 变更顺序
+
+- 发现删除技能的原流程先调用 Host Store 删除并持久化，再调用 Authority RemoveSkillInstance。若 Authority 拒绝，补偿代码只把 SkillInstance 加回库存，没有恢复 Store 已经清除的角色技能安装引用、武器技能槽和重建后的 SkillInstallationRegistry；失败请求可能改变归档装配。
+- 删除技能改为 Authority 先变更：先捕获 PreparationSession checkpoint，再调用 Authority RemoveSkillInstance；拒绝时 Host Store 完全不动。Authority 接受后才调用 Store 删除。Store 写盘失败时其内部恢复技能库存、所有角色组合、武器库存和原 Registry，Host 同时恢复 Authority checkpoint（含技能库存、组合和 Revision）。
+- 新增技能改为先在 Authority 暂存新 SkillLibrary，再调用 Host Store 持久化；写盘失败恢复 Authority checkpoint，避免归档失败但 Authority 已保留新技能。
+- 武器/防具 Profile 更新改为先在 Authority 注册候选 Profile，再调用具备内部回滚能力的 Store 更新；持久化失败时恢复 Authority checkpoint。Revision 只在两层都成功后递增。
+- 武器/防具删除改为先从 Authority 注销 Profile，再由 Store 删除并持久化；Store 删除失败恢复 Authority checkpoint。新增 Authority 的 UnregisterWeaponProfile，并阻止仍装配在角色当前/备用武器槽的武器个体注销；防具沿用已有的装配检查。
+- 武器个体创建现在也注册其 Profile；若 Authority 注册失败，通过 Store 删除新建个体进行补偿。
+- 新增两项 Authority 测试：武器 Profile 注销后可复用个体 ID；仍装配的武器 Profile 不可注销。Host 现有技能新增/删除 HTTP happy-path 测试继续覆盖正常路径。
+- 尚未实现 Host 归档写入故障注入测试；本轮异常恢复依赖 Store 已有的本地快照回滚实现和 Authority checkpoint，测试未实际运行。武器/防具新建仍是“先保存个体、再注册 Authority Profile”的补偿式两步流程，进程在两步之间突然终止仍可能留下未注册个体；这是下一轮待解决的原子提交边界。
+- 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
