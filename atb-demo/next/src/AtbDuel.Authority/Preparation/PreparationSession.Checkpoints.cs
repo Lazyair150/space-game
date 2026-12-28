@@ -12,19 +12,19 @@ public sealed partial class PreparationSession
 {
     public sealed class Checkpoint
     {
-        private readonly PreparationSession _owner;
-        private readonly Dictionary<string, Composition>[] _compositions;
-        private readonly string?[][] _deployments;
-        private readonly int?[][] _positions;
-        private readonly SkillLibrary[] _skillInventories;
-        private readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
-        private readonly Dictionary<string, WeaponInstanceProfile>[] _weaponProfiles;
-        private readonly Dictionary<string, ArmorProfileRegistration>[] _armorProfiles;
-        private readonly bool[] _locked;
-        private readonly PreparationNode _node;
-        private readonly long _revision;
+        internal readonly PreparationSession _owner;
+        internal readonly Dictionary<string, Composition>[] _compositions;
+        internal readonly string?[][] _deployments;
+        internal readonly int?[][] _positions;
+        internal readonly SkillLibrary[] _skillInventories;
+        internal readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
+        internal readonly Dictionary<string, WeaponInstanceProfile>[] _weaponProfiles;
+        internal readonly Dictionary<string, ArmorProfileRegistration>[] _armorProfiles;
+        internal readonly bool[] _locked;
+        internal readonly PreparationNode _node;
+        internal readonly long _revision;
 
-        private Checkpoint(PreparationSession owner)
+        internal Checkpoint(PreparationSession owner)
         {
             _owner = owner;
             _compositions = owner._compositions.Select(items => items.ToDictionary(
