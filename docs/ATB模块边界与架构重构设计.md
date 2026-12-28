@@ -245,3 +245,9 @@ A4–A6 的源码事实与状态所有权矩阵以《ATB架构重构行动方案
 - HostTranscript 是 Host 命令转录，不是观战事件流；Kernel ReplayLog 是内部权威重建输入；ProjectedReplay 是按观察者分类的公开投影。ResourceWorld ExecutionEvent 与 World CommitEnvelope 分别表示执行过程观察和世界原子提交事实。
 - KernelMatch、PreparationSession、AuthorityDomainStore、World 各自拥有独立的权威状态和提交边界；Host 只负责协调，不直接维护这些领域状态的镜像。
 - 阶段 A 已完成。后续阶段 C 应先收敛 LocalDuelService 的会话生命周期与用例依赖，不以 partial 文件数量或代码行数作为拆分目标。
+
+## 13. 阶段 C：只读回放导出委托边界（2026-12-28）
+
+LocalDuelService 不再直接组装只读回放 DTO。它在服务锁内取得活动 AuthoritySession、概念、HostTranscript、内容和当前 HostSessionState，委托 HostReadOnlyReplayExporter 生成导出。
+
+Exporter 只负责 ViewerScope 解析、阶段/准备轨迹和投影 DTO 组装；不持有服务锁、不保存活动状态、不写库存、不执行回放。AuthorityProjector 仍是事件可见性分类的唯一来源。该边界没有改变导出契约或信息分类。

@@ -267,64 +267,12 @@ public sealed class LocalDuelService : IDisposable
     {
         lock (_gate)
         {
-            var session = RequireBattleSession();
-            var viewer = HostStateSnapshotter.ResolveReplayViewer(CurrentState());
-            var phaseGraph = _concepts.PhaseGraph;
-            var protocol = _concepts.Protocol;
-            var phaseTrace = new List<string> { phaseGraph.InitialPhaseId };
-            var beginTransition = phaseGraph.Transitions.FirstOrDefault(edge => edge.FromPhaseId == phaseGraph.InitialPhaseId && edge.Trigger == PhaseTrigger.BeginBattle);
-            if (beginTransition is not null) phaseTrace.Add(beginTransition.ToPhaseId);
-            var finalPhase = session.GetView(viewer).Battle.Phase;
-            if (!string.Equals(phaseTrace[^1], finalPhase, StringComparison.Ordinal)) phaseTrace.Add(finalPhase);
-            var lockOperations = _transcript.Operations.Where(operation => operation.Op == "prep.lock").ToArray();
-            var preparationTrace = new List<string>();
-            if (lockOperations.Length > 0)
-            {
-                preparationTrace.Add(protocol.Initial.ToString());
-                var preparationNode = protocol.Initial;
-                foreach (var _ in lockOperations)
-                {
-                    var trigger = preparationNode == PreparationNode.PreparingPlayer0
-                        ? PreparationTrigger.LockPlayer0
-                        : PreparationTrigger.LockPlayer1;
-                    if (protocol.TryNext(preparationNode, trigger, out var nextNode))
-                    {
-                        preparationNode = nextNode;
-                        preparationTrace.Add(preparationNode.ToString());
-                    }
-                }
-                if (protocol.TryNext(preparationNode, PreparationTrigger.Compile, out var consumedNode))
-                    preparationTrace.Add(consumedNode.ToString());
-            }
-            var context = new HostReplayContextDto(
-                HostConceptCatalog.StateOf(_concepts),
-                session.ExportReplayConfigurationDigest(),
-                phaseTrace,
-                preparationTrace,
-                HostConceptCatalog.Descriptors,
-                phaseGraph.Id,
-                phaseGraph.Phases.Select(node => new HostReplayPhaseNodeDto(
-                    node.Id,
-                    node.Name,
-                    Enum.GetValues<PhaseCapability>()
-                        .Where(capability => capability != PhaseCapability.None && node.Capabilities.HasFlag(capability))
-                        .Select(capability => capability.ToString())
-                        .ToArray())).ToArray(),
-                phaseGraph.Transitions.Select(edge => new HostReplayPhaseTransitionDto(
-                    edge.FromPhaseId, edge.ToPhaseId, edge.Trigger.ToString())).ToArray(),
-                protocol.Id,
-                protocol.Nodes.Select(node => new HostReplayProtocolNodeDto(
-                    node.Id.ToString(),
-                    node.Capabilities.Select(capability => capability.ToString()).ToArray())).ToArray(),
-                protocol.Transitions.Select(edge => new HostReplayProtocolTransitionDto(
-                    edge.From.ToString(), edge.To.ToString(), edge.Trigger.ToString())).ToArray());
-            return new HostReplayExportDto(
-                "atb-duel.readonly-replay.v1",
-                true,
-                AtbDuelApi.Version,
-                _content.Document.ContentVersion,
-                session.ExportProjectedReplay(viewer),
-                context);
+            return HostReadOnlyReplayExporter.Export(
+                RequireBattleSession(),
+                _concepts,
+                _transcript,
+                _content,
+                CurrentState());
         }
     }
 

@@ -230,3 +230,10 @@ A1–A3 已完成；A4（PlayerCharacterCollectionStore 提交/恢复链）、A5
 - **阶段 A：** A1–A6 均已核验；阶段 A 基线验收完成。B 阶段适配器解耦已实施。
 - **验证：** 当前环境无 .NET SDK，本轮 build/test 未实际运行；未等待 CI。测试代码已扩展，执行状态仍为“未运行”。
 - **下一阶段：** 阶段 C，Host 会话协调与用例边界收敛。
+
+## 12. 阶段 C 首个切片状态（2026-12-28）
+
+- LocalDuelService.ExportReadOnlyReplay 已收敛为锁内获取活动 Authority 会话和 HostSessionState，再委托 HostReadOnlyReplayExporter 组装只读投影及 DTO。
+- 删除服务类中重复的 ViewerScope 解析、阶段/准备轨迹和 DTO 组装实现；投影仍唯一来自 AuthoritySession.ExportProjectedReplay(viewer)，不接触 Kernel 内部 ReplayLog 或 HostTranscript 私有载荷。
+- 此改动只移动纯组装职责，不移动 _gate、活动会话、概念、库存或转录所有权；属于行为等价的 Host 边界收敛。
+- 阶段 C 尚未完成；下一步继续审查 Reset/AdoptSessionFrom/ImportTranscript 与候选会话生命周期，不提前引入重复状态的 SessionCoordinator。

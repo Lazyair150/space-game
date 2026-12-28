@@ -581,3 +581,15 @@ ResourceWorld 的 CommitId 是 WorldIncarnationId 内的提交编号，WorldVers
 **阶段 A 已完成基线验收。** B 阶段 Authority/V3Integration 解耦已实施。下一步进入阶段 C：Host 会话协调与用例边界收敛。按纲领先做调用图与职责归类，再以一个有明确边界的切片提取查询投影/DTO/格式验证或会话生命周期协调；不为拆文件而拆文件。
 
 **验证限制：** 本地没有 .NET SDK（dotnet --info 返回 dotnet: command not found）。本轮测试已补充但未实际运行，不标记为通过；未等待 CI。
+
+## 12. 阶段 C 首个切片：只读回放导出边界收敛（2026-12-28）
+
+阶段 A 已验收后开始 C。先选取已有独立组件但尚未被调用的纯投影/DTO 组装边界，避免先引入新的会话状态所有者。
+
+- LocalDuelService.ExportReadOnlyReplay 之前在服务类内部重复实现 Viewer 解析、阶段轨迹/准备协议轨迹组装、概念描述映射和 HostReplayExportDto 构造。
+- HostReadOnlyReplayExporter 已承担相同的纯导出职责，并通过 AuthoritySession.ExportProjectedReplay(viewer) 获取经过 AuthorityProjector 过滤的观察者投影。
+- 本轮将 LocalDuelService 的方法收敛为：在服务锁内解析活动战斗会话并构造当前 HostSessionState，然后委托 HostReadOnlyReplayExporter.Export。
+- 不移动 _gate，不把会话或库存状态交给 exporter，不改变 ViewerScope 解析、投影字段、API/内容版本或回放 DTO 格式。
+- 该切片消除了两份并行的只读回放组装逻辑，明确 Host 服务负责串行化和提供状态，Exporter 负责纯投影/DTO 组装。
+
+**阶段 C 后续方向：** 继续梳理 LocalDuelService 中 Reset/AdoptSessionFrom/ImportTranscript/CreatePreparation 等会话生命周期职责，以及重复的 Transcript 重建逻辑；只有能明确证明不复制权威状态、并且有完整调用边界时才提取 SessionCoordinator。不要为缩短文件或制造接口而拆分。

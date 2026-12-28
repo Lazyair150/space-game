@@ -1017,3 +1017,10 @@
 - 阶段 A（A1–A6）基线验收完成；B 阶段适配器解耦已完成。下一阶段进入 C：Host 会话协调与用例边界收敛。
 - 本地 dotnet --info 返回 dotnet: command not found，未实际运行 build/test；未等待 CI。测试未宣称通过。
 - 本轮代码、测试和架构文档合并为一个提交。
+
+## 阶段 C 首个切片：只读回放导出职责收敛（2026-12-28）
+
+- 在 LocalDuelService 中定位到 ExportReadOnlyReplay 的完整 DTO 组装，与独立 HostReadOnlyReplayExporter 重复。
+- 将服务方法改为在服务锁内取得活动 AuthoritySession 和 CurrentState，再委托 HostReadOnlyReplayExporter.Export；Exporter 不接管锁或任何会话/库存状态。
+- 保持 ViewerScope 解析、Authority ProjectedReplay、阶段轨迹、准备协议轨迹和 DTO 格式不变；未接触 Kernel ReplayLog 或 HostTranscript 私有载荷。
+- 该切片为已有纯导出组件接通唯一调用路径，消除重复实现。未单独增加行为测试；当前环境无 .NET SDK，未运行 build/test，也未等待 CI。
