@@ -267,6 +267,30 @@ public sealed class ArmorAuthorityTests
         Assert.Equal(100000, outcome.ArmorSpentFixed);
         Assert.Equal(10000, outcome.OverflowFixed);
         Assert.True(outcome.BrokeArmor);
+
+        // The same public fact is projected without losing structured fixed-point outcomes
+        // for either player, the spectator, or the exported projected replay.
+        foreach (var viewer in Enum.GetValues<ViewerScope>())
+        {
+            var projected = session.GetEventsAfter(viewer, 0)
+                .Last(item => item.Kind == ProjectedEventKind.DamageDealt);
+            Assert.Equal(outcome, Assert.Single(projected.DamageOutcomes!));
+
+            var exported = session.ExportProjectedReplay(viewer);
+            var replayDamage = Assert.Single(exported.Events
+                .Where(item => item.Kind == ProjectedEventKind.DamageDealt));
+            Assert.Equal(outcome, Assert.Single(replayDamage.DamageOutcomes!));
+        }
+
+        // Structured outcomes are also part of the public JSON contract, not only an
+        // in-memory projection detail.
+        var spectatorReplay = session.ExportProjectedReplay(ViewerScope.Spectator);
+        var roundTripped = System.Text.Json.JsonSerializer.Deserialize<ProjectedReplay>(
+            AuthorityFixtures.Json(spectatorReplay));
+        Assert.NotNull(roundTripped);
+        var roundTrippedDamage = Assert.Single(roundTripped!.Events
+            .Where(item => item.Kind == ProjectedEventKind.DamageDealt));
+        Assert.Equal(outcome, Assert.Single(roundTrippedDamage.DamageOutcomes!));
     }
 
     [Fact]

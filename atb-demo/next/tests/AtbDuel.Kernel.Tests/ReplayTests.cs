@@ -132,6 +132,28 @@ public sealed class ReplayTests
     }
 
     [Fact]
+    public void Replay_recomputes_structured_damage_outcomes_identically()
+    {
+        var original = PlaySample();
+        var replay = KernelMatch.Replay(original.ExportReplay(), KernelRuleset.Baseline);
+        Assert.True(replay.Ok, replay.Failure?.ToString());
+
+        var originalDamage = original.Events.Select(entry => entry.Event)
+            .OfType<DamageDealt>().ToArray();
+        var replayDamage = replay.Match!.Events.Select(entry => entry.Event)
+            .OfType<DamageDealt>().ToArray();
+        Assert.NotEmpty(originalDamage);
+        Assert.Equal(originalDamage.Length, replayDamage.Length);
+        for (var i = 0; i < originalDamage.Length; i++)
+        {
+            Assert.Equal(originalDamage[i].Amount, replayDamage[i].Amount);
+            Assert.Equal(originalDamage[i].BeforeHp, replayDamage[i].BeforeHp);
+            Assert.Equal(originalDamage[i].AfterHp, replayDamage[i].AfterHp);
+            Assert.Equal(originalDamage[i].Outcomes, replayDamage[i].Outcomes);
+        }
+    }
+
+    [Fact]
     public void Replay_preserves_position_target_and_unit_moved_event()
     {
         var match = KernelMatch.Create(11, SampleUnits(), skills: Skills);
