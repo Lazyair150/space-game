@@ -145,6 +145,84 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
+    public void Weapon_category_combo_defaults_support_independent_overrides_and_skip_mismatched_multiplier_inheritance()
+    {
+        var document = LoadPack();
+        var original = document.Weapons[0] with { TargetMode = WeaponTargetMode.Single };
+        var category = document.WeaponCategories.Single(item => item.Id == original.Category) with
+        {
+            DefaultHitCount = 2,
+            DefaultSegmentMultipliersBasisPoints = [6000, 4000],
+        };
+
+        var explicitHitCount = original with
+        {
+            Id = original.Id + "-explicit-count",
+            Name = original.Name + " explicit count",
+            HitCount = 2,
+            HitCountInheritedFromCategory = false,
+            SegmentMultipliersBasisPoints = [6000, 4000],
+            SegmentMultipliersInheritedFromCategory = true,
+        };
+        var explicitMultipliers = original with
+        {
+            Id = original.Id + "-explicit-multipliers",
+            Name = original.Name + " explicit multipliers",
+            HitCount = 2,
+            HitCountInheritedFromCategory = true,
+            SegmentMultipliersBasisPoints = [7000, 3000],
+            SegmentMultipliersInheritedFromCategory = false,
+        };
+        var mismatchedCount = original with
+        {
+            Id = original.Id + "-mismatched-count",
+            Name = original.Name + " mismatched count",
+            HitCount = 3,
+            HitCountInheritedFromCategory = false,
+            SegmentMultipliersBasisPoints = null,
+            SegmentMultipliersInheritedFromCategory = false,
+        };
+
+        var modified = document with
+        {
+            Pack = document.Pack with
+            {
+                WeaponCategories = document.WeaponCategories
+                    .Select(item => item.Id == category.Id ? category : item)
+                    .ToArray(),
+                Weapons =
+                [
+                    .. document.Weapons,
+                    explicitHitCount,
+                    explicitMultipliers,
+                    mismatchedCount,
+                ],
+            },
+        };
+
+        var parsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(modified));
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
+
+        var restoredExplicitCount = parsed.Document!.Weapons.Single(item => item.Id == explicitHitCount.Id);
+        Assert.Equal(2, restoredExplicitCount.HitCount);
+        Assert.False(restoredExplicitCount.HitCountInheritedFromCategory);
+        Assert.Equal([6000, 4000], restoredExplicitCount.SegmentMultipliersBasisPoints);
+        Assert.True(restoredExplicitCount.SegmentMultipliersInheritedFromCategory);
+
+        var restoredExplicitMultipliers = parsed.Document.Weapons.Single(item => item.Id == explicitMultipliers.Id);
+        Assert.Equal(2, restoredExplicitMultipliers.HitCount);
+        Assert.True(restoredExplicitMultipliers.HitCountInheritedFromCategory);
+        Assert.Equal([7000, 3000], restoredExplicitMultipliers.SegmentMultipliersBasisPoints);
+        Assert.False(restoredExplicitMultipliers.SegmentMultipliersInheritedFromCategory);
+
+        var restoredMismatchedCount = parsed.Document.Weapons.Single(item => item.Id == mismatchedCount.Id);
+        Assert.Equal(3, restoredMismatchedCount.HitCount);
+        Assert.False(restoredMismatchedCount.HitCountInheritedFromCategory);
+        Assert.Null(restoredMismatchedCount.SegmentMultipliersBasisPoints);
+        Assert.False(restoredMismatchedCount.SegmentMultipliersInheritedFromCategory);
+    }
+
+    [Fact]
     public void Attack_attribute_grade_table_resolves_weapon_and_skill_coefficients_without_hardcoding_balance_values()
     {
         const int syntheticCoefficient = 2345;

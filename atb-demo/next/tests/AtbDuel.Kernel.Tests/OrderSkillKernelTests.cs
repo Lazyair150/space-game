@@ -442,4 +442,55 @@ public sealed class OrderSkillKernelTests
         Assert.Equal(10, match.State.Battle.Find(Id(3))!.Hp);
     }
 
+
+    [Fact]
+    public void Skill_group_and_random_modes_apply_front_line_occlusion_to_their_candidate_sets()
+    {
+        var units = new[]
+        {
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 5, maxHp: 10),
+        };
+
+        var group = new OrderSkillSpec("sk-group-frontline", EffectKind.Damage, TargetSide.Enemy, TargetMode.Group, 5, 2, 1, false)
+        {
+            CanSelectTargetsBehindUnits = false,
+        };
+        var groupPort = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = group },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = group },
+        };
+        var groupMatch = StartPending(groupPort, units);
+        var groupPreview = groupMatch.PreviewPlan(Plan(OrderStep()));
+        Assert.True(groupPreview.Accepted);
+        Assert.Equal(
+            [PreviewEffectKind.OrderAction, PreviewEffectKind.Damage],
+            Assert.Single(groupPreview.Steps).Effects.Select(effect => effect.Kind).ToArray());
+        Assert.True(groupMatch.SubmitPlan(Plan(OrderStep())).Accepted);
+        Assert.Equal(8, groupMatch.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(10, groupMatch.State.Battle.Find(Id(3))!.Hp);
+        Assert.Single(groupMatch.Events.Select(entry => entry.Event).OfType<DamageDealt>());
+
+        var random = new OrderSkillSpec("sk-random-frontline", EffectKind.Damage, TargetSide.Enemy, TargetMode.Random, 5, 2, 1, false)
+        {
+            CanSelectTargetsBehindUnits = false,
+        };
+        var randomPort = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = random },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = random },
+        };
+        var randomMatch = StartPending(randomPort, units);
+        var randomPreview = randomMatch.PreviewPlan(Plan(OrderStep()));
+        Assert.True(randomPreview.Accepted);
+        Assert.Equal(1, Assert.Single(randomPreview.Steps).Effects.Single(effect => effect.Kind == PreviewEffectKind.RandomChoice).CandidateCount);
+        Assert.True(randomMatch.SubmitPlan(Plan(OrderStep())).Accepted);
+        var pick = Assert.Single(randomMatch.Events.Select(entry => entry.Event).OfType<RandomResolved>());
+        Assert.Equal(1, pick.CandidateCount);
+        Assert.Equal(Id(2), pick.Picked);
+        Assert.Equal(8, randomMatch.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(10, randomMatch.State.Battle.Find(Id(3))!.Hp);
+    }
 }

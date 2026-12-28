@@ -205,4 +205,50 @@ public sealed class EnvironmentBattlefieldTests
         Assert.Equal(new UnitId(1), match.State.Battle.PendingUnitId);
         return match;
     }
+
+    [Fact]
+    public void Target_occlusion_uses_cell_order_on_custom_battlefields_even_when_positions_are_not_stored_in_order()
+    {
+        var layout = new BattlefieldLayout(
+            "shuffled-linear",
+            [
+                new BattlefieldPosition("P1-2", KernelSide.Player1, 2, 5, ["P1-1", "P1-3"]),
+                new BattlefieldPosition("P0-1", KernelSide.Player0, 1, 1, ["P0-2"]),
+                new BattlefieldPosition("P1-1", KernelSide.Player1, 1, 4, ["P1-2"]),
+                new BattlefieldPosition("P0-3", KernelSide.Player0, 3, 3, ["P0-2"]),
+                new BattlefieldPosition("P0-2", KernelSide.Player0, 2, 2, ["P0-1", "P0-3"]),
+                new BattlefieldPosition("P1-3", KernelSide.Player1, 3, 6, ["P1-2"]),
+            ],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["P0-3", "P0-2", "P0-1"],
+                [KernelSide.Player1] = ["P1-1", "P1-2", "P1-3"],
+            });
+
+        Assert.Equal(["P1-1", "P1-2"], layout.TraceLine("P0-3", "P1-2", 2).Select(position => position.Id).ToArray());
+        Assert.Equal(["P0-3", "P0-2"], layout.TraceLine("P1-1", "P0-2", 2).Select(position => position.Id).ToArray());
+
+        var weapon = new WeaponProfile(
+            "frontline-custom", "spear", 0, TargetMode.Single, 1, 5, 3,
+            CanSelectTargetsBehindUnits: false);
+        var match = KernelMatch.Create(
+            7,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 3, 1, currentWeapon: weapon),
+                UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
+                UnitSeed.Battle(3, KernelSide.Player1, 5, 50),
+            ],
+            battlefield: layout);
+        Assert.True(match.BeginBattle());
+        for (var i = 0; i < 20 && match.State.Battle.PendingUnitId is null; i++)
+            Assert.True(match.AdvanceTick());
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+
+        var rear = match.PreviewPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(3))]));
+        Assert.False(rear.Accepted);
+        Assert.Equal(ActionRejectCode.TargetNotAllowed, rear.Reject!.Code);
+
+        var front = match.PreviewPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(2))]));
+        Assert.True(front.Accepted);
+    }
 }
