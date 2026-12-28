@@ -282,6 +282,35 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
+    public void Base_content_declares_front_line_occlusion_per_weapon_and_skill_semantics()
+    {
+        var document = LoadPack();
+
+        Assert.False(document.Weapons.Single(item => item.Id == "w01").CanSelectTargetsBehindUnits);
+        Assert.False(document.Weapons.Single(item => item.Id == "w06").CanSelectTargetsBehindUnits);
+        Assert.True(document.Weapons.Single(item => item.Id == "w09").CanSelectTargetsBehindUnits);
+        Assert.True(document.Weapons.Single(item => item.Id == "w12").CanSelectTargetsBehindUnits);
+        Assert.True(document.Weapons.Single(item => item.Id == "w20").CanSelectTargetsBehindUnits);
+
+        Assert.All(document.Skills.Single(item => item.Id == "sk_sword").PowerTiers!,
+            tier => Assert.False(tier.CanSelectTargetsBehindUnits));
+        Assert.All(document.Skills.Single(item => item.Id == "sk_hidden").PowerTiers!,
+            tier => Assert.True(tier.CanSelectTargetsBehindUnits));
+        Assert.All(document.Skills.Single(item => item.Id == "sk_sig_c01").PowerTiers!,
+            tier => Assert.False(tier.CanSelectTargetsBehindUnits));
+        Assert.All(document.Skills.Single(item => item.Id == "sk_bow").PowerTiers!,
+            tier => Assert.True(tier.CanSelectTargetsBehindUnits));
+        Assert.All(document.Skills.Single(item => item.Id == "sk_spear").PowerTiers!,
+            tier => Assert.True(tier.CanSelectTargetsBehindUnits));
+        Assert.All(document.Skills.Single(item => item.Id == "sk_role_axe").PowerTiers!,
+            tier => Assert.True(tier.CanSelectTargetsBehindUnits));
+        Assert.All(document.Skills.Single(item => item.Id == "sk_role_spear").PowerTiers!,
+            tier => Assert.False(tier.CanSelectTargetsBehindUnits));
+        Assert.All(document.Skills.Single(item => item.Id == "sk_sig_c03").PowerTiers!,
+            tier => Assert.True(tier.CanSelectTargetsBehindUnits));
+    }
+
+    [Fact]
     public void Weapon_and_skill_target_occlusion_settings_round_trip_through_content_json()
     {
         var document = LoadPack();

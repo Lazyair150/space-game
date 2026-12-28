@@ -1212,6 +1212,89 @@ public sealed class PreparationSessionTests
         Assert.Equal([armor.Id], saved.ArmorIds);
     }
 
+    [Fact]
+    public void Replacing_and_removing_armor_recomputes_defense_from_character_base_without_accumulation()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.First(item => item.WeaponCategories.Count > 0);
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var physicalArmor = pack.ArmorLibrary.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
+        var magicArmor = pack.ArmorLibrary.First(item => item.MagicArmor > 0);
+        var baseResistances = Enumerable.Repeat(12000, 7).ToArray();
+        var characterProfile = CharacterInstanceProfile.FromDefinition(role) with
+        {
+            PhysicalArmor = 11,
+            MagicArmor = 13,
+            ChannelResistanceBasisPoints = baseResistances,
+        };
+        var session = PreparationSession.Create(pack, 20261228UL);
+        session.RegisterCharacterProfile(PlayerSide.Player0, "character-armor-swap", role.Id, characterProfile);
+
+        PreparationSlotSelection Selection(IReadOnlyList<string> armorIds)
+            => new(
+                role.Id, 0, weapon.Id, null,
+                CharacterInstanceId: "character-armor-swap",
+                CurrentWeaponInstanceId: "weapon-armor-swap",
+                ArmorIds: armorIds);
+
+        PreparationEffectiveAttributesView Preview()
+            => Assert.IsType<PreparationEffectiveAttributesView>(
+                session.GetCurrentView().DraftSlots[0].EffectiveAttributes);
+
+        var equippedPhysical = session.SetSlot(
+            PlayerSide.Player0, session.Revision, 0, Selection([physicalArmor.Id]));
+        Assert.True(equippedPhysical.Accepted, equippedPhysical.Reject.ToString());
+        var physicalPreview = Preview();
+        Assert.Equal(11 + physicalArmor.PhysicalArmor, physicalPreview.PhysicalArmor);
+        Assert.Equal(13, physicalPreview.MagicArmor);
+        var expectedPhysicalResistances = baseResistances.ToArray();
+        foreach (var resistance in physicalArmor.ChannelResistances ?? [])
+            expectedPhysicalResistances[(int)resistance.Channel] += resistance.BonusBasisPoints;
+        Assert.Equal(
+            expectedPhysicalResistances,
+            physicalPreview.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => item.BasisPoints));
+
+        var equippedMagic = session.SetSlot(
+            PlayerSide.Player0, session.Revision, 0, Selection([magicArmor.Id]));
+        Assert.True(equippedMagic.Accepted, equippedMagic.Reject.ToString());
+        var magicPreview = Preview();
+        Assert.Equal(11, magicPreview.PhysicalArmor);
+        Assert.Equal(13 + magicArmor.MagicArmor, magicPreview.MagicArmor);
+        var expectedMagicResistances = baseResistances.ToArray();
+        foreach (var resistance in magicArmor.ChannelResistances ?? [])
+            expectedMagicResistances[(int)resistance.Channel] += resistance.BonusBasisPoints;
+        Assert.Equal(
+            expectedMagicResistances,
+            magicPreview.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => item.BasisPoints));
+
+        var removedArmor = session.SetSlot(
+            PlayerSide.Player0, session.Revision, 0, Selection([]));
+        Assert.True(removedArmor.Accepted, removedArmor.Reject.ToString());
+        var barePreview = Preview();
+        Assert.Equal(11, barePreview.PhysicalArmor);
+        Assert.Equal(13, barePreview.MagicArmor);
+        Assert.Equal(
+            baseResistances,
+            barePreview.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => item.BasisPoints));
+
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+        var opponent = ChooseRoster(pack, PlayerSide.Player1)[0];
+        Assert.True(session.SetSlot(PlayerSide.Player1, session.Revision, 0, opponent).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player1, session.Revision, 0, opponent.Cell).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compile = session.Compile();
+        Assert.True(compile.Accepted, compile.Reject.ToString());
+        using var authority = compile.Session!;
+        var compiledUnit = authority.GetView(ViewerScope.Spectator).Battle.Units.Single(item => item.UnitId == 1);
+        Assert.Equal(11, compiledUnit.PhysicalArmor);
+        Assert.Equal(13, compiledUnit.MagicArmor);
+        Assert.Equal(
+            baseResistances,
+            compiledUnit.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => item.BasisPoints));
+    }
+
     private static void ApplyRoster(PreparationSession session, PlayerSide seat, IReadOnlyList<PreparationSlotSelection> roster)
     {
         for (var i = 0; i < roster.Count; i++)
