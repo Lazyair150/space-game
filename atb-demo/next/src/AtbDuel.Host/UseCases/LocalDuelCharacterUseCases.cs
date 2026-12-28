@@ -21,8 +21,21 @@ internal static class LocalDuelCharacterUseCases
             throw new InvalidOperationException("Characters can only be added to the active player's collection during preparation.");
 
         var owner = activeSeat();
-        var created = collection.Create(owner, request.RoleId, request.Name);
-        preparation.RegisterCharacterProfile(owner, created.CharacterInstanceId, created.RoleId, created.Profile!);
+        var checkpoint = preparation.CaptureCheckpoint();
+        var created = collection.Create(owner, request.RoleId, request.Name, persist: false);
+        try
+        {
+            preparation.RegisterCharacterProfile(owner, created.CharacterInstanceId, created.RoleId, created.Profile!);
+            // Commit the character inventory and its Authority profile as one archive replacement.
+            collection.SavePendingChanges();
+        }
+        catch
+        {
+            collection.RemoveUncommittedCharacter(created.CharacterInstanceId);
+            preparation.RestoreCheckpoint(checkpoint);
+            throw;
+        }
+
         // Skill instances belong to the seat inventory; creating a character never duplicates them.
         return snapshot();
     }

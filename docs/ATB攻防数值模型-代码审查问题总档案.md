@@ -510,3 +510,14 @@
   - 测试断言：写入尝试恰好一次；库存不残留候选；Authority Revision 不推进；候选 Profile 已被 checkpoint 回滚；转录没有记录未提交命令；磁盘归档字节与失败前完全一致。
 - **转录边界审查：** RecordWeaponCreate / RecordArmorCreate 位于归档替换成功、Revision 推进之后。HostTranscript 当前是进程内命令历史，不是第二份持久化日志；写入失败不会记录操作。归档成功后进程崩溃、但 HTTP 响应未送达的“提交结果不确定”仍需命令幂等键或持久化 outbox 才能消除，本轮不把内存 transcript 误作崩溃恢复日志。
 - **验证状态：** 已添加可执行的 Host 级测试，但当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+
+
+### 第六十六轮：角色个体创建与 Authority Profile 的单次归档提交
+
+- **审查范围：** `LocalDuelCharacterUseCases.CreateCharacter`、`PlayerCharacterCollectionStore.Create/RemoveUncommittedCharacter/SavePendingChanges`、`PreparationSession` checkpoint 与角色库存归档。
+- **发现问题：** 角色创建路径与第64轮之前的装备创建路径相同：`collection.Create` 默认立即写盘，随后才向 PreparationSession 注册角色 Profile。若 Authority 注册失败，或进程在两步之间退出，归档可能留下未注册个体；若后续流程抛错，原路径也没有跨层回滚。
+- **修复：** 角色创建先捕获 Authority checkpoint，以 `persist:false` 暂存角色库存个体；注册 Authority Profile 后调用一次 `SavePendingChanges`。注册或归档写入失败时，移除未提交角色并恢复 checkpoint。成功路径仍只执行一次原子归档替换，未改变档案 Schema。
+- **回归测试：** 新增 `CharacterCreationArchiveFailureTests.Character_creation_archive_failure_restores_inventory_authority_and_archive`，注入唯一归档写入点异常，验证一次写入尝试、候选库存个体撤销、Authority Profile 不残留、Revision 不推进且旧归档字节不变。
+- **验证状态：** 已静态核对创建、暂存、提交和异常回滚顺序；测试代码已添加但未实际运行。当前执行环境未提供可用 .NET SDK，未执行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+- **提交：** 本轮生产代码、Host 回归测试与两份审查文档合并为一个提交。
+- **遗留风险：** 角色创建请求目前没有 Revision 字段，不能像装备创建一样拒绝基于旧状态发起的请求；本轮只修复跨层归档原子性，不改变 HTTP 请求契约。后续需单独决定角色创建是否纳入准备 Revision 与命令幂等协议。

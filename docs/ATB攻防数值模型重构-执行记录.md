@@ -956,3 +956,14 @@
 - Host 测试程序集通过 InternalsVisibleTo 访问内部 Store 与应用用例；测试使用显式临时档案路径，不修改全局环境变量。
 - 审查确认转录记录在归档提交和 Revision 推进之后，属于进程内命令历史，不是持久化日志。归档提交成功但 HTTP 响应送达前崩溃仍是提交结果不确定问题，后续需命令幂等键或持久化 outbox。
 - 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
+
+
+## 第六十六轮：角色个体创建与 Authority Profile 的单次归档提交
+
+- 起点 HEAD：`96b60e9baedda7a147a874d6ae003b8332e3c50e`。
+- 重新审查发现角色创建仍是“先写入角色库存档案，再注册 PreparationSession 角色 Profile”的两步流程；与第64轮之前的武器/防具创建问题同构。
+- `LocalDuelCharacterUseCases.CreateCharacter` 现在先捕获 PreparationSession checkpoint，以 `collection.Create(..., persist:false)` 暂存个体；随后注册 Authority Profile，最后调用一次 `SavePendingChanges()`。
+- 注册或归档写入异常时，调用 `RemoveUncommittedCharacter` 撤销候选个体，并通过 `RestoreCheckpoint` 恢复 Authority 注册状态与 Revision。
+- 新增 `CharacterCreationArchiveFailureTests`，通过内部归档写入器注入 IOException，验证写入只尝试一次、候选个体不残留、Authority Profile 不残留、Revision 不推进、磁盘档案字节不变。
+- 测试代码已添加但未实际运行；当前环境没有可用 .NET SDK，未执行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+- 本轮生产代码、Host 测试和两份审查文档作为一个提交。
