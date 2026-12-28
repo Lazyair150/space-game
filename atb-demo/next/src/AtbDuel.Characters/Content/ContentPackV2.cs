@@ -1910,7 +1910,7 @@ public static class ContentPackV2Codec
     /// 数组分离。返回文档是稳定的内容快照；调用方获得只读
     /// 包装对象，而不是可通过强制转换重新取得并修改的数组。
     /// </summary>
-    private static ContentPackV2 FreezeSnapshot(ContentPackV2 document)
+    public static ContentPackV2 FreezeSnapshot(ContentPackV2 document)
     {
         static IReadOnlyList<T> Freeze<T>(IReadOnlyList<T> values)
             => Array.AsReadOnly(values.ToArray());

@@ -746,3 +746,12 @@
 - 新增 `Character_and_armor_defense_profile_collections_are_frozen_and_read_only`，覆盖源集合隔离、不可强制转换为数组、IList 写入失败和合成快照只读。
 - 代码审查结果与后续待审查边界已追加至 `docs/ATB攻防数值模型-代码审查问题总档案.md`。
 - 本轮测试尚未实际运行；当前环境没有 .NET SDK，未执行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+
+
+## 第四十八轮：准备会话创建时冻结内容包快照
+
+- 发现 PreparationSession.Create 只在 ContentPackV2 来自 JSON Parse 时能间接获得 FreezeSnapshot；调用方直接构造 ContentPackV2 并保留可变集合时，会话仍可能与外部来源共享嵌套数组。会话 ContentHash 在创建时计算，但后续预览读取同一外部可变数据，快照语义不完整。
+- 将 ContentPackV2Codec.FreezeSnapshot 改为公开快照工厂，并在 PreparationSession.Create 完成空结构检查后立即冻结输入；之后角色/武器/技能/防具索引、库存和 ContentHash 均使用该快照。
+- 新增 Preparation_session_freezes_mutable_content_inputs_at_creation，修改会话创建前来源中的角色列表和通道抗性数组，验证会话创建后的预览防御与抗性不受影响，且 ContentHash 保持创建时值。
+- 审查问题总档案新增第四十八轮条目；遗留审查范围明确保留其他独立策略参数的生命周期。
+- 测试尚未实际运行；当前环境没有 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。

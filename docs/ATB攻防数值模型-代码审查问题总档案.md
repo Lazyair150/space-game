@@ -188,6 +188,7 @@
 - `KernelMatch.Create` 冻结 SkillProfile 的 Effects、SegmentMultipliersBasisPoints。
 - `KernelMatch.Create` 冻结 UnitSeed 的 CharacterSkillIds、ChannelResistanceBasisPoints。
 - `AuthoritySession.Create` 冻结技能等级定义、等级内 Effects/倍率、ExclusiveRoleIds、库存 Orders 与 Requirements。
+- `PreparationSession.Create` 对任意输入 ContentPackV2 统一调用完整 FreezeSnapshot，避免仅 JSON Parse 路径具备深层快照保证。
 - `WeaponInstanceProfile.FromDefinition` 与 `Validate` 复制后用只读包装器封装 DamagePanel 与 SegmentMultipliersBasisPoints；防止调用方把集合转回数组/IList 修改实例 Profile。
 - 相关冻结均应保持输入集合后续变化不会影响快照。
 
@@ -213,6 +214,18 @@
 - **验证状态：** 测试代码已添加，但本执行环境无 .NET SDK，未实际运行 `dotnet test` / `dotnet build`。未触发或等待 CI。
 - **提交：** 本轮代码与档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
 - **遗留风险：** `CharacterInstanceProfile.ApplyTo` 产生的有效 RoleCoreDefinition 会复制出新集合；需要在 Authority 创建边界继续确认该有效定义是否只在同步编译期间读取，或有集合逃逸。另需审查装备实例 Profile 在准备期与对局开始时的冻结时点；本轮没有据此推断额外缺陷。
+
+
+### 第四十八轮：准备会话创建时冻结内容包快照
+
+- **审查范围：** `ContentPackV2Codec.FreezeSnapshot`、`PreparationSession.Create/构造函数`、准备期角色防御预览与内容哈希。
+- **发现：** `FreezeSnapshot` 原本只在 JSON Parse 路径调用；`PreparationSession.Create` 接受任意 `ContentPackV2`，却直接保留调用方对象并从其集合建立索引。对于调用方自行构造、仍由外部持有可变 List/数组的内容包，创建会话后修改嵌套角色抗性数组会改变该会话后续预览；修改角色列表虽不会替换已建字典中的项，但会造成 `ContentHash` 与原始输入后续内容不同步。因而会话的哈希和实际使用配置缺乏统一快照边界。
+- **根因：** 内容冻结仅被当作解析器的实现细节，而不是所有消费入口都必须遵守的会话创建契约。
+- **修复：** 将完整的 `ContentPackV2Codec.FreezeSnapshot` 暴露为公开快照工厂；`PreparationSession.Create` 在完成必要的空结构检查后立即冻结传入内容，再执行后续校验、建索引、初始化库存和计算 ContentHash。这样会话预览、编译和哈希均以同一份深层冻结内容为准。
+- **回归测试：** `Preparation_session_freezes_mutable_content_inputs_at_creation`（`PreparationSessionTests.cs`）使用调用方持有的可变角色列表和通道抗性数组，在会话创建后修改二者；断言准备期预览仍采用创建时的物理甲池/抗性值，且会话 ContentHash 保持创建时摘要。
+- **验证状态：** 测试代码已添加，但本执行环境无 .NET SDK，未实际运行 `dotnet test` / `dotnet build`。未触发或等待 CI。
+- **提交：** 本轮代码、测试和两份文档合并为一个提交；以分支本轮提交 HEAD 为准。
+- **遗留风险：** 本轮只冻结 ContentPackV2。调用方单独传入的 BattlefieldDefinition、PhaseGraphDefinition、TempoDefinition、VisibilityDefinition、RuleSetDefinition 等会话策略对象仍需按各自类型的构造/持有语义独立审查；不能把本轮结论扩大为所有 PreparationSession 输入都已快照化。
 
 ## 3. 仍待执行的审查方向
 
@@ -256,7 +269,7 @@
 | 类别默认连招 | 继承数量不匹配/序列化歧义 | 已修复并有测试 | 编译后快照 |
 | 等级映射 | 系数重复与等级元数据丢失 | 结构已实现 | 等级实际平衡值待用户提供 |
 | 数值边界 | 溢出、逐通道舍入偏差 | 已加固并有测试 | 失败原子性 |
-| 配置不可变性 | IReadOnlyList 底层可变 | 多个边界已冻结 | 角色/装备生命周期继续审查 |
+| 配置不可变性 | IReadOnlyList 底层可变及准备会话内容输入别名 | 多个边界已冻结；PreparationSession 创建时冻结 ContentPackV2 | 其他独立会话策略输入继续审查 |
 
 ---
 

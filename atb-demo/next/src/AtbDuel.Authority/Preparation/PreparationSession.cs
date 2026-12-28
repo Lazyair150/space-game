@@ -172,6 +172,11 @@ public sealed partial class PreparationSession
             throw new InvalidOperationException("Content pack is incomplete for preparation.");
         }
 
+        // Preparation owns a stable content snapshot. Callers may continue editing
+        // their source document, but those edits must not change this session's
+        // preview, compiled setup, or the ContentHash captured at construction.
+        content = ContentPackV2Codec.FreezeSnapshot(content);
+
         foreach (var role in content.Roles)
         {
             // World 为 null 是合法角色形态（未启用资源系统）；只有 World 存在时，

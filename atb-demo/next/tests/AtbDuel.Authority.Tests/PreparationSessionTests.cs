@@ -1354,4 +1354,52 @@ public sealed class PreparationSessionTests
 
         throw new InvalidOperationException("Could not locate next/content/base.v2.json from " + AppContext.BaseDirectory);
     }
+
+    [Fact]
+    public void Preparation_session_freezes_mutable_content_inputs_at_creation()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.First(item => item.WeaponCategories.Count > 0);
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var resistanceSource = Enumerable.Repeat(12_000, DamageChannelRules.MaxChannelCount).ToArray();
+        var mutableRoles = pack.Roles
+            .Select(item => item.Id == role.Id
+                ? item with { ChannelResistanceBasisPoints = resistanceSource }
+                : item)
+            .ToList();
+        var mutablePack = pack with
+        {
+            Pack = pack.Pack with { Roles = mutableRoles },
+        };
+        var sourceHash = ContentPackV2Codec.ComputeHash(mutablePack);
+        var session = PreparationSession.Create(mutablePack, 481516UL);
+
+        // Mutate both a nested source array and the caller-owned top-level list
+        // after the preparation session has captured its snapshot.
+        resistanceSource[0] = 30_000;
+        var roleIndex = mutableRoles.FindIndex(item => item.Id == role.Id);
+        mutableRoles[roleIndex] = mutableRoles[roleIndex] with { PhysicalArmor = 999 };
+
+        Assert.Equal(sourceHash, session.ContentHash);
+        var saved = session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            0,
+            new PreparationSlotSelection(
+                role.Id,
+                0,
+                weapon.Id,
+                null,
+                CharacterInstanceId: "character-content-snapshot",
+                CurrentWeaponInstanceId: "weapon-content-snapshot"));
+        Assert.True(saved.Accepted, saved.Reject.ToString());
+
+        var preview = Assert.IsType<PreparationEffectiveAttributesView>(
+            session.GetCurrentView().DraftSlots[0].EffectiveAttributes);
+        Assert.Equal(role.PhysicalArmor, preview.PhysicalArmor);
+        Assert.Equal(
+            12_000,
+            preview.ChannelResistances.Single(item => (int)item.Channel == 0).BasisPoints);
+    }
+
 }
