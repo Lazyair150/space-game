@@ -65,8 +65,10 @@ public sealed class LocalDuelService : IDisposable
     private void AdoptSessionFrom(LocalDuelService replay)
     {
         ArgumentNullException.ThrowIfNull(replay);
-        _session?.Dispose();
+        // Persist the verified candidate before releasing the current live session.
+        // A protected archive or file-write failure must leave the active session usable.
         replay._characterCollection.ResumePersistence();
+        _session?.Dispose();
         _session = replay._session;
         _preparation = replay._preparation;
         _concepts = replay._concepts;
