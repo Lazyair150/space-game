@@ -18,7 +18,7 @@ public sealed class ExclusiveSkillPreparationTests
         var otherSkill = ExclusiveSkillOf(pack, pack.Roles.First(item => item.Id == "c02"));
         var weapon = FirstWeaponFor(pack, role);
 
-        var session = PreparationSession.Create(pack, 991UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 991UL);
         var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-1");
         var ownSkillId = inventory.Instances.Single(instance => instance.DefinitionId == ownSkill.Id).Id.Value;
         var otherSkillId = inventory.Instances.Single(instance => instance.DefinitionId == otherSkill.Id).Id.Value;
@@ -39,7 +39,7 @@ public sealed class ExclusiveSkillPreparationTests
             skill.Kind == SkillKind.Character && skill.ExclusiveRoleIds is not { Count: > 0 });
         var weapon = FirstWeaponFor(pack, role);
 
-        var session = PreparationSession.Create(pack, 992UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 992UL);
         var generalInstanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
             .Instances.Single(instance => instance.DefinitionId == general.Id).Id.Value;
         var accepted = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, generalInstanceId));
@@ -60,7 +60,7 @@ public sealed class ExclusiveSkillPreparationTests
         var library = new SkillLibrary([foreignInstance]);
         var skills = pack.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
 
-        using var accepted = AuthoritySession.Create(new AuthoritySetup
+        using var accepted = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 11UL,
             Units = [UnitFor(role, foreignInstance.Id)],
@@ -83,7 +83,7 @@ public sealed class ExclusiveSkillPreparationTests
         var floor = skill.PowerTiers!.Min(tier => tier.MinimumTotalJars);
         Assert.True(floor > 1);
 
-        var session = PreparationSession.Create(pack, 993UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 993UL);
         var instanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
             .Instances.Single(instance => instance.DefinitionId == skill.Id).Id.Value;
         var lowEnabled = new SkillOrderInstance("order-1", [new OrderRequirement(role.World!.Shape, role.World!.Liquid, floor - 1)], Enabled: true);
@@ -107,7 +107,7 @@ public sealed class ExclusiveSkillPreparationTests
         var floor = skill.PowerTiers!.Min(tier => tier.MinimumTotalJars);
         var wrongLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
 
-        var session = PreparationSession.Create(pack, 994UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 994UL);
         var instanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
             .Instances.Single(instance => instance.DefinitionId == skill.Id).Id.Value;
         var foreignOrder = new SkillOrderInstance("order-2", [new OrderRequirement(role.World!.Shape, wrongLiquid, floor)]);

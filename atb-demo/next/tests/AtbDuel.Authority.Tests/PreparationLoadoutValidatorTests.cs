@@ -169,7 +169,7 @@ public sealed class PreparationLoadoutValidatorTests
     public void Resolved_role_defaults_become_part_of_the_saved_composition()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 60601UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 60601UL);
         var role = pack.Roles.First(candidate => candidate.Id == "c01");
         var selection = new PreparationSlotSelection(
             role.Id,
@@ -194,7 +194,7 @@ public sealed class PreparationLoadoutValidatorTests
     public void Explicitly_empty_modules_do_not_leak_role_defaults_into_the_saved_composition()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 60602UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 60602UL);
         var role = pack.Roles.First(candidate => candidate.Id == "c01");
         var selection = new PreparationSlotSelection(
             role.Id,

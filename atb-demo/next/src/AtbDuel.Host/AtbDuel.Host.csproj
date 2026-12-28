@@ -7,5 +7,6 @@
     <ProjectReference Include="..\AtbDuel.Contracts\AtbDuel.Contracts.csproj" />
     <ProjectReference Include="..\AtbDuel.Authority\AtbDuel.Authority.csproj" />
     <ProjectReference Include="..\AtbDuel.Characters\AtbDuel.Characters.csproj" />
+      <ProjectReference Include="..\AtbDuel.V3Integration\AtbDuel.V3Integration.csproj" />
   </ItemGroup>
 </Project>

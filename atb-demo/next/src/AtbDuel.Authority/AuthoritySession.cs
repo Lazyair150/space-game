@@ -107,7 +107,7 @@ public sealed partial class AuthoritySession : IDisposable
             // 模块或订单行动；该角色个体仅是不具备 ResourceSystem。
             var resourceDomain = unit.Domain is null
                 ? null
-                : CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
+                : CharacterDomain.Create(unit.Domain, unit.BackendFactory ?? setup.BackendFactory ?? throw new InvalidOperationException("A character-domain backend factory must be supplied by the composition root."), unit.LifecycleFactory?.Invoke());
             if (resourceDomain is not null)
             {
                 _domains.Add(id, resourceDomain);
@@ -351,7 +351,10 @@ public sealed partial class AuthoritySession : IDisposable
                     nameof(setup));
             }
 
-            ArgumentNullException.ThrowIfNull(unit.BackendFactory);
+            if (unit.Domain is not null && unit.BackendFactory is null && setup.BackendFactory is null)
+            {
+                throw new ArgumentException("A character-domain backend factory must be supplied by the composition root.", nameof(setup));
+            }
         }
 
         return new AuthoritySession(FreezeSkillInputs(setup));

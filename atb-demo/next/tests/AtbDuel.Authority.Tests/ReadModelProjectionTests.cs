@@ -55,10 +55,10 @@ public sealed class ReadModelProjectionTests
     {
         var roleA = WorldlessRole(2, 10, "role-a", "Role A");
         var roleB = WorldlessRole(5, 25, "role-b", "Role B");
-        using var sessionA = AuthoritySession.Create(Setup(
+        using var sessionA = AuthorityFixtures.CreateSession(Setup(
             WorldlessUnit(1, PlayerSide.Player0, 3, roleA, WeaponComposition.Empty),
             WorldlessUnit(2, PlayerSide.Player1, 4, roleA, WeaponComposition.Empty)));
-        using var sessionB = AuthoritySession.Create(Setup(
+        using var sessionB = AuthorityFixtures.CreateSession(Setup(
             WorldlessUnit(1, PlayerSide.Player0, 3, roleB, WeaponComposition.Empty),
             WorldlessUnit(2, PlayerSide.Player1, 4, roleB, WeaponComposition.Empty)));
 
@@ -81,12 +81,12 @@ public sealed class ReadModelProjectionTests
             new WeaponDamageComponent(DamageChannel.Fire, 5));
         var definitionB = PanelWeapon("w-panel", -1,
             new WeaponDamageComponent(DamageChannel.Wood, 9));
-        using var sessionA = AuthoritySession.Create(Setup(
+        using var sessionA = AuthorityFixtures.CreateSession(Setup(
             WorldlessUnit(1, PlayerSide.Player0, 3, WorldlessRole(2, 10, "role-a", "Role A"),
                 WeaponComposition.Of(Slot("weapon:a", definitionA), null)),
             WorldlessUnit(2, PlayerSide.Player1, 4, WorldlessRole(100, 10, "role-a", "Role A"),
                 WeaponComposition.Empty)));
-        using var sessionB = AuthoritySession.Create(Setup(
+        using var sessionB = AuthorityFixtures.CreateSession(Setup(
             WorldlessUnit(1, PlayerSide.Player0, 3, WorldlessRole(2, 10, "role-a", "Role A"),
                 WeaponComposition.Of(Slot("weapon:a", definitionB), null)),
             WorldlessUnit(2, PlayerSide.Player1, 4, WorldlessRole(100, 10, "role-a", "Role A"),
@@ -113,7 +113,7 @@ public sealed class ReadModelProjectionTests
     [Fact]
     public void Absent_concepts_project_a_complete_legal_read_model()
     {
-        using var session = AuthoritySession.Create(Setup(
+        using var session = AuthorityFixtures.CreateSession(Setup(
             WorldlessUnit(1, PlayerSide.Player0, 3, WorldlessRole(2, 10, "role-a", "Role A"),
                 WeaponComposition.Empty),
             WorldlessUnit(2, PlayerSide.Player1, 4, WorldlessRole(100, 10, "role-a", "Role A"),
@@ -143,7 +143,7 @@ public sealed class ReadModelProjectionTests
     {
         var definition = PanelWeapon("w-revealed", 0, new WeaponDamageComponent(DamageChannel.Strike, 2));
         var weapons = WeaponComposition.Of(Slot("weapon:a", definition), Slot("weapon:b", definition, 2));
-        using var session = AuthoritySession.Create(Setup(
+        using var session = AuthorityFixtures.CreateSession(Setup(
             WorldlessUnit(1, PlayerSide.Player0, 1, WorldlessRole(2, 10, "role-a", "Role A"), weapons),
             WorldlessUnit(2, PlayerSide.Player1, 2, WorldlessRole(100, 10, "role-a", "Role A"),
                 WeaponComposition.Empty),

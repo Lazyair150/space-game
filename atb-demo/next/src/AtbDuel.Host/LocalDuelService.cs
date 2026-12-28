@@ -20,6 +20,7 @@ public sealed class LocalDuelService : IDisposable
 
     private readonly object _gate = new();
     private readonly HostContentRuntime _content;
+    private readonly ICharacterDomainBackendFactory _backendFactory;
     private readonly bool _fixtureMode;
     private readonly bool _hotSeat;
     private PlayerCharacterCollectionStore _characterCollection;
@@ -33,16 +34,17 @@ public sealed class LocalDuelService : IDisposable
     private string? _draftId;
     private PlayerSide _activeSeat = PlayerSide.Player0;
 
-    public LocalDuelService(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false, ulong? initialSeed = null, bool suppressCollectionWrites = false)
+    public LocalDuelService(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false, ulong? initialSeed = null, bool suppressCollectionWrites = false, ICharacterDomainBackendFactory? backendFactory = null)
     {
         _content = content ?? throw new ArgumentNullException(nameof(content));
+        _backendFactory = backendFactory ?? throw new ArgumentNullException(nameof(backendFactory));
         _fixtureMode = fixtureMode;
         _hotSeat = hotSeat;
         _characterCollection = new PlayerCharacterCollectionStore(content.Document, persistent: !_fixtureMode, suppressWrites: suppressCollectionWrites);
         _seed = initialSeed ?? DefaultSeed;
         if (_fixtureMode)
         {
-            _session = HostFixtureFactory.BuildSession(content, _seed, _hotSeat, NextFixtureIntentId);
+            _session = HostFixtureFactory.BuildSession(content, _seed, _hotSeat, NextFixtureIntentId, _backendFactory);
             if (!_hotSeat)
             {
                 DriveAi();
@@ -118,7 +120,7 @@ public sealed class LocalDuelService : IDisposable
             _transcript.BeginReplay();
             if (_fixtureMode)
             {
-                _session = HostFixtureFactory.BuildSession(_content, nextSeed, _hotSeat, NextFixtureIntentId);
+                _session = HostFixtureFactory.BuildSession(_content, nextSeed, _hotSeat, NextFixtureIntentId, _backendFactory);
                 _preparation = null;
                 if (!_hotSeat)
                 {
@@ -358,7 +360,8 @@ public sealed class LocalDuelService : IDisposable
             _concepts.PhaseGraph,
             _concepts.Tempo,
             _concepts.Visibility,
-            _concepts.RuleSet);
+            _concepts.RuleSet,
+            _backendFactory);
 
     /// <summary>
     /// 在战斗开始前替换一个或多个环境/规则概念；未提供的槽位保持当前概念不变。
@@ -634,7 +637,8 @@ public sealed class LocalDuelService : IDisposable
                     fixtureMode: false,
                     hotSeat: replay.HotSeat,
                     initialSeed: replay.Seed,
-                    suppressCollectionWrites: true),
+                    suppressCollectionWrites: true,
+                    backendFactory: _backendFactory),
                 replay => replay._transcript.BeginReplay(),
                 (replay, operations) => replay.RestoreStartingCollectionState(operations),
                 ReplayTranscriptOperation,

@@ -105,7 +105,7 @@ public sealed class AlignmentProjectionTests
                 AuthorityFixtures.Weapon("owner-reserve", "w-owner-reserve")),
             CurrentWeaponSkillInstanceIds = [weaponSkill.Id],
         };
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 7,
             Units = [ownerUnit, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4)],

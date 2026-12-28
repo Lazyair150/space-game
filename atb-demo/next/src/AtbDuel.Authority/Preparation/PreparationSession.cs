@@ -39,6 +39,7 @@ public sealed partial class PreparationSession
     }
 
     private readonly ContentPackV2 _content;
+    private readonly ICharacterDomainBackendFactory? _backendFactory;
     private readonly Dictionary<string, RoleCoreDefinition> _roles;
     private readonly Dictionary<string, WeaponDefinition> _weapons;
     private readonly Dictionary<string, ArmorDefinition> _armors;
@@ -78,7 +79,8 @@ public sealed partial class PreparationSession
         PhaseGraphDefinition phaseGraph,
         TempoDefinition tempo,
         VisibilityDefinition visibility,
-        RuleSetDefinition ruleSet)
+        RuleSetDefinition ruleSet,
+        ICharacterDomainBackendFactory? backendFactory)
     {
         ArgumentNullException.ThrowIfNull(content);
         if (content.Ruleset is null
@@ -110,6 +112,7 @@ public sealed partial class PreparationSession
         _maxSeatsPerSide = Math.Max(_seatCapacity[0], _seatCapacity[1]);
 
         _content = content;
+        _backendFactory = backendFactory;
         Seed = seed;
         ContentHash = ContentPackV2Codec.ComputeHash(content);
         _roles = content.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
@@ -161,7 +164,8 @@ public sealed partial class PreparationSession
         PhaseGraphDefinition? phaseGraph = null,
         TempoDefinition? tempo = null,
         VisibilityDefinition? visibility = null,
-        RuleSetDefinition? ruleSet = null)
+        RuleSetDefinition? ruleSet = null,
+        ICharacterDomainBackendFactory? backendFactory = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         if (content.Pack is null
@@ -203,7 +207,8 @@ public sealed partial class PreparationSession
             phaseGraph ?? PhaseGraphDefinition.Standard,
             tempo ?? TempoDefinition.Standard,
             visibility ?? VisibilityDefinition.Standard,
-            ruleSet ?? RuleSetDefinition.Standard);
+            ruleSet ?? RuleSetDefinition.Standard,
+            backendFactory);
     }
 
     public string ContentHash { get; }
@@ -1012,6 +1017,7 @@ public sealed partial class PreparationSession
             {
                 Seed = Seed,
                 Units = units,
+                BackendFactory = _backendFactory,
                 Battlefield = _battlefield,
                 PhaseGraph = _phaseGraph,
                 Tempo = _tempo,

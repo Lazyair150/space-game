@@ -28,7 +28,7 @@ public sealed class PhaseGraphAuthorityTests
     [Fact]
     public void Authority_runs_on_an_injected_phase_graph_and_derives_status_from_capabilities()
     {
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 13,
             Units =

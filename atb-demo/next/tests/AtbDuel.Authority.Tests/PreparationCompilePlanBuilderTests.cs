@@ -15,7 +15,7 @@ public sealed class PreparationCompilePlanBuilderTests
     public void Compile_snapshot_is_detached_from_live_aggregate_state()
     {
         var pack = LoadPack();
-        var session = PreparationSession.Create(pack, 7123UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 7123UL);
         ApplySingleSlot(session, PlayerSide.Player0, 1, "char-plan-p0");
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
         ApplySingleSlot(session, PlayerSide.Player1, 4, "char-plan-p1");
@@ -43,7 +43,7 @@ public sealed class PreparationCompilePlanBuilderTests
     public void Repeated_builds_from_one_snapshot_are_deterministic()
     {
         var pack = LoadPack();
-        var session = PreparationSession.Create(pack, 9911UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 9911UL);
         ApplySingleSlot(session, PlayerSide.Player0, 1, "char-det-p0");
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
         ApplySingleSlot(session, PlayerSide.Player1, 4, "char-det-p1");
@@ -64,7 +64,7 @@ public sealed class PreparationCompilePlanBuilderTests
     public void Build_rejects_weapon_profile_that_makes_tick_target_non_positive()
     {
         var pack = LoadPack();
-        var session = PreparationSession.Create(pack, 5101UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 5101UL);
         ApplySingleSlot(session, PlayerSide.Player0, 1, "char-tick-p0");
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
         ApplySingleSlot(session, PlayerSide.Player1, 4, "char-tick-p1");

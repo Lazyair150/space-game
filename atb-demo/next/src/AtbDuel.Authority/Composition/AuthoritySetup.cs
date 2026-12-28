@@ -1,6 +1,5 @@
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
-using AtbDuel.V3Integration;
 
 namespace AtbDuel.Authority;
 
@@ -32,7 +31,7 @@ public sealed record AuthorityUnitSetup
     /// present its role is authoritative; a unit must carry one of the two.
     /// </summary>
     public RoleCoreDefinition? Role { get; init; }
-    public ICharacterDomainBackendFactory BackendFactory { get; init; } = V3DomainBackendFactory.Default;
+    public ICharacterDomainBackendFactory? BackendFactory { get; init; }
     /// <summary>
     /// Fresh lifecycle policy factory per CharacterDomain. A factory (not a shared instance) is
     /// required so that replaying history into a rebuilt draft branch yields an independent policy
@@ -61,6 +60,8 @@ public sealed record AuthoritySetup
 {
     public required ulong Seed { get; init; }
     public required IReadOnlyList<AuthorityUnitSetup> Units { get; init; }
+    /// <summary>Backend adapter selected by the outer composition root.</summary>
+    public ICharacterDomainBackendFactory? BackendFactory { get; init; }
     public int OrderSchedulerBudget { get; init; } = 64;
 
     /// <summary>

@@ -64,7 +64,7 @@ public sealed class WeaponCompositionAuthorityTests
         var composition = WeaponComposition.Of(
             WeaponComposition.Slot(new WeaponInstanceId("weapon:a"), Blade("w-a", 2), 1),
             WeaponComposition.Slot(new WeaponInstanceId("weapon:b"), Blade("w-b", 3), 2));
-        using var session = AuthoritySession.Create(Setup(composition));
+        using var session = AuthorityFixtures.CreateSession(Setup(composition));
         AuthorityFixtures.BindBoth(session);
 
         var initial = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1);
@@ -103,7 +103,7 @@ public sealed class WeaponCompositionAuthorityTests
         var composition = WeaponComposition.Of(
             WeaponComposition.Slot(new WeaponInstanceId("weapon:profile"), template, 1, profile),
             null);
-        using var session = AuthoritySession.Create(Setup(composition));
+        using var session = AuthorityFixtures.CreateSession(Setup(composition));
         AuthorityFixtures.BindBoth(session);
 
         var current = Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!).CurrentWeapon;
@@ -151,7 +151,7 @@ public sealed class WeaponCompositionAuthorityTests
     [Fact]
     public void Empty_weapon_composition_compiles_to_unarmed_and_survives_draft_rebuild()
     {
-        using var session = AuthoritySession.Create(Setup(WeaponComposition.Empty));
+        using var session = AuthorityFixtures.CreateSession(Setup(WeaponComposition.Empty));
         AuthorityFixtures.BindBoth(session);
         AuthorityFixtures.Begin(session);
 
@@ -197,7 +197,7 @@ public sealed class WeaponCompositionAuthorityTests
                 },
             ],
         };
-        using var session = AuthoritySession.Create(setup);
+        using var session = AuthorityFixtures.CreateSession(setup);
         AuthorityFixtures.BindBoth(session);
         AuthorityFixtures.Begin(session);
 

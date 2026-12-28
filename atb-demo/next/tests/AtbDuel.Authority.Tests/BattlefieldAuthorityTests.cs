@@ -18,7 +18,7 @@ public sealed class BattlefieldAuthorityTests
     {
         var pack = Pack.Value;
         var duel = BattlefieldDefinition.Duel();
-        var session = PreparationSession.Create(pack, 601UL, duel);
+        var session = AuthorityFixtures.CreatePreparation(pack, 601UL, duel);
         var initial = session.GetCurrentView();
         Assert.Equal(1, initial.MaxUnitsPerSide);
         Assert.Equal("duel-1v1", initial.Battlefield.Id);
@@ -77,7 +77,7 @@ public sealed class BattlefieldAuthorityTests
                 [BattlefieldSide.Player0] = ["A2", "A1"],
                 [BattlefieldSide.Player1] = ["B1"],
             });
-        var session = PreparationSession.Create(pack, 602UL, field);
+        var session = AuthorityFixtures.CreatePreparation(pack, 602UL, field);
         var initial = session.GetCurrentView();
         Assert.Equal(2, initial.MaxUnitsPerSide);
         Assert.Equal(2, initial.DraftSlots.Count);
@@ -130,7 +130,7 @@ public sealed class BattlefieldAuthorityTests
             AuthorityFixtures.Unit(1, PlayerSide.Player0, 1, baseTick: 1, maxHp: 4),
             AuthorityFixtures.Unit(2, PlayerSide.Player1, 2, baseTick: 50, maxHp: 4),
         };
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 9,
             Units = units,

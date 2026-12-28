@@ -42,7 +42,7 @@ public sealed class ProjectionTests
             SkillInventory = new SkillLibrary([roleSkill, weaponSkill]),
         };
 
-        using var session = AuthoritySession.Create(setup);
+        using var session = AuthorityFixtures.CreateSession(setup);
         var owner = Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!);
         Assert.Equal([roleSkill.Id.Value], owner.CharacterSkillSlots.Select(slot => slot.InstalledSkillId).ToArray());
         Assert.Equal([weaponSkill.Id.Value, null], owner.CurrentWeaponSkillSlots.Select(slot => slot.InstalledSkillId).ToArray());

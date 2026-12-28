@@ -3,6 +3,7 @@ using System.Text.Json;
 using AtbDuel.Characters;
 using AtbDuel.Authority;
 using AtbDuel.Contracts;
+using AtbDuel.V3Integration;
 using Xunit;
 
 namespace AtbDuel.Scale.Tests;
@@ -152,6 +153,7 @@ public sealed class ScaleAndPerformanceTests(ITestOutputHelper output)
 
         using var session = AuthoritySession.Create(new AuthoritySetup
         {
+            BackendFactory = V3DomainBackendFactory.Default,
             Seed = seed,
             Units = units,
             Skills = new Dictionary<string, SkillDefinition> { [ScaleFixtures.OrderSkillId] = ScaleFixtures.OrderSkill },

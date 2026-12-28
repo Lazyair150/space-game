@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.1" />
+      <ProjectReference Include="..\..\src\AtbDuel.V3Integration\AtbDuel.V3Integration.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AtbDuel.Authority\AtbDuel.Authority.csproj" />

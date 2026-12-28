@@ -13,7 +13,7 @@ internal static class HostFixtureFactory
 {
     private static readonly ShapeId Wood = new("wood");
 
-    public static AuthoritySession BuildSession(HostContentRuntime content, ulong seed, bool hotSeat, Func<string> nextIntentId)
+    public static AuthoritySession BuildSession(HostContentRuntime content, ulong seed, bool hotSeat, Func<string> nextIntentId, ICharacterDomainBackendFactory backendFactory)
     {
         var skills = content.Document.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         var instances = new List<SkillInstance>();
@@ -53,6 +53,7 @@ internal static class HostFixtureFactory
             Seed = seed,
             Skills = skills,
             SkillInventory = new SkillLibrary(instances),
+            BackendFactory = backendFactory,
             Units = units,
         };
         var instanceById = instances.ToDictionary(item => item.Id, item => item);

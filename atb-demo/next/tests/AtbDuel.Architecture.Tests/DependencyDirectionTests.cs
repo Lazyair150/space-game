@@ -21,15 +21,15 @@ public sealed class DependencyDirectionTests
         ["AtbDuel.ResourceWorld.Core"] = [],
         ["AtbDuel.ResourceWorld.Runtime"] = ["AtbDuel.ResourceWorld.Contracts", "AtbDuel.ResourceWorld.Core"],
         ["AtbDuel.Transport"] = ["AtbDuel.Contracts"],
-        ["AtbDuel.Authority"] = ["AtbDuel.Contracts", "AtbDuel.Kernel", "AtbDuel.Characters", "AtbDuel.V3Integration", "AtbDuel.Transport"],
-        ["AtbDuel.Host"] = ["AtbDuel.Contracts", "AtbDuel.Authority", "AtbDuel.Characters"],
+        ["AtbDuel.Authority"] = ["AtbDuel.Contracts", "AtbDuel.Kernel", "AtbDuel.Characters", "AtbDuel.Transport"],
+        ["AtbDuel.Host"] = ["AtbDuel.Contracts", "AtbDuel.Authority", "AtbDuel.Characters", "AtbDuel.V3Integration"],
         ["AtbDuel.Architecture.Tests"] = ["AtbDuel.Kernel", "AtbDuel.Contracts"],
         ["AtbDuel.Contracts.Tests"] = ["AtbDuel.Contracts"],
         ["AtbDuel.Kernel.Tests"] = ["AtbDuel.Kernel", "AtbDuel.Contracts"],
         ["AtbDuel.Characters.Tests"] = ["AtbDuel.Characters", "AtbDuel.V3Integration"],
         ["AtbDuel.Integration.Tests"] = ["AtbDuel.Kernel", "AtbDuel.Characters", "AtbDuel.V3Integration"],
-        ["AtbDuel.Authority.Tests"] = ["AtbDuel.Authority", "AtbDuel.Transport", "AtbDuel.Contracts", "AtbDuel.Characters"],
-        ["AtbDuel.Scale.Tests"] = ["AtbDuel.Authority", "AtbDuel.Contracts", "AtbDuel.Characters"],
+        ["AtbDuel.Authority.Tests"] = ["AtbDuel.Authority", "AtbDuel.Transport", "AtbDuel.Contracts", "AtbDuel.Characters", "AtbDuel.V3Integration"],
+        ["AtbDuel.Scale.Tests"] = ["AtbDuel.Authority", "AtbDuel.Contracts", "AtbDuel.Characters", "AtbDuel.V3Integration"],
         ["AtbDuel.V3Compatibility.Tests"] = ["AtbDuel.Characters", "AtbDuel.V3Integration", "AtbDuel.ResourceWorld.Contracts", "AtbDuel.ResourceWorld.Runtime"],
         ["AtbDuel.ResourceWorld.Tests"] = ["AtbDuel.ResourceWorld.Contracts", "AtbDuel.ResourceWorld.Core", "AtbDuel.ResourceWorld.Runtime"],
         ["AtbDuel.Host.Tests"] = ["AtbDuel.Host", "AtbDuel.Contracts"],
@@ -237,6 +237,38 @@ public sealed class DependencyDirectionTests
         var domain = File.ReadAllText(Path.Combine(
             NextRoot, "src", "AtbDuel.Characters", "Domain", "CharacterDomain.cs"));
         Assert.Contains("RefreshMonitors(MonitorRefreshReason.ResourceTransferred", domain, StringComparison.Ordinal);
+    }
+
+
+    [Fact]
+    public void Authority_does_not_reference_or_select_the_v3_adapter()
+    {
+        var root = NextRoot;
+        var project = File.ReadAllText(Path.Combine(root, "src", "AtbDuel.Authority", "AtbDuel.Authority.csproj"));
+        Assert.DoesNotContain("V3Integration", project, StringComparison.Ordinal);
+
+        var authorityRoot = Path.Combine(root, "src", "AtbDuel.Authority");
+        var violations = Directory.EnumerateFiles(authorityRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !IsBuildOutput(path))
+            .SelectMany(path => File.ReadAllLines(path)
+                .Select((line, index) => (path, line, index)))
+            .Where(item => item.line.Contains("AtbDuel.V3Integration", StringComparison.Ordinal)
+                || item.line.Contains("V3DomainBackendFactory", StringComparison.Ordinal))
+            .Select(item => $"{Path.GetRelativePath(root, item.path)}:{item.index + 1}: {item.line}")
+            .ToArray();
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Host_composition_root_registers_the_real_v3_backend()
+    {
+        var root = NextRoot;
+        var project = File.ReadAllText(Path.Combine(root, "src", "AtbDuel.Host", "AtbDuel.Host.csproj"));
+        var program = File.ReadAllText(Path.Combine(root, "src", "AtbDuel.Host", "Program.cs"));
+        Assert.Contains("AtbDuel.V3Integration", project, StringComparison.Ordinal);
+        Assert.Contains("AddSingleton<ICharacterDomainBackendFactory>(V3DomainBackendFactory.Default)", program, StringComparison.Ordinal);
+        Assert.Contains("GetRequiredService<ICharacterDomainBackendFactory>()", program, StringComparison.Ordinal);
     }
 
     private static bool IsBuildOutput(string path) =>

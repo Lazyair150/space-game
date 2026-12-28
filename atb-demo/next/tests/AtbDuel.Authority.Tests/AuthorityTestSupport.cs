@@ -3,12 +3,32 @@ using System.Threading;
 using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
+using AtbDuel.V3Integration;
 using Xunit;
 
 namespace AtbDuel.Authority.Tests;
 
 internal static class AuthorityFixtures
 {
+    public static PreparationSession CreatePreparation(
+        ContentPackV2 content,
+        ulong seed,
+        BattlefieldDefinition? battlefield = null,
+        PreparationProtocolDefinition? protocol = null,
+        PhaseGraphDefinition? phaseGraph = null,
+        TempoDefinition? tempo = null,
+        VisibilityDefinition? visibility = null,
+        RuleSetDefinition? ruleSet = null)
+        => PreparationSession.Create(
+            content, seed, battlefield, protocol, phaseGraph, tempo, visibility, ruleSet,
+            V3DomainBackendFactory.Default);
+
+    public static AuthoritySession CreateSession(AuthoritySetup setup)
+        => AuthoritySession.Create(setup with
+        {
+            BackendFactory = setup.BackendFactory ?? V3DomainBackendFactory.Default,
+        });
+
     public static readonly ShapeId Wood = new("wood");
     public const string TestSkillId = "sk_test";
     public static readonly SkillDefinition TestSkill = new(
@@ -147,7 +167,7 @@ internal static class AuthorityFixtures
                 Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 4),
                 Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4),
             ];
-        return AuthoritySession.Create(new AuthoritySetup
+        return CreateSession(new AuthoritySetup
         {
             Seed = seed,
             Units = list,

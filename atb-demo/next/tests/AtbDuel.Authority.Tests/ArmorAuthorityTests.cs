@@ -141,7 +141,7 @@ public sealed class ArmorAuthorityTests
             EquippedArmors = [Equip("armor-strike-proof", physical: 5, magic: 0, new ChannelResistance(DamageChannel.Strike, 10000))],
         };
 
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 4242,
             Units = [attacker, defender],
@@ -235,7 +235,7 @@ public sealed class ArmorAuthorityTests
         {
             EquippedArmors = [Equip("armor-two-pools", physical: 5, magic: 10)],
         };
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 99,
             Units = [attacker, defender],
@@ -377,7 +377,7 @@ public sealed class ArmorAuthorityTests
                 ],
                 WeaponAttackKind.Physical, 0, 0, SkillSlotCapacity: 2));
         var defender = AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 20);
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 7812,
             Units = [attacker, defender],

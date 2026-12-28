@@ -2,6 +2,7 @@ using System.Text.Json;
 using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
+using AtbDuel.V3Integration;
 using Xunit;
 
 namespace AtbDuel.Scale.Tests;

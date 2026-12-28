@@ -33,7 +33,7 @@ public sealed class RuleStrategyAuthorityTests
         }
 
         var p1Back = AuthorityFixtures.Unit(4, PlayerSide.Player1, 5, baseTick: 50, maxHp: 10);
-        var session = AuthoritySession.Create(new AuthoritySetup
+        var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 77,
             Units = [p0Front, p0Back, p1Front, p1Back],

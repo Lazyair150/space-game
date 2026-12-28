@@ -169,7 +169,7 @@ Kernel / Contracts / Characters / ResourceWorld.Core / ResourceWorld.Contracts -
 ## 7. 查漏补缺清单（建议顺序）
 
 ### 第一阶段：架构边界收口
-- [ ] Authority 移除对 V3Integration 的默认实现依赖，改由 Host 组合根注入后端工厂。
+- [x] Authority 移除对 V3Integration 的默认实现依赖，改由 Host 组合根注入后端工厂。
 - [ ] 给各类 Replay 写出范围表：输入命令、持久状态、隐藏数据、兼容版本、重建入口。
 - [ ] 确认 HostTranscript 中哪些库存操作属于会话重放范围，哪些是初始档案前提；不把它当作玩家库存审计日志。
 - [ ] 为 CharacterDomain、PreparationSession、AuthoritySession、PlayerCharacterCollectionStore 画出状态所有权和提交边界图。
@@ -196,3 +196,27 @@ Kernel / Contracts / Characters / ResourceWorld.Core / ResourceWorld.Contracts -
 ## 9. 执行纲领
 
 架构重构后续操作以 `ATB架构重构行动方案与实施纲领.md` 为执行顺序和验收标准。当前下一步为阶段 A（基线核验 A1–A3），之后优先进入阶段 B（Authority 与 V3Integration 解耦）。每个切片必须先刷新 HEAD、确认单一边界、补测试、复核差异、更新文档并单次提交。持久化命令幂等专项暂缓。
+
+## 10. 首轮架构边界实施校准（2026-12-28）
+
+上一版第7节的 Authority/V3Integration 缺口现已完成第一轮代码收口，以下结论以本轮修改后的源码为准：
+
+- AtbDuel.Authority.csproj 只引用 Contracts、Kernel、Characters、Transport，不再引用 V3Integration。
+- AuthoritySetup.BackendFactory 是 ICharacterDomainBackendFactory?，由外层组合根提供；AuthorityUnitSetup.BackendFactory 只允许显式的单单位覆盖。Authority 对资源域创建缺少工厂时明确拒绝，不再隐式选择 V3 默认工厂。
+- Host 项目引用 V3Integration；Program.cs 是生产应用具体适配器选择点，将 V3DomainBackendFactory.Default 注册为 ICharacterDomainBackendFactory 并传给 LocalDuelLoop。LocalDuelService、PreparationSession、PreparationCompiler 不选择具体 V3 类型。
+- Authority 测试、Scale 测试和 Host 生命周期测试显式装配工厂；Authority 注入测试覆盖工厂确实由 AuthoritySetup 传递到 CharacterDomain 创建边界。
+- 架构测试的允许依赖矩阵已调整，并增加 Authority 不得引用/选择 V3 适配器、Host 必须装配真实 V3 后端的约束。
+
+### 当前依赖关系
+
+Host → Authority → Characters Ports
+Host → V3Integration → Characters + ResourceWorld.Runtime
+
+Authority -X→ V3Integration
+Kernel / Contracts / Characters -X→ Host / V3Integration
+
+### 尚未完成的基线核验
+
+A1–A3 已完成；A4（PlayerCharacterCollectionStore 提交/恢复链）、A5（Replay/Transcript/Domain Event/ResourceWorld 记录语义）、A6（关键聚合状态所有权、写入口和提交点）仍未完成。不要将阶段 A 整体标记为完成。
+
+本轮本地没有 .NET SDK（dotnet --info 返回 dotnet: command not found），未实际运行构建或测试，也未等待 CI。测试代码和架构门禁已添加，但执行状态仍是“未运行”。

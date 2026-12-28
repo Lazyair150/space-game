@@ -32,7 +32,7 @@ public sealed class WeaponSkillAuthorityTests
             CurrentWeaponSkillInstanceIds = [skill.Id],
             ReserveWeaponSkillInstanceIds = [],
         };
-        var session = AuthoritySession.Create(new AuthoritySetup
+        var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 20261220,
             Units = [unit, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 20)],
@@ -117,7 +117,7 @@ public sealed class WeaponSkillAuthorityTests
             CurrentWeaponSkillInstanceIds = [],
             ReserveWeaponSkillInstanceIds = [skill.Id],
         };
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 12,
             Units = [unit, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 10)],

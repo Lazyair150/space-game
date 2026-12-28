@@ -22,7 +22,7 @@ public sealed class PreparationProtocolAuthorityTests
             PreparationProtocolDefinition.Standard.Initial,
             PreparationProtocolDefinition.Standard.Nodes,
             PreparationProtocolDefinition.Standard.Transitions);
-        var session = PreparationSession.Create(pack, 901UL, protocol: protocol);
+        var session = AuthorityFixtures.CreatePreparation(pack, 901UL, protocol: protocol);
         Assert.Equal("custom-hot-seat", session.Protocol.Id);
         Assert.Equal("custom-hot-seat", session.GetCurrentView().ProtocolId);
 
@@ -60,7 +60,7 @@ public sealed class PreparationProtocolAuthorityTests
                 new PreparationTransitionDefinition(PreparationNode.PreparingPlayer0, PreparationTrigger.LockPlayer0, PreparationNode.Revealed),
                 new PreparationTransitionDefinition(PreparationNode.Revealed, PreparationTrigger.Compile, PreparationNode.Consumed),
             ]);
-        var session = PreparationSession.Create(pack, 902UL, protocol: single);
+        var session = AuthorityFixtures.CreatePreparation(pack, 902UL, protocol: single);
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(pack, pack.Roles[0], "char-solo", "w-solo")).Accepted);
         Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 3).Accepted);
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);

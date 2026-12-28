@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using AtbDuel.Contracts;
+using AtbDuel.Characters;
 
 namespace AtbDuel.Host;
 
@@ -15,15 +16,17 @@ public sealed class LocalDuelLoop : IDisposable
     private readonly ManualResetEventSlim _ready = new(false);
     private readonly object _lifecycleGate = new();
     private readonly HostContentRuntime _content;
+    private readonly ICharacterDomainBackendFactory _backendFactory;
     private readonly bool _fixtureMode;
     private readonly bool _hotSeat;
     private LocalDuelService? _service;
     private Exception? _startError;
     private bool _disposed;
 
-    public LocalDuelLoop(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false)
+    public LocalDuelLoop(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false, ICharacterDomainBackendFactory? backendFactory = null)
     {
         _content = content ?? throw new ArgumentNullException(nameof(content));
+        _backendFactory = backendFactory ?? throw new ArgumentNullException(nameof(backendFactory));
         _fixtureMode = fixtureMode;
         _hotSeat = hotSeat;
         _thread = new Thread(Run)
@@ -135,7 +138,7 @@ public sealed class LocalDuelLoop : IDisposable
     {
         try
         {
-            _service = new LocalDuelService(_content, _fixtureMode, _hotSeat);
+            _service = new LocalDuelService(_content, _fixtureMode, _hotSeat, backendFactory: _backendFactory);
         }
         catch (Exception exception)
         {

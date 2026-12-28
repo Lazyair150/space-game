@@ -15,7 +15,7 @@ public sealed class VisibilityAuthorityTests
 {
     private static AuthoritySession CreateSession(VisibilityDefinition visibility, int p1BaseTick = 100)
     {
-        var session = AuthoritySession.Create(new AuthoritySetup
+        var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 31,
             Units =

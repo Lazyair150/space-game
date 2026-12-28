@@ -14,7 +14,7 @@ public sealed class AbsenceLegalityTests
     public void Unarmed_character_with_both_weapon_slots_empty_compiles_without_weapons()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 501UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 501UL);
         var role = pack.Roles[0];
         var otherRole = pack.Roles[1];
         var otherWeapon = pack.Weapons.First(w => otherRole.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
@@ -66,7 +66,7 @@ public sealed class AbsenceLegalityTests
     public void Weapon_skills_need_a_weapon_to_install_into()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 502UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 502UL);
         var role = pack.Roles[0];
         var weaponSkill = session.GetSkillInventory(PlayerSide.Player0, "char-unarmed")
             .Instances.First(skill => skill.Kind == SkillKind.Weapon);
@@ -88,7 +88,7 @@ public sealed class AbsenceLegalityTests
     public void One_empty_weapon_slot_is_legal_next_to_an_armed_slot()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 503UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 503UL);
         var role = pack.Roles[0];
         var weapon = pack.Weapons.First(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
         var selection = new PreparationSlotSelection(
@@ -111,7 +111,7 @@ public sealed class AbsenceLegalityTests
     public void Character_without_producers_or_workbenches_compiles_with_no_resource_modules()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 504UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 504UL);
         var role = pack.Roles[0];
         var otherRole = pack.Roles[1];
         var otherWeapon = pack.Weapons.First(w => otherRole.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
@@ -172,7 +172,7 @@ public sealed class AbsenceLegalityTests
                 Roles = original.Roles.Select(role => role.Id == originalRole.Id ? worldlessRole : role).ToArray(),
             },
         };
-        var session = PreparationSession.Create(pack, 505UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 505UL);
         var weapon = pack.Weapons.First(w => worldlessRole.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
         var library = session.GetSkillInventory(PlayerSide.Player0, "char-nodomain");
         var characterSkill = library.Instances.First(instance => instance.Kind == SkillKind.Character);
@@ -253,7 +253,7 @@ public sealed class AbsenceLegalityTests
             Role = role,
         };
         var hosted = AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4);
-        using var session = AuthoritySession.Create(new AuthoritySetup
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 7,
             Units = [domainless, hosted],
@@ -287,7 +287,7 @@ public sealed class AbsenceLegalityTests
             Domain = null,
             Role = null,
         };
-        var error = Assert.Throws<ArgumentException>(() => AuthoritySession.Create(new AuthoritySetup
+        var error = Assert.Throws<ArgumentException>(() => AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 1,
             Units = [broken],

@@ -54,7 +54,7 @@ public sealed class OrderSkillAuthorityTests
             CurrentWeaponSkillInstanceIds = [weaponSkill.Id, duplicateWeaponSkill.Id],
             ReserveWeaponSkillInstanceIds = includeReserveSkill ? [reserveSkill.Id] : [],
         };
-        var session = AuthoritySession.Create(new AuthoritySetup
+        var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = seed,
             Units = [unit, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 20)],

@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AtbDuel.Contracts;
+using AtbDuel.Characters;
+using AtbDuel.V3Integration;
 using AtbDuel.Host;
 
 var contentRoot = HostContentRootResolver.Resolve(
@@ -35,10 +37,12 @@ var testHooksEnabled = string.Equals(
     StringComparison.Ordinal);
 
 builder.Services.AddSingleton(hostContent);
+builder.Services.AddSingleton<ICharacterDomainBackendFactory>(V3DomainBackendFactory.Default);
 builder.Services.AddSingleton(serviceProvider => new LocalDuelLoop(
     serviceProvider.GetRequiredService<HostContentRuntime>(),
     fixtureMode,
-    hotSeatMode));
+    hotSeatMode,
+    serviceProvider.GetRequiredService<ICharacterDomainBackendFactory>()));
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;

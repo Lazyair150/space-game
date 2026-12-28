@@ -17,7 +17,7 @@ public sealed class TempoAuthorityTests
         int unit1BaseTick = 3,
         int unit2BaseTick = 3)
     {
-        var session = AuthoritySession.Create(new AuthoritySetup
+        var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
             Seed = 21,
             Units =

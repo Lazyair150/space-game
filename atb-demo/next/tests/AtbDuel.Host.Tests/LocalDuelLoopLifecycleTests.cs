@@ -1,4 +1,5 @@
 using AtbDuel.Host;
+using AtbDuel.V3Integration;
 using Xunit;
 
 namespace AtbDuel.Host.Tests;
@@ -9,7 +10,7 @@ public sealed class LocalDuelLoopLifecycleTests
     public async Task Dispose_drains_queued_calls_and_rejects_new_calls()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory);
-        var loop = new LocalDuelLoop(content, fixtureMode: true);
+        var loop = new LocalDuelLoop(content, fixtureMode: true, backendFactory: V3DomainBackendFactory.Default);
         using var start = new ManualResetEventSlim(false);
 
         var requests = Enumerable.Range(0, 16)

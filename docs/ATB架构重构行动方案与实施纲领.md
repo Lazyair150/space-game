@@ -396,3 +396,96 @@ Kernel / Contracts / Characters / ResourceWorld.Core / ResourceWorld.Contracts
 | 幂等专项 | 暂缓 |
 
 后续每完成一个阶段或发现纲领需要调整，必须更新本节并保留变更依据。
+
+## 10. 首轮实施记录：A1–A3 基线核验与 B 阶段适配器解耦（2026-12-28）
+
+本节覆盖 A1–A3 的已核实事实，并记录优先级最高的 B 阶段实现。A4–A6 尚未完成，因此阶段 A 整体仍未验收通过。
+
+### A1. 当前项目依赖矩阵
+
+以下为本轮读取的全部 atb-demo/next 项目引用。箭头左侧项目引用右侧项目；空表示无项目引用。
+
+**生产项目**
+
+| 项目 | 当前引用 |
+|---|---|
+| AtbDuel.Kernel | 无 |
+| AtbDuel.Contracts | 无 |
+| AtbDuel.Characters | 无 |
+| AtbDuel.ResourceWorld.Contracts | 无 |
+| AtbDuel.ResourceWorld.Core | 无 |
+| AtbDuel.ResourceWorld.Runtime | ResourceWorld.Contracts、ResourceWorld.Core |
+| AtbDuel.V3Integration | Characters、ResourceWorld.Runtime |
+| AtbDuel.Transport | Contracts |
+| AtbDuel.Authority（本轮后） | Contracts、Kernel、Characters、Transport |
+| AtbDuel.Host（本轮后） | Contracts、Authority、Characters、V3Integration |
+
+**测试与工具项目**
+
+| 项目 | 当前引用 |
+|---|---|
+| AtbDuel.Architecture.Tests | Kernel、Contracts |
+| AtbDuel.Contracts.Tests | Contracts |
+| AtbDuel.Kernel.Tests | Kernel、Contracts |
+| AtbDuel.Characters.Tests | Characters、V3Integration |
+| AtbDuel.Integration.Tests | Kernel、Characters、V3Integration |
+| AtbDuel.Authority.Tests（本轮后） | Authority、Transport、Contracts、Characters、V3Integration |
+| AtbDuel.Scale.Tests（本轮后） | Authority、Contracts、Characters、V3Integration |
+| AtbDuel.V3Compatibility.Tests | Characters、V3Integration、ResourceWorld.Contracts、ResourceWorld.Runtime |
+| AtbDuel.ResourceWorld.Tests | ResourceWorld.Core、ResourceWorld.Contracts、ResourceWorld.Runtime |
+| AtbDuel.Host.Tests | Host、Contracts |
+| AtbDuel.ContentTool | Characters |
+
+依赖方向约束：Kernel、Contracts、Characters、ResourceWorld.Contracts/Core 不引用 Host、Authority 或具体集成适配器；Authority 不引用 Host 或 V3Integration；V3Integration 只作为外层适配器；Host 作为应用组合层可以引用并装配 V3Integration。
+
+### A2. 后端工厂创建与装配位置
+
+- 具体实现 V3DomainBackendFactory 定义于 AtbDuel.V3Integration/V3DomainBackend.cs；Default 是该适配器自身的共享实例。
+- 生产应用选择具体适配器的位置现在只有 Host 启动组合根 AtbDuel.Host/Program.cs：注册 ICharacterDomainBackendFactory 实例，并传给 LocalDuelLoop。
+- LocalDuelLoop 将工厂传给 LocalDuelService；实时准备创建、概念切换重建和 Transcript 隔离重建继续使用同一注入工厂。
+- 固定夹具通过 HostFixtureFactory.BuildSession(..., backendFactory) 将工厂写入 AuthoritySetup。
+- Authority 测试夹具和 Scale 测试夹具显式装配 V3 工厂；新增注入测试使用抛出型 fake factory 验证 Authority 确实调用外部传入的工厂。
+- AuthorityUnitSetup.BackendFactory 仅保留可选的单单位覆盖；通常由 AuthoritySetup.BackendFactory 统一提供。Authority 不再选择具体适配器。
+
+### A3. Preparation 到 Kernel 的真实创建链
+
+常规准备流程：
+
+Host Program DI Composition Root
+→ LocalDuelLoop(ICharacterDomainBackendFactory)
+→ LocalDuelService
+→ CreatePreparation()
+→ PreparationSession.Create(..., backendFactory)
+→ PreparationSession.Compile()
+→ 构造 AuthoritySetup（携带 BackendFactory）与 AuthorityUnitSetup
+→ PreparationCompiler.Compile(setup, modulePlans)
+→ AuthoritySession.Create(setup)
+→ AuthoritySession 构造 CharacterDomain.Create(domain, injectedFactory, lifecycle)
+→ 编译 UnitSeed
+→ KernelMatch.Create(...)
+
+PreparationCompiler 只负责把已验证准备配置物化为 AuthoritySession，不选择具体后端。Kernel 只接收编译后的 UnitSeed 与规则/策略，不接触 CharacterDomainBackendFactory 或 V3 类型。
+
+固定夹具路径为 LocalDuelService → HostFixtureFactory.BuildSession → AuthoritySession.Create → CharacterDomain.Create → KernelMatch.Create。Transcript 候选重建通过新的 LocalDuelService 复用相同工厂，不会从 Authority 内部重新选择默认实现。
+
+### B 阶段：Authority 与 V3Integration 解耦
+
+**已实施：**
+
+1. 删除 AtbDuel.Authority.csproj 对 AtbDuel.V3Integration.csproj 的项目引用。
+2. 删除 AuthoritySetup 对 V3DomainBackendFactory 的 using 和默认构造；将中立的 ICharacterDomainBackendFactory 作为 AuthoritySetup 注入属性，并允许单位级显式覆盖。
+3. AuthoritySession 创建 CharacterDomain 时只使用单位覆盖或 AuthoritySetup 注入的接口；缺少工厂且单位含资源域时明确拒绝，不再静默选择默认适配器。
+4. PreparationSession 接收工厂并将其放入编译得到的 AuthoritySetup；PreparationCompiler 不引入具体适配器依赖。
+5. Host 项目增加 V3Integration 引用；Program 作为组合根注册 V3 工厂。LocalDuelLoop、LocalDuelService 和 HostFixtureFactory 只接收 Characters 端口，不直接构造 V3 工厂。
+6. 更新测试夹具显式提供工厂；新增 Authority 注入测试；架构测试禁止 Authority 引用 V3Integration，并检查 Host 启动组合根装配真实 V3 工厂。
+7. 未更改 CharacterDomain fork/adopt、资源读取、模块安装、事务或 Kernel 战斗规则语义。
+
+**验收静态结果：** Authority 项目依赖矩阵中已无 V3Integration；具体适配器选择集中在 Host Program；Authority 的运行时创建路径只依赖 Characters 端口。
+
+**尚未完成：** A4 PlayerCharacterCollectionStore 状态/提交路径、A5 Replay/Transcript/Event 分类、A6 聚合状态所有权表仍待核验。阶段 A 不得标记整体完成。
+
+**验证限制：** 本地环境执行 dotnet --info 返回 dotnet: command not found。因此本轮没有实际运行 .NET build/test；测试仅已写入，不能标记为通过。未触发或等待 CI。
+
+### 下一步
+
+以一个整体审查切片完成 A4–A6：归档候选与磁盘提交/失败恢复、各类回放记录的范围和权威性、关键聚合写入口与快照/提交点。随后进入阶段 C。持久化 Command Receipt 仍暂缓。

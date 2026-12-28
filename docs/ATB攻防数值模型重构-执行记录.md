@@ -993,3 +993,15 @@
 - 当前下一步锁定为阶段 A 的 A1–A3：核验 csproj 依赖矩阵、Authority/V3 工厂创建点、PreparationCompiler 到 AuthoritySession 的创建链；随后进入阶段 B 解耦 Authority 与 V3Integration。
 - 每个逻辑切片要求单一边界、先定义测试、最小化实现、验证实际运行状态、更新文档、单次提交和回读确认。
 - 本轮仅新增/更新文档，未修改生产代码；未运行 .NET build/test；未等待 CI。
+
+## 架构首轮实施：A1–A3 基线核验与 B 阶段 Authority 适配器解耦（2026-12-28）
+
+- 刷新分支基线：9bcdcac8d86e2b4e257cf592da414ef6ea4a13f5。
+- 核对 atb-demo/next 全部生产、测试和工具项目引用，形成依赖矩阵；确认 Authority 原引用 V3Integration，Host 原先未引用具体适配器。
+- 核对真实创建链：Program → LocalDuelLoop → LocalDuelService → PreparationSession → PreparationCompiler → AuthoritySession → CharacterDomain → KernelMatch；固定夹具与 Transcript 候选重建路径也纳入同一工厂注入。
+- Authority 移除 V3Integration 项目引用和 V3DomainBackendFactory 默认选择；改由 AuthoritySetup 接收 Characters 的 ICharacterDomainBackendFactory。缺少工厂且存在资源域时显式拒绝。
+- Host 增加 V3Integration 引用；Program 作为组合根注册 V3DomainBackendFactory。LocalDuelLoop/LocalDuelService/HostFixtureFactory 只持有并传递中立工厂接口。
+- 更新 Authority、Scale、Host 测试夹具以显式提供工厂；新增 Authority 工厂注入测试和架构边界测试。未更改 CharacterDomain 事务、fork/adopt、资源读数及 Kernel 战斗语义。
+- A1–A3 已核验；A4–A6 仍待完成，阶段 A 整体尚未验收。
+- 本地 dotnet --info 返回 dotnet: command not found，未运行 build/test；未触发或等待 CI。测试未宣称通过。
+- 本轮代码、测试和架构文档将合并为一个提交。

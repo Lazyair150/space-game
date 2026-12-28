@@ -556,3 +556,11 @@
 - 明确当前优先顺序：先 A1–A3 核验项目引用和真实创建链，再实施 B 阶段 Authority/V3Integration 解耦。
 - 持久化 Command Receipt、CommandId、响应丢失原结果重放暂缓；不引入内存幂等缓存，不把 Revision 当作幂等键。
 - 本轮仅制定文档纲领，未修改生产代码；未运行 .NET build/test；未等待 CI。
+
+### 架构问题：Authority 直接依赖具体 V3 资源适配器（2026-12-28）
+
+- **原问题：** AtbDuel.Authority.csproj 引用 V3Integration；AuthoritySetup 默认创建 V3DomainBackendFactory.Default。Authority 因此既拥有权威协调职责，也替外层应用选择具体资源后端。
+- **根因：** Characters 已经提供 ICharacterDomainBackendFactory，但 AuthoritySetup 没有把组合根选择的工厂作为配置输入；默认实现将具体集成适配器倒灌进权威层。
+- **处理：** 移除 Authority→V3Integration 项目引用和直接类型使用；AuthoritySetup 接收中立工厂端口；PreparationSession 将注入工厂带入编译配置；Host Program 注册真实 V3 工厂；LocalDuelLoop/LocalDuelService/HostFixtureFactory 仅传递端口。增加架构依赖门禁和工厂注入测试。
+- **结果：** 生产依赖方向已收敛为 Host→V3Integration→Characters/ResourceWorld，Authority→Characters Ports。没有搬移 V3 类型，没有改变资源域事务与战斗行为。
+- **遗留：** A4–A6 基线核验未完成；本地缺少 .NET SDK，测试未实际运行。该问题标记为代码已修改、静态检查待最终构建/测试，不标记为运行验证通过。

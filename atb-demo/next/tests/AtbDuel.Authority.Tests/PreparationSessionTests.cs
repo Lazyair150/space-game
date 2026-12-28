@@ -12,7 +12,7 @@ public sealed class PreparationSessionTests
     public void Preparation_slot_snapshot_is_detached_and_round_trips_the_saved_selection()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 99117UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 99117UL);
         var selection = ChooseRoster(pack, PlayerSide.Player0)[0];
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection).Accepted);
 
@@ -30,7 +30,7 @@ public sealed class PreparationSessionTests
     public void Preparation_checkpoint_restores_composition_profiles_inventory_and_revision()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 99119UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 99119UL);
         var selection = ChooseRoster(pack, PlayerSide.Player0)[0];
         var skill = session.GetSkillInventory(PlayerSide.Player0).Instances
             .First(instance => instance.Kind == SkillKind.Character);
@@ -80,7 +80,7 @@ public sealed class PreparationSessionTests
     [Fact]
     public void Preparation_view_projector_preserves_the_view_contract_without_recomputing_policy()
     {
-        var view = PreparationSession.Create(Pack.Value, 99118UL).GetCurrentView();
+        var view = AuthorityFixtures.CreatePreparation(Pack.Value, 99118UL).GetCurrentView();
         var snapshot = new PreparationViewSnapshot(
             view.Stage,
             view.Revision,
@@ -113,7 +113,7 @@ public sealed class PreparationSessionTests
     public void Preparation_starts_empty_and_drafts_are_seat_private_until_reveal()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 424242UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 424242UL);
         var initial = session.GetCurrentView();
         Assert.Equal(PreparationStage.PreparingPlayer0, initial.Stage);
         Assert.Equal(PlayerSide.Player0, initial.ActingSeat);
@@ -160,7 +160,7 @@ public sealed class PreparationSessionTests
         var pack = Pack.Value;
         var role = pack.Roles[0];
         var weapon = pack.Weapons.First(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
-        var session = PreparationSession.Create(pack, 7UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 7UL);
 
         var sameTemplate = new PreparationSlotSelection(
             role.Id, 0, weapon.Id, weapon.Id,
@@ -197,7 +197,7 @@ public sealed class PreparationSessionTests
     public void Distinct_character_individuals_may_share_one_role_template_in_the_same_lineup()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 11UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 11UL);
         var role = pack.Roles[0];
         var weapons = pack.Weapons.Where(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal)).Take(2).ToArray();
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
@@ -217,7 +217,7 @@ public sealed class PreparationSessionTests
     public void Skill_instances_belong_to_the_seat_and_can_be_installed_on_different_hosts_only_once()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 19UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 19UL);
         var roleA = pack.Roles[0];
         var roleB = pack.Roles[1];
         var weaponA = pack.Weapons.First(w => roleA.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
@@ -274,7 +274,7 @@ public sealed class PreparationSessionTests
     public void Skill_order_slots_are_configured_on_the_skill_instance_and_resolve_lv1_lv2_lv3_from_total_jars()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 23UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 23UL);
         var skill = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.DefinitionId == "sk_axe");
         var definition = pack.Skills.Single(s => s.Id == "sk_axe");
         var thresholds = definition.PowerTiers!.OrderBy(t => t.Level).ToArray();
@@ -327,7 +327,7 @@ public sealed class PreparationSessionTests
     [Fact]
     public void Same_definition_scrolls_keep_independent_orders_and_can_be_removed_individually()
     {
-        var session = PreparationSession.Create(Pack.Value, 29UL);
+        var session = AuthorityFixtures.CreatePreparation(Pack.Value, 29UL);
         var owner = new CharacterInstanceId("char-1");
         var library = session.GetSkillInventory(PlayerSide.Player0, owner.Value);
         var original = library.Instances.First(item => item.Kind == SkillKind.Character);
@@ -373,7 +373,7 @@ public sealed class PreparationSessionTests
         Assert.NotEmpty(role.Defaults!.ProducerIds);
         Assert.False(string.IsNullOrWhiteSpace(role.Defaults.WorkbenchId));
 
-        var session = PreparationSession.Create(pack, 37UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 37UL);
         var explicitEmpty = new PreparationSlotSelection(
             role.Id,
             0,
@@ -436,7 +436,7 @@ public sealed class PreparationSessionTests
             StoredLiquidType = otherLiquid,
         };
 
-        var session = PreparationSession.Create(pack, 31UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 31UL);
         var selection = new PreparationSlotSelection(
             role.Id,
             0,
@@ -498,7 +498,7 @@ public sealed class PreparationSessionTests
             StoredLiquidType = otherLiquid,
         };
 
-        var session = PreparationSession.Create(pack, 37UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 37UL);
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
             role.Id,
             0,
@@ -569,7 +569,7 @@ public sealed class PreparationSessionTests
         var producer = pack.ProducerLibrary!.First(item => item.OutputKind == ProducerOutputKind.Liquid);
         var workbench = pack.WorkbenchLibrary!.First();
 
-        var session = PreparationSession.Create(pack, 41UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 41UL);
         var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
             worldlessRole.Id,
             0,
@@ -608,7 +608,7 @@ public sealed class PreparationSessionTests
     [Fact]
     public void Skill_instance_identity_cannot_be_registered_to_characters_on_different_seats()
     {
-        var session = PreparationSession.Create(Pack.Value, 44UL);
+        var session = AuthorityFixtures.CreatePreparation(Pack.Value, 44UL);
         var source = session.GetSkillInventory(PlayerSide.Player0, "char-global-source");
         var scroll = source.Instances.First();
 
@@ -628,7 +628,7 @@ public sealed class PreparationSessionTests
         const string sourceCharacterId = "char-scroll-source";
         const string targetCharacterId = "char-scroll-target";
 
-        var session = PreparationSession.Create(pack, 43UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 43UL);
         var sourceLibrary = session.GetSkillInventory(PlayerSide.Player0, sourceCharacterId);
         _ = session.GetSkillInventory(PlayerSide.Player0, targetCharacterId);
         var scroll = sourceLibrary.Instances.First(item =>
@@ -814,7 +814,7 @@ public sealed class PreparationSessionTests
     public void Compile_creates_order_modules_for_installed_skill_order_instances_only()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 31UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 31UL);
         var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-1");
         var characterSkill = inventory.Instances.First(s => s.Kind == SkillKind.Character);
         var definition = pack.Skills.Single(skill => skill.Id == characterSkill.DefinitionId);
@@ -869,7 +869,7 @@ public sealed class PreparationSessionTests
     public void Character_instance_profile_overrides_template_weapon_categories()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 17UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 17UL);
         var role = pack.Roles[0];
         var allowedWeapon = pack.Weapons.First(weapon =>
             role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal));
@@ -905,7 +905,7 @@ public sealed class PreparationSessionTests
         var role = pack.Roles.First(item => item.World is not null && item.SkillSlotCapacity > 0 && item.WeaponCategories.Count > 0);
         var weapon = pack.Weapons.First(item => item.SkillSlotCapacity > 0 && role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
-        var session = PreparationSession.Create(pack, 991UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 991UL);
         var jarStocks = pack.Shapes.Shapes
             .Select((shape, index) => new CharacterJarStock(
                 shape.Id.Value,
@@ -1036,7 +1036,7 @@ public sealed class PreparationSessionTests
         {
             PhysicalArmor = armor.PhysicalArmor + 7,
         };
-        var session = PreparationSession.Create(pack, 481516UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 481516UL);
         session.RegisterCharacterProfile(PlayerSide.Player0, "character-stock", role.Id, profile);
         session.RegisterWeaponProfile(PlayerSide.Player0, "weapon-stock", weapon, weaponProfile);
         session.RegisterArmorProfile(PlayerSide.Player0, "armor-stock", armor, armorProfile);
@@ -1091,7 +1091,7 @@ public sealed class PreparationSessionTests
     public void Preparation_rejections_are_structured_atomic_and_cover_slot_and_assignment_rules()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 7UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 7UL);
         var role = pack.Roles[0];
         var weapons = pack.Weapons.Where(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal)).Take(2).ToArray();
         var valid = new PreparationSlotSelection(role.Id, 0, weapons[0].Id, weapons[1].Id, CharacterInstanceId: "char-1");
@@ -1147,7 +1147,7 @@ public sealed class PreparationSessionTests
     public void Saved_slot_selection_keeps_the_character_owned_armor_composition()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 41UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 41UL);
         var role = pack.Roles[0];
         var weapon = pack.Weapons.First(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
         var armors = pack.ArmorLibrary.Take(2).Select(armor => armor.Id).ToArray();
@@ -1173,7 +1173,7 @@ public sealed class PreparationSessionTests
     public void Compile_builds_unit_defense_from_the_character_owned_armor_composition()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 43UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 43UL);
         var role = pack.Roles[0];
         var otherRole = pack.Roles[1];
         var weapon = pack.Weapons.First(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
@@ -1215,7 +1215,7 @@ public sealed class PreparationSessionTests
     public void Armor_profile_registration_enforces_global_instance_ownership_and_stable_definition()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 20261228UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 20261228UL);
         var armor = pack.ArmorLibrary[0];
         var otherArmor = pack.ArmorLibrary.First(item => item.Id != armor.Id);
         var profile = ArmorInstanceProfile.FromDefinition(armor) with { Name = "Original owner profile" };
@@ -1244,7 +1244,7 @@ public sealed class PreparationSessionTests
     public void Weapon_profile_registration_can_be_released_before_reusing_an_instance_identity()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 20261231UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 20261231UL);
         var original = pack.Weapons[0];
         var replacement = pack.Weapons.First(item => item.Id != original.Id);
         const string instanceId = "weapon:deleted-and-recreated";
@@ -1258,7 +1258,7 @@ public sealed class PreparationSessionTests
     public void Weapon_profile_registration_cannot_be_released_while_the_individual_is_equipped()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 20261232UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 20261232UL);
         var role = pack.Roles[0];
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         const string instanceId = "weapon:still-equipped";
@@ -1276,7 +1276,7 @@ public sealed class PreparationSessionTests
     public void Armor_profile_registration_can_be_released_before_reusing_an_instance_identity()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 20261229UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 20261229UL);
         var original = pack.ArmorLibrary[0];
         var replacement = pack.ArmorLibrary.First(item => item.Id != original.Id);
         const string instanceId = "armor:deleted-and-recreated";
@@ -1302,7 +1302,7 @@ public sealed class PreparationSessionTests
     public void Armor_profile_registration_cannot_be_released_while_the_individual_is_equipped()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 20261230UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 20261230UL);
         var role = pack.Roles[0];
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor + item.MagicArmor > 0);
@@ -1329,7 +1329,7 @@ public sealed class PreparationSessionTests
     public void Compile_uses_registered_armor_individual_profile_instead_of_shared_template()
     {
         var pack = Pack.Value;
-        var session = PreparationSession.Create(pack, 44UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 44UL);
         var role = pack.Roles[0];
         var otherRole = pack.Roles[1];
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
@@ -1392,7 +1392,7 @@ public sealed class PreparationSessionTests
             MagicArmor = 13,
             ChannelResistanceBasisPoints = baseResistances,
         };
-        var session = PreparationSession.Create(pack, 20261228UL);
+        var session = AuthorityFixtures.CreatePreparation(pack, 20261228UL);
         session.RegisterCharacterProfile(PlayerSide.Player0, "character-armor-swap", role.Id, characterProfile);
 
         PreparationSlotSelection Selection(IReadOnlyList<string> armorIds)
@@ -1537,7 +1537,7 @@ public sealed class PreparationSessionTests
             Pack = pack.Pack with { Roles = mutableRoles },
         };
         var sourceHash = ContentPackV2Codec.ComputeHash(mutablePack);
-        var session = PreparationSession.Create(mutablePack, 481516UL);
+        var session = AuthorityFixtures.CreatePreparation(mutablePack, 481516UL);
 
         // Mutate both a nested source array and the caller-owned top-level list
         // after the preparation session has captured its snapshot.

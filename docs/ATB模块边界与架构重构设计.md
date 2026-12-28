@@ -223,3 +223,15 @@ ATB 采用**模块化单体（Modular Monolith）+ 领域驱动设计（DDD）+ 
 ## 10. 架构重构执行顺序（纲领）
 
 本设计文档中的目标结构和历史方案，统一以《ATB架构重构行动方案与实施纲领.md》作为当前执行计划。该纲领定义阶段 A–H、模块职责、状态所有权、架构不变量、每阶段验收和暂缓事项。若目标设计与当前源码不一致，应先核验并更新事实基线，不可直接按图搬迁代码。
+
+## 11. Authority 后端适配器边界实施状态（2026-12-28）
+
+Authority 对具体资源引擎的依赖已从项目引用与默认构造两处同时移除：
+
+- AuthoritySetup 通过 ICharacterDomainBackendFactory 接收后端工厂；单位级工厂仅作为明确覆盖。缺少工厂而单位又声明资源域时，创建过程立即拒绝。
+- PreparationSession 持有本次会话所注入的工厂，并将其放入最终编译配置；PreparationCompiler 不负责适配器选择。
+- AuthoritySession 只通过 Characters 的工厂端口创建 CharacterDomain。KernelMatch 仍只接收 UnitSeed 与规则策略。
+- 生产 Host Program.cs 是 V3 工厂唯一选择点；LocalDuelLoop/LocalDuelService/HostFixtureFactory 只传递端口。
+- Architecture Tests 约束 Authority 不得引用 V3Integration，并验证 Host 组合根装配 V3 工厂。
+
+这不是把 V3 类型搬进新的 Authority 抽象命名空间，也没有改变资源域事务、fork/adopt 或战斗规则。当前实现解决的是依赖方向，不代表 A4–A6 的状态/持久化/回放基线核验已完成。

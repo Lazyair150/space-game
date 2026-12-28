@@ -1,6 +1,7 @@
 using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
+using AtbDuel.V3Integration;
 
 namespace AtbDuel.Scale.Tests;
 
