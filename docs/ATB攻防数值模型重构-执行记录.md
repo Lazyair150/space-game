@@ -226,3 +226,20 @@
 
 - 本轮新增测试尚未实际运行；当前环境没有 .NET SDK，未执行 `dotnet build` / `dotnet test`。
 - 本轮修改不调整既有伤害公式、武器物理/法术来源或目标模式；只修正内容包中的语义配置并补充装备替换回归。
+
+
+## 第十一轮：T2 / T3 共享伤害结算边界审查
+
+### 静态审查结论
+
+- 武器入口为 `ResolveWeaponAttack`，其职责仅是读取 `WeaponProfile.EffectiveAttackDamageProfile` 并转交 `ResolveAttackDamage`。
+- 属性缩放技能由 Authority 将技能等级面板映射为同一 `AttackDamageProfile`，技能执行时调用 `ResolveAttackDamage`。两条路径随后进入同一个私有 `Resolve`，共享通道顺序、抗性换算、物理/法术甲池扣减、甲池耗尽溢出和结构化通道结果。
+- 武器每段通过 `ApplyWeaponAttack` 重新读取目标防御；技能每段在 `SkillEffectResolver.ApplyEffect` 内重新读取 `DamageSettlement.DefenseOf(target)`。两者均不会把前一段消耗前的旧甲池状态带入下一段。
+- 技能固定效果（真伤/治疗）走 `ResolveSkillEffects`，这是有意保留的不同语义：固定数值不使用角色攻击属性缩放；带通道的正伤害仍共享同一底层 `Resolve`，治疗和无通道真伤按既有规则绕过甲池。
+- Group 与 Random 的目标分配/抽样次数属于行动语义，不属于伤害公式；武器 Random 按每段重新抽样，技能 Random 按 MaxTargets 选择目标后对每个目标执行其 HitCount。审查未将这两种目标组织方式误判为伤害结算差异。
+- 本轮未发现需要修改生产伤害公式的确定性缺陷；新增内核回归测试，使用物理与法术两组面板，对比武器包装入口与技能共享配置入口的逐通道完整结算快照，覆盖属性系数、通道抗性、双甲池、倍率与溢出。
+
+### 验证状态
+
+- 新增对照测试尚未实际运行；当前环境没有 .NET SDK，未执行 `dotnet build` / `dotnet test`。
+- 本轮结论为源码静态审查与回归用例补充，不宣称测试通过。

@@ -195,4 +195,66 @@ public sealed class DamageSettlementTests
             result.Outcomes.Select(outcome => outcome.Channel!.Value).ToArray());
     }
 
+
+    [Fact]
+    public void Weapon_and_attribute_scaled_skill_profiles_produce_identical_channel_settlement()
+    {
+        var cases = new[]
+        {
+            (
+                Weapon: Weapon(
+                [
+                    new WeaponPanelComponent(CombatChannel.Strike, 7),
+                    new WeaponPanelComponent(CombatChannel.Slash, 5),
+                    new WeaponPanelComponent(CombatChannel.Fire, 8),
+                ],
+                kind: CombatWeaponKind.Physical,
+                physicalCoefficient: 3750),
+                Attack: new CombatantAttack(PhysicalAttack: 17, MagicAttack: 999),
+                Defense: Defense(
+                    8,
+                    5,
+                    (CombatChannel.Strike, 12500),
+                    (CombatChannel.Fire, 15000)),
+                SegmentMultiplier: 6500),
+            (
+                Weapon: Weapon(
+                [
+                    new WeaponPanelComponent(CombatChannel.Fire, 9),
+                    new WeaponPanelComponent(CombatChannel.Water, 6),
+                    new WeaponPanelComponent(CombatChannel.Earth, 3),
+                ],
+                kind: CombatWeaponKind.Magic,
+                magicCoefficient: 6250),
+                Attack: new CombatantAttack(PhysicalAttack: 999, MagicAttack: 13),
+                Defense: Defense(
+                    4,
+                    7,
+                    (CombatChannel.Fire, 8000),
+                    (CombatChannel.Water, 13500),
+                    (CombatChannel.Earth, 11000)),
+                SegmentMultiplier: 8500),
+        };
+
+        foreach (var testCase in cases)
+        {
+            var weaponResult = DamageSettlement.ResolveWeaponAttack(
+                testCase.Weapon,
+                testCase.Attack,
+                testCase.Defense,
+                testCase.SegmentMultiplier);
+            var skillResult = DamageSettlement.ResolveAttackDamage(
+                testCase.Weapon.EffectiveAttackDamageProfile,
+                testCase.Attack,
+                testCase.Defense,
+                testCase.SegmentMultiplier);
+
+            Assert.Equal(weaponResult.PhysicalArmorSpentFixed, skillResult.PhysicalArmorSpentFixed);
+            Assert.Equal(weaponResult.MagicArmorSpentFixed, skillResult.MagicArmorSpentFixed);
+            Assert.Equal(weaponResult.HpLossFixed, skillResult.HpLossFixed);
+            Assert.Equal(weaponResult.Healing, skillResult.Healing);
+            Assert.Equal(weaponResult.Outcomes.ToArray(), skillResult.Outcomes.ToArray());
+        }
+    }
+
 }
