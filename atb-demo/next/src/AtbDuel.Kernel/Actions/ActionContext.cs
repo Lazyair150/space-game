@@ -260,6 +260,11 @@ internal sealed class ActionContext
     /// </summary>
     public void ApplyDamagePacket(UnitState source, UnitState target, DamagePacket packet)
     {
+        if (IsDead(target.Id))
+        {
+            return;
+        }
+
         var defense = new TargetDefenseState(
             target.PhysicalArmor,
             target.MagicArmor,
@@ -273,7 +278,7 @@ internal sealed class ActionContext
     /// then optional direct healing. Preview mutates the clone and records effects; resolution
     /// emits the existing DamageDealt/Healed facts with a deterministic settlement detail string.
     /// </summary>
-    public void CommitDamageSettlement(UnitState source, UnitState target, DamageSettlementResult result)
+    private void CommitDamageSettlement(UnitState source, UnitState target, DamageSettlementResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         var physicalSpent = Math.Min(result.PhysicalArmorSpentRounded, target.PhysicalArmor);
@@ -335,6 +340,11 @@ internal sealed class ActionContext
     /// <summary>Single shared damage application: preview records/mutates clone; resolution emits events.</summary>
     public void ApplyDamage(UnitState source, UnitState target, int amount)
     {
+        if (IsDead(target.Id))
+        {
+            return;
+        }
+
         var before = target.Hp;
         var after = Math.Max(0, before - Math.Max(0, amount));
         target.Hp = after;

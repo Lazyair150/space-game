@@ -138,6 +138,29 @@ public sealed class ActionPipelineTests
         }
     }
     
+    private sealed class RepeatedPacketAction(DamagePacket packet) : IActionDefinition
+    {
+        public string ActionId => "test.repeated-packet";
+        public ActionLockSlot LockSlot => ActionLockSlot.Prep;
+
+        public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+        {
+            if (step.TargetUnitId is not UnitId targetId)
+                return ActionRejectCode.TargetRequired;
+            var target = ctx.Find(targetId);
+            if (target is null)
+                return ActionRejectCode.TargetNotFound;
+            return ctx.IsDead(targetId) ? ActionRejectCode.TargetDead : null;
+        }
+
+        public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+        {
+            var target = ctx.Find(step.TargetUnitId!.Value)!;
+            ctx.ApplyDamagePacket(actor, target, packet);
+            ctx.ApplyDamagePacket(actor, target, packet);
+        }
+    }
+
     private sealed class PacketSettlementAction(DamagePacket packet) : IActionDefinition
     {
         public string ActionId => "test.packet-settlement";
@@ -576,6 +599,33 @@ public sealed class ActionPipelineTests
             BeforeHp: int.MaxValue - 1,
             AfterHp: int.MaxValue,
         });
+    }
+
+    [Fact]
+    public void Reapplying_damage_after_target_death_does_not_duplicate_damage_or_death_events()
+    {
+        var packet = new DamagePacket(
+            [new DamagePacketComponent(CombatChannel.Strike, 10L * CombatChannelRules.Scale)],
+            healing: 0);
+        var registry = ActionRegistry.Default.With(new RepeatedPacketAction(packet));
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 5, hp: 5, physicalArmor: 2),
+        ],
+            actions: registry);
+
+        var plan = Plan(new PlanStep("test.repeated-packet", Id(2)));
+        Assert.True(match.SubmitPlan(plan).Accepted);
+
+        var target = match.State.Battle.Find(Id(2))!;
+        Assert.Equal(0, target.PhysicalArmor);
+        Assert.Equal(0, target.Hp);
+        var damage = Assert.Single(match.Events.Select(entry => entry.Event).OfType<DamageDealt>());
+        Assert.Equal(5, damage.Amount);
+        Assert.Equal(5, damage.BeforeHp);
+        Assert.Equal(0, damage.AfterHp);
+        Assert.Single(match.Events.Select(entry => entry.Event).OfType<UnitDied>());
     }
 
     [Fact]

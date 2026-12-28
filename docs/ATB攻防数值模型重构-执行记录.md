@@ -414,3 +414,16 @@
 
 - 已完成源码静态审查、修改与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+
+## 第二十五轮：阻止死亡目标重复提交伤害事实
+
+- 审查行动执行器后确认，标准 Single 多段、Group 逐段重建目标集、Random 逐段重建候选集，都会在目标死亡后停止后续命中；但 ActionContext 的底层伤害入口本身没有防御性检查。若某个行动实现重复调用同一目标，死亡后的第二次调用仍会生成 DamageDealt（通常 Amount 为 0）并再次发出 UnitDied。
+- ApplyDamagePacket 现在在捕获防御快照和调用结算策略之前检查目标死亡状态；ApplyDamage 的直接扣血入口也执行相同检查。CommitDamageSettlement 收为 ActionContext 私有方法，确保纯结算结果只能经由“捕获当前防御 → 结算 → 单次提交”的协调入口应用，避免行动代码直接重复提交同一结果。
+- 新增 ActionPipeline 回归：自定义测试行动对同一目标连续调用两次相同伤害包；第一次消耗 2 点物理甲并造成致死溢出，第二次必须无副作用。断言最终甲池/HP、唯一 DamageDealt 的实际扣血金额，以及恰好一条 UnitDied。
+- 标准多段行为不变：目标存活时，每次 ApplyDamagePacket 仍重新捕获最新防御快照；目标死亡后后续命中被拒绝。事件结构、Detail 字符串、Replay digest 和通道快照格式均未修改。
+
+### 验证状态
+
+- 已完成静态调用链审查、边界修复与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
