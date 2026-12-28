@@ -217,6 +217,26 @@ public sealed record ProjectedWeaponDamageComponent(ProjectedDamageChannel Chann
 
 public sealed record ProjectedSkillEffectComponent(ProjectedDamageChannel? Channel, int Amount);
 
+public enum ProjectedArmorLayer
+{
+    Physical = 0,
+    Magic = 1,
+}
+
+/// <summary>
+/// One structured channel result from a damage settlement. Fixed-point values use scale 10000;
+/// Detail remains available as a legacy display summary.
+/// </summary>
+public sealed record ProjectedDamageOutcome(
+    ProjectedDamageChannel? Channel,
+    ProjectedArmorLayer? Layer,
+    long RawDamageFixed,
+    long ArmorConsumptionFixed,
+    long ArmorSpentFixed,
+    long OverflowFixed,
+    bool BrokeArmor,
+    bool BypassedArmor);
+
 /// <summary>Final channel resistance factor k_c in basis points (10000 = 1.00).</summary>
 public sealed record ProjectedChannelResistance(ProjectedDamageChannel Channel, int BasisPoints);
 
@@ -569,6 +589,8 @@ public sealed record ProjectedEvent
     public string? WeaponId { get; init; }
     public string? OtherWeaponId { get; init; }
     public string? Detail { get; init; }
+    /// <summary>Structured per-channel damage settlement results; null for non-settlement events.</summary>
+    public IReadOnlyList<ProjectedDamageOutcome>? DamageOutcomes { get; init; }
     /// <summary>Order-stage events only: scheduler round ordinal inside that order macro.</summary>
     public int? SchedulerTick { get; init; }
     /// <summary>Order-stage events only: embedded scheduler stage index/name and pass flag.</summary>

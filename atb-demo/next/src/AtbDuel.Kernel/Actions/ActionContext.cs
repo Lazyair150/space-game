@@ -309,7 +309,22 @@ internal sealed class ActionContext
             }
             else
             {
-                Emit(new DamageDealt(source.Id, target.Id, beforeHp - afterHp, beforeHp, afterHp, result.Describe()));
+                Emit(new DamageDealt(
+                    source.Id,
+                    target.Id,
+                    beforeHp - afterHp,
+                    beforeHp,
+                    afterHp,
+                    result.Describe(),
+                    result.Outcomes.Select(outcome => new DamageOutcomeSnapshot(
+                        outcome.Channel,
+                        outcome.Layer,
+                        outcome.RawDamageFixed,
+                        outcome.ConsumeFixed,
+                        outcome.ArmorSpentFixed,
+                        outcome.OverflowFixed,
+                        outcome.BrokeArmor,
+                        outcome.BypassedArmor)).ToArray()));
                 if (afterHp == 0)
                 {
                     MarkDead(target);

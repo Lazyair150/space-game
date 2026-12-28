@@ -107,7 +107,24 @@ internal sealed record ActionSkipped(string ActionId, ActionRejectCode Reason) :
             default);
 }
 
-internal sealed record DamageDealt(UnitId Source, UnitId Target, int Amount, int BeforeHp, int AfterHp, string? Detail = null) : KernelEvent
+internal sealed record DamageOutcomeSnapshot(
+    CombatChannel? Channel,
+    ArmorLayerKind? Layer,
+    long RawDamageFixed,
+    long ConsumeFixed,
+    long ArmorSpentFixed,
+    long OverflowFixed,
+    bool BrokeArmor,
+    bool BypassedArmor);
+
+internal sealed record DamageDealt(
+    UnitId Source,
+    UnitId Target,
+    int Amount,
+    int BeforeHp,
+    int AfterHp,
+    string? Detail = null,
+    IReadOnlyList<DamageOutcomeSnapshot>? Outcomes = null) : KernelEvent
 {
     internal override FactDescription Describe()
         => new(
@@ -120,7 +137,8 @@ internal sealed record DamageDealt(UnitId Source, UnitId Target, int Amount, int
                 Amount: Amount,
                 BeforeHp: BeforeHp,
                 AfterHp: AfterHp,
-                Detail: Detail),
+                Detail: Detail,
+                DamageOutcomes: Outcomes),
             default);
 }
 

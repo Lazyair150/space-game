@@ -243,7 +243,8 @@ internal sealed class AuthorityProjector
             SchedulerTick: ownerExtra.SchedulerTick ?? publicFields.SchedulerTick,
             StageIndex: ownerExtra.StageIndex ?? publicFields.StageIndex,
             StageName: ownerExtra.StageName ?? publicFields.StageName,
-            StageOk: ownerExtra.StageOk ?? publicFields.StageOk);
+            StageOk: ownerExtra.StageOk ?? publicFields.StageOk,
+            DamageOutcomes: ownerExtra.DamageOutcomes ?? publicFields.DamageOutcomes);
 
     /// <summary>
     /// Translate neutral Kernel fields into the Contracts projection type. No event-type logic:
@@ -283,6 +284,15 @@ internal sealed class AuthorityProjector
             StageIndex = f.StageIndex,
             StageName = f.StageName,
             StageOk = f.StageOk,
+            DamageOutcomes = f.DamageOutcomes?.Select(outcome => new ProjectedDamageOutcome(
+                outcome.Channel is CombatChannel channel ? (ProjectedDamageChannel)(int)channel : null,
+                outcome.Layer is ArmorLayerKind layer ? (ProjectedArmorLayer)(int)layer : null,
+                outcome.RawDamageFixed,
+                outcome.ConsumeFixed,
+                outcome.ArmorSpentFixed,
+                outcome.OverflowFixed,
+                outcome.BrokeArmor,
+                outcome.BypassedArmor)).ToArray(),
         };
 
     /// <summary>

@@ -78,6 +78,19 @@
 - 新增测试尚未实际运行；未执行 `dotnet test` 或 `dotnet build`。
 - 需重点本地验证 C# 编译、技能内容 schema 往返、DirectHp settlement 和多段死亡停止行为。
 
+## 第四轮实现内容：T8 结构化伤害结算事件
+
+- 内核 DamageDealt 事件现在可携带逐通道结算快照：通道、物理/法术甲层、原始伤害定点值、应消耗甲量、实际消耗、溢出、击破与绕过标记。
+- FactDescription / FactFields 仍负责声明事件投影语义；AuthorityProjector 机械地转译为 Contracts 的 ProjectedDamageOutcome，不按具体事件类型增加专属分支。
+- 旧 Detail 字符串保留，保证现有 UI 和回放读取方兼容；新消费者应优先使用结构化 DamageOutcomes。
+- 非结算事件与旧的直接 ApplyDamage 路径不伪造通道信息，DamageOutcomes 可为空。
+- Authority 测试覆盖法术通道的原始伤害、甲消耗、实际甲耗、溢出和击破标记。
+
+## 第四轮验证状态
+
+- 结构化事件新增测试尚未实际运行；未执行 `dotnet test` 或 `dotnet build`。
+- 需本地验证 ProjectedEvent JSON 序列化、旧回放读取兼容和所有 FactFields 合并路径。
+
 ## 后续任务状态
 
 | 任务 | 状态 | 下一步 |
@@ -90,7 +103,7 @@
 | T5 S/A/B/C/D/E 与类别默认连招 | 连招全局上限已移除 | 等级映射和类别默认规则仍待实现；具体数值不得臆造 |
 | T6 多元素与多段随机 | 代码与测试用例已提交 | 运行测试并审查内容 JSON 兼容 |
 | T7 直冲攻击方式 | 未完成 | 设计有序路径算子及方向输入 |
-| T8 结构化伤害事件 | 未完成 | 审计事件/投影/前端消费者并制定兼容策略 |
+| T8 结构化伤害事件 | 已增加结构化事件载荷并保留 Detail 兼容 | 本地验证旧消费者和回放兼容 |
 
 ## 续作规则
 

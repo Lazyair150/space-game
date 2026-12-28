@@ -259,5 +259,13 @@ public sealed class ArmorAuthorityTests
         var damage = session.GetEventsAfter(ViewerScope.Spectator, 0)
             .Last(item => item.Kind == ProjectedEventKind.DamageDealt);
         Assert.Contains("Fire:10:1:1", damage.Detail, StringComparison.Ordinal);
+        var outcome = Assert.Single(damage.DamageOutcomes!);
+        Assert.Equal(ProjectedDamageChannel.Fire, outcome.Channel);
+        Assert.Equal(ProjectedArmorLayer.Magic, outcome.Layer);
+        Assert.Equal(110000, outcome.RawDamageFixed);
+        Assert.Equal(110000, outcome.ArmorConsumptionFixed);
+        Assert.Equal(100000, outcome.ArmorSpentFixed);
+        Assert.Equal(10000, outcome.OverflowFixed);
+        Assert.True(outcome.BrokeArmor);
     }
 }
