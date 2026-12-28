@@ -294,3 +294,15 @@
 ### 验证状态
 
 - 尚未运行 dotnet build / dotnet test；当前执行环境无可用 .NET SDK。
+
+
+## 第十六轮：修正 DirectHp 策略的结构化结算标记
+
+- 复核发现 DirectHpSettlementPolicy 虽然通过零护甲/基线抗性实现了 HP 直扣，但通道结果仍被标记为 BypassedArmor=false，结构化事件与策略语义不一致。
+- 新增 DamageSettlement.ResolveDirectHp：保留伤害通道身份用于展示，但不读取通道抗性、不消耗物理/魔法甲池，全部原始伤害直接计入 HP 溢出，并将 BypassedArmor 标记为 true。
+- DirectHpSettlementPolicy 改为调用该纯计算分支，不再构造伪造的“零护甲目标防御快照”。
+- 增加策略事件断言，确保实际提交的 DamageDealt 逐通道结果能明确表示绕过护甲。
+
+### 验证状态
+
+- 尚未运行 dotnet build / dotnet test；当前执行环境无可用 .NET SDK。

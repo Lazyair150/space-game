@@ -154,6 +154,19 @@ public sealed class EnvironmentRuleStrategyTests
         Assert.Equal(20, standardTarget.Hp);
         Assert.Equal(10, directTarget.PhysicalArmor);
         Assert.Equal(16, directTarget.Hp);
+
+        var directDamage = Assert.Single(direct.Events.Select(entry => entry.Event).OfType<DamageDealt>());
+        Assert.NotNull(directDamage.Outcomes);
+        Assert.NotEmpty(directDamage.Outcomes!);
+        Assert.All(directDamage.Outcomes!, outcome =>
+        {
+            Assert.True(outcome.BypassedArmor);
+            Assert.Equal(0, outcome.ArmorSpentFixed);
+        });
+
+        var standardDamage = Assert.Single(standard.Events.Select(entry => entry.Event).OfType<DamageDealt>());
+        Assert.NotNull(standardDamage.Outcomes);
+        Assert.All(standardDamage.Outcomes!, outcome => Assert.False(outcome.BypassedArmor));
     }
 
     [Fact]

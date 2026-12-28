@@ -19,10 +19,7 @@ internal sealed class ArmorAbsorptionSettlementPolicy : IDamageSettlementPolicy
 internal sealed class DirectHpSettlementPolicy : IDamageSettlementPolicy
 {
     public DamageSettlementResult Resolve(DamagePacket packet, TargetDefenseState defense)
-        => DamageSettlement.Resolve(packet, Unarmored(defense));
-
-    private static TargetDefenseState Unarmored(TargetDefenseState defense)
-        => new(0, 0, Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray());
+        => DamageSettlement.ResolveDirectHp(packet);
 }
 
 /// <summary>

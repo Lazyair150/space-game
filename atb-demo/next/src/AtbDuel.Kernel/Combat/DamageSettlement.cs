@@ -314,6 +314,41 @@ internal static class DamageSettlement
         return new DamageSettlementResult(outcomes, physicalSpent, magicSpent, hpLoss, packet.Healing);
     }
 
+    /// <summary>
+    /// Resolve a packet as direct HP damage. Channel identity is retained for reporting, but
+    /// neither channel resistance nor armor pools participate in this settlement strategy.
+    /// </summary>
+    public static DamageSettlementResult ResolveDirectHp(DamagePacket packet)
+    {
+        ArgumentNullException.ThrowIfNull(packet);
+
+        var outcomes = new List<ChannelSettlementOutcome>(packet.Components.Count);
+        long hpLoss = 0;
+        foreach (var component in packet.Components)
+        {
+            if (component.RawDamageFixed <= 0)
+            {
+                continue;
+            }
+
+            var layer = component.Channel is CombatChannel channel
+                ? CombatChannelRules.LayerOf(channel)
+                : (ArmorLayerKind?)null;
+            hpLoss += component.RawDamageFixed;
+            outcomes.Add(new ChannelSettlementOutcome(
+                component.Channel,
+                layer,
+                component.RawDamageFixed,
+                component.RawDamageFixed,
+                0,
+                component.RawDamageFixed,
+                true,
+                true));
+        }
+
+        return new DamageSettlementResult(outcomes, 0, 0, hpLoss, packet.Healing);
+    }
+
     private static int ResistanceAt(TargetDefenseState defense, CombatChannel channel)
     {
         if (defense.ResistanceBasisPoints is { } values
