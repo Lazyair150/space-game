@@ -416,28 +416,25 @@ internal static class LocalDuelTranscriptReplayer
                     operation);
                 break;
             case "collection.profile.update":
-                RequireTranscriptOperationAccepted(
-                    target.UpdateCharacterProfile(new HostCharacterProfileUpdateRequest
-                    {
-                        Revision = target.PreparationRevision,
-                        CharacterInstanceId = operation.CharacterInstanceId ?? "",
-                        Profile = operation.CharacterProfile,
-                    }).Accepted,
-                    operation,
-                    index);
+                // The profile-update use case returns the resulting state and throws on rejection.
+                // Unlike response DTOs for preparation/transfer, HostStateDto has no Accepted flag.
+                target.UpdateCharacterProfile(new HostCharacterProfileUpdateRequest
+                {
+                    Revision = target.PreparationRevision,
+                    CharacterInstanceId = operation.CharacterInstanceId ?? "",
+                    Profile = operation.CharacterProfile,
+                });
                 break;
             case "collection.weapon.profile.update":
                 if (operation.Seat is not { } weaponProfileSeat || weaponProfileSeat != target.ActivePreparationSeat())
                     throw new InvalidOperationException($"Transcript weapon profile update {index} does not match the authoritative active seat.");
-                RequireTranscriptOperationAccepted(
-                    target.UpdateWeaponProfile(new HostWeaponProfileUpdateRequest
-                    {
-                        Revision = target.PreparationRevision,
-                        WeaponInstanceId = operation.WeaponInstanceId ?? "",
-                        Profile = operation.WeaponProfile,
-                    }).Accepted,
-                    operation,
-                    index);
+                // The profile-update use case returns the resulting state and throws on rejection.
+                target.UpdateWeaponProfile(new HostWeaponProfileUpdateRequest
+                {
+                    Revision = target.PreparationRevision,
+                    WeaponInstanceId = operation.WeaponInstanceId ?? "",
+                    Profile = operation.WeaponProfile,
+                });
                 break;
             case "collection.transfer":
                 if (operation.FromSeat is not { } transferSource || transferSource != target.ActivePreparationSeat())
