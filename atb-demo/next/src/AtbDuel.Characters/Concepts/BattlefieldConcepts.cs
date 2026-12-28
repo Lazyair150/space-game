@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 
 namespace AtbDuel.Characters;
@@ -67,11 +68,15 @@ public sealed class BattlefieldDefinition
                 throw new ArgumentException($"Unknown battlefield side '{position.Side}'.", nameof(positions));
             if (position.AdjacentPositionIds is null)
                 throw new ArgumentException($"Position '{position.Id}' must declare its adjacency list.", nameof(positions));
-            if (!_byId.TryAdd(position.Id, position))
-                throw new ArgumentException($"Duplicate battlefield position id '{position.Id}'.", nameof(positions));
-            if (!_byCell.TryAdd(position.Cell, position))
-                throw new ArgumentException($"Duplicate battlefield cell '{position.Cell}'.", nameof(positions));
-            copied.Add(position with { AdjacentPositionIds = Array.AsReadOnly(position.AdjacentPositionIds.ToArray()) });
+            var frozenPosition = position with
+            {
+                AdjacentPositionIds = Array.AsReadOnly(position.AdjacentPositionIds.ToArray()),
+            };
+            if (!_byId.TryAdd(frozenPosition.Id, frozenPosition))
+                throw new ArgumentException($"Duplicate battlefield position id '{frozenPosition.Id}'.", nameof(positions));
+            if (!_byCell.TryAdd(frozenPosition.Cell, frozenPosition))
+                throw new ArgumentException($"Duplicate battlefield cell '{frozenPosition.Cell}'.", nameof(positions));
+            copied.Add(frozenPosition);
         }
 
         // 邻接关系必须对称：A 包含 B 当且仅当 B 包含 A；节点不能与自身相邻。
@@ -121,11 +126,12 @@ public sealed class BattlefieldDefinition
 
         Id = id;
         Positions = Array.AsReadOnly(copied.ToArray());
-        HomeOrder = new Dictionary<BattlefieldSide, IReadOnlyList<string>>
-        {
-            [BattlefieldSide.Player0] = Array.AsReadOnly(_home[BattlefieldSide.Player0].Select(position => position.Id).ToArray()),
-            [BattlefieldSide.Player1] = Array.AsReadOnly(_home[BattlefieldSide.Player1].Select(position => position.Id).ToArray()),
-        };
+        HomeOrder = new ReadOnlyDictionary<BattlefieldSide, IReadOnlyList<string>>(
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = Array.AsReadOnly(_home[BattlefieldSide.Player0].Select(position => position.Id).ToArray()),
+                [BattlefieldSide.Player1] = Array.AsReadOnly(_home[BattlefieldSide.Player1].Select(position => position.Id).ToArray()),
+            });
         _distance = distance ?? ((from, to) => Math.Abs(from.Cell - to.Cell));
     }
 

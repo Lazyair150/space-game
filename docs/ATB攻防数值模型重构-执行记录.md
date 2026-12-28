@@ -755,3 +755,15 @@
 - 新增 Preparation_session_freezes_mutable_content_inputs_at_creation，修改会话创建前来源中的角色列表和通道抗性数组，验证会话创建后的预览防御与抗性不受影响，且 ContentHash 保持创建时值。
 - 审查问题总档案新增第四十八轮条目；遗留审查范围明确保留其他独立策略参数的生命周期。
 - 测试尚未实际运行；当前环境没有 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+
+
+## 第四十九轮：冻结战场拓扑与准备协议节点集合
+
+- 检查 PreparationSession 持有的 BattlefieldDefinition、PhaseGraphDefinition、TempoDefinition、VisibilityDefinition、RuleSetDefinition 与 PreparationProtocolDefinition。
+- 发现 BattlefieldDefinition 的 ID/Cell 索引保留了调用方传入的原始位置 record；虽然 Positions 属性另有只读邻接副本，但 FindPosition/AreAdjacent 实际可能读取原始可变邻接 List。HomeOrder 的只读字典接口底层也是可变 Dictionary。
+- 修复 BattlefieldDefinition：先创建带只读邻接集合的规范位置节点，再用同一批节点构建全部索引；HomeOrder 使用 ReadOnlyDictionary，值为只读列表。
+- 发现 PreparationProtocolDefinition 的内部能力集合已复制，但公开 Nodes 列表中的每个 PreparationNodeDefinition.Capabilities 仍引用来源集合，导致修改来源后公开节点/Signature 漂移而 Allows 行为不变。现对每个节点的能力列表进行复制与只读包装，内部能力索引和公开节点均使用冻结内容。
+- 新增 Battlefield_definition_freezes_position_nodes_adjacency_and_home_order 与 Protocol_freezes_capability_lists_and_keeps_signature_consistent 两项回归测试，分别覆盖来源列表/字典修改和嵌套集合只读。
+- PhaseGraphDefinition 的节点/转换是仅含标量的 record，外层列表只读；TempoDefinition、VisibilityDefinition、RuleSetDefinition 及胜利/结算/移动/徒手子定义均为构造后只读标量属性，本轮未发现可变集合别名。
+- 遗留注意：BattlefieldDefinition 的自定义距离委托可能捕获外部可变状态；本轮保留该显式行为扩展点，后续需明确纯函数契约或物化距离表。
+- 测试尚未实际运行；当前环境没有 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。

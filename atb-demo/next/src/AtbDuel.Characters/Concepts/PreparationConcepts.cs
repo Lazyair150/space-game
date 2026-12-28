@@ -60,6 +60,7 @@ public sealed class PreparationProtocolDefinition
             throw new ArgumentException("A preparation protocol requires at least one node.", nameof(nodes));
 
         _capabilities = new Dictionary<PreparationNode, HashSet<PreparationCapability>>();
+        var copiedNodes = new List<PreparationNodeDefinition>(nodes.Count);
         foreach (var node in nodes)
         {
             if (node is null)
@@ -68,13 +69,20 @@ public sealed class PreparationProtocolDefinition
                 throw new ArgumentOutOfRangeException(nameof(nodes), "Unknown preparation node.");
             if (node.Capabilities is null)
                 throw new ArgumentException($"Preparation node '{node.Id}' must declare its capabilities.", nameof(nodes));
-            if (!_capabilities.TryAdd(node.Id, [.. node.Capabilities]))
-                throw new ArgumentException($"Duplicate preparation node '{node.Id}'.", nameof(nodes));
-            foreach (var capability in node.Capabilities)
+
+            var frozenNode = node with
+            {
+                Capabilities = Array.AsReadOnly(node.Capabilities.ToArray()),
+            };
+            if (!_capabilities.TryAdd(frozenNode.Id, [.. frozenNode.Capabilities]))
+                throw new ArgumentException($"Duplicate preparation node '{frozenNode.Id}'.", nameof(nodes));
+            foreach (var capability in frozenNode.Capabilities)
             {
                 if (!Enum.IsDefined(capability))
                     throw new ArgumentOutOfRangeException(nameof(nodes), "Unknown preparation capability.");
             }
+
+            copiedNodes.Add(frozenNode);
         }
 
         if (!_capabilities.ContainsKey(initial))
@@ -95,7 +103,7 @@ public sealed class PreparationProtocolDefinition
 
         Id = id;
         Initial = initial;
-        Nodes = Array.AsReadOnly(nodes.ToArray());
+        Nodes = Array.AsReadOnly(copiedNodes.ToArray());
         Transitions = Array.AsReadOnly(transitions.ToArray());
     }
 

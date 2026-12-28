@@ -269,8 +269,20 @@
 | 类别默认连招 | 继承数量不匹配/序列化歧义 | 已修复并有测试 | 编译后快照 |
 | 等级映射 | 系数重复与等级元数据丢失 | 结构已实现 | 等级实际平衡值待用户提供 |
 | 数值边界 | 溢出、逐通道舍入偏差 | 已加固并有测试 | 失败原子性 |
-| 配置不可变性 | IReadOnlyList 底层可变及准备会话内容输入别名 | 多个边界已冻结；PreparationSession 创建时冻结 ContentPackV2 | 其他独立会话策略输入继续审查 |
+| 配置不可变性 | IReadOnlyList 底层可变、内容包/战场/准备协议输入别名 | 多个边界已冻结；内容包、战场拓扑、准备协议均在构造/会话边界冻结 | 距离委托闭包的稳定性契约 |
 
 ---
 
 **本档案的“已修复”表示代码与回归用例已提交，不表示在当前环境已成功编译或运行。** 在可用 .NET SDK 的环境执行构建与测试之前，验证状态始终保持“未实际运行”。
+
+
+### 第四十九轮：冻结战场拓扑与准备协议节点集合
+
+- **审查范围：** `BattlefieldDefinition` 的位置索引、位置邻接、HomeOrder、`PreparationProtocolDefinition` 的节点能力集合与签名；并静态核对 `PhaseGraphDefinition`、`TempoDefinition`、`VisibilityDefinition`、`RuleSetDefinition` 及其子定义。
+- **发现：** `BattlefieldDefinition` 先把调用方传入的原始位置记录放入 `_byId` / `_byCell`，之后才创建带只读邻接列表的副本。调用方若保留原始邻接 List，可在构造完成后改变 `FindPosition` / `AreAdjacent` 的结果；公开的 `HomeOrder` 也只是以 `IReadOnlyDictionary` 暴露普通 Dictionary，可强制转换后替换阵位顺序。另发现 `PreparationProtocolDefinition` 虽然内部能力 HashSet 已复制，但公开 `Nodes` 中的 `PreparationNodeDefinition.Capabilities` 仍引用调用方集合；修改源集合会改变协议公开节点与 `Signature`，但不会改变内部 `Allows` 结果，形成配置身份与实际行为分离。
+- **根因：** 只读接口被误当作不可变对象；部分构造路径在建索引前未先创建规范化节点快照，另有嵌套集合只复制外层列表。
+- **修复：** `BattlefieldDefinition` 先创建带只读邻接集合的规范位置节点，再将这些同一节点放入 ID、Cell、Home 索引；`HomeOrder` 改用 `ReadOnlyDictionary`，其值仍为只读列表。`PreparationProtocolDefinition` 在保存节点前复制并只读包装每个节点的 Capabilities，内部能力索引与公开节点及签名统一基于冻结数据。PhaseGraph 的节点/转换均为标量 record，外层集合只读；Tempo、Visibility 与 RuleSet 子定义均为构造后只读标量属性，本轮未发现同类可变集合别名。
+- **回归测试：** `Battlefield_definition_freezes_position_nodes_adjacency_and_home_order`（`BattlefieldConceptTests.cs`）在构造后修改来源邻接 List、位置列表、HomeOrder 字典及顺序列表，断言拓扑和公开顺序不变，并验证公开字典/列表不能写入。`Protocol_freezes_capability_lists_and_keeps_signature_consistent`（`PreparationProtocolConceptTests.cs`）在构造后修改来源能力列表与节点列表，断言 Allows、Nodes 和 Signature 保持同一快照，并验证嵌套能力列表只读。
+- **验证状态：** 已静态核对构造、索引、查询、签名与回归测试代码；当前环境无 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+- **提交：** 本轮代码、测试和档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
+- **遗留风险：** `BattlefieldDefinition` 接受调用方提供的距离委托；若该委托捕获外部可变状态，其计算结果仍可能随闭包状态变化。委托属于显式行为扩展点，不能通过普通集合快照复制其闭包；后续需明确要求该委托纯函数/稳定行为，或在构造时物化距离表。其余本轮检查的阶段图、节奏、可见性和规则定义未发现集合别名问题。

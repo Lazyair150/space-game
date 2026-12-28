@@ -76,4 +76,41 @@ public sealed class PreparationProtocolConceptTests
         Assert.Throws<InvalidOperationException>(() =>
             PreparationProtocolDefinition.Standard.Next(PreparationNode.Consumed, PreparationTrigger.Compile));
     }
+
+    [Fact]
+    public void Protocol_freezes_capability_lists_and_keeps_signature_consistent()
+    {
+        var sourceCapabilities = new List<PreparationCapability> { PreparationCapability.DraftPlayer0 };
+        var sourceNodes = new List<PreparationNodeDefinition>
+        {
+            new(PreparationNode.PreparingPlayer0, sourceCapabilities),
+            new(PreparationNode.Revealed, [PreparationCapability.Reveal]),
+            new(PreparationNode.Consumed, [PreparationCapability.Consumed]),
+        };
+        var protocol = new PreparationProtocolDefinition(
+            "snapshot-protocol",
+            PreparationNode.PreparingPlayer0,
+            sourceNodes,
+            [
+                new PreparationTransitionDefinition(PreparationNode.PreparingPlayer0, PreparationTrigger.LockPlayer0, PreparationNode.Revealed),
+                new PreparationTransitionDefinition(PreparationNode.Revealed, PreparationTrigger.Compile, PreparationNode.Consumed),
+            ]);
+        var signature = protocol.Signature;
+
+        sourceCapabilities.Clear();
+        sourceCapabilities.Add(PreparationCapability.DraftPlayer1);
+        sourceNodes[0] = new PreparationNodeDefinition(PreparationNode.PreparingPlayer0, [PreparationCapability.DraftPlayer1]);
+
+        Assert.True(protocol.Allows(PreparationNode.PreparingPlayer0, PreparationCapability.DraftPlayer0));
+        Assert.False(protocol.Allows(PreparationNode.PreparingPlayer0, PreparationCapability.DraftPlayer1));
+        Assert.Equal(signature, protocol.Signature);
+        Assert.Equal(
+            [PreparationCapability.DraftPlayer0],
+            protocol.Nodes[0].Capabilities.ToArray());
+        Assert.IsNotType<PreparationNodeDefinition[]>(protocol.Nodes);
+        Assert.IsNotType<PreparationCapability[]>(protocol.Nodes[0].Capabilities);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<PreparationCapability>)protocol.Nodes[0].Capabilities)[0] = PreparationCapability.DraftPlayer1);
+    }
+
 }

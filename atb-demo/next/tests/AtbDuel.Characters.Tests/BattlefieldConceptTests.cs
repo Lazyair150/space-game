@@ -134,4 +134,47 @@ public sealed class BattlefieldConceptTests
                 [BattlefieldSide.Player0] = ["A1"],
             }));
     }
+
+    [Fact]
+    public void Battlefield_definition_freezes_position_nodes_adjacency_and_home_order()
+    {
+        var a1Adjacency = new List<string> { "A2" };
+        var a2Adjacency = new List<string> { "A1" };
+        var a1 = new BattlefieldPositionDefinition("A1", BattlefieldSide.Player0, 1, 1, a1Adjacency);
+        var a2 = new BattlefieldPositionDefinition("A2", BattlefieldSide.Player0, 2, 2, a2Adjacency);
+        var positions = new List<BattlefieldPositionDefinition>
+        {
+            a1,
+            a2,
+            new("B1", BattlefieldSide.Player1, 1, 3, Array.Empty<string>()),
+        };
+        var player0Home = new List<string> { "A1", "A2" };
+        var homeOrder = new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+        {
+            [BattlefieldSide.Player0] = player0Home,
+            [BattlefieldSide.Player1] = ["B1"],
+        };
+
+        var field = new BattlefieldDefinition("frozen-field", positions, homeOrder);
+
+        a1Adjacency.Clear();
+        a1Adjacency.Add("B1");
+        positions[0] = positions[2];
+        player0Home.Reverse();
+        homeOrder[BattlefieldSide.Player0] = ["B1"];
+
+        Assert.True(field.AreAdjacent("A1", "A2"));
+        Assert.False(field.AreAdjacent("A1", "B1"));
+        Assert.Equal("A1", field.FindPosition("A1")!.Id);
+        Assert.Equal(["A1", "A2"], field.HomePositions(BattlefieldSide.Player0).Select(item => item.Id).ToArray());
+        Assert.Equal(["A1", "A2"], field.HomeOrder[BattlefieldSide.Player0]);
+
+        Assert.IsNotType<BattlefieldPositionDefinition[]>(field.Positions);
+        Assert.IsNotType<Dictionary<BattlefieldSide, IReadOnlyList<string>>>(field.HomeOrder);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IDictionary<BattlefieldSide, IReadOnlyList<string>>)field.HomeOrder)[BattlefieldSide.Player0] = []);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<string>)field.HomeOrder[BattlefieldSide.Player0])[0] = "B1");
+    }
+
 }
