@@ -461,6 +461,41 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Armor_pool_exact_exhaustion_and_later_overflow_are_independent_per_layer()
+    {
+        var packet = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Strike, 10_000),
+            new DamagePacketComponent(CombatChannel.Slash, 7_000),
+            new DamagePacketComponent(CombatChannel.Fire, 10_000),
+            new DamagePacketComponent(CombatChannel.Water, 3_000),
+        ],
+        healing: 0);
+
+        var result = DamageSettlement.Resolve(packet, Defense(1, 1));
+
+        // Exact exhaustion spends the final armor unit but is not marked broken:
+        // the current contract marks a channel as broke only when it overflows.
+        // Later components see an empty shared pool and overflow in full.
+        Assert.Equal(10_000L, result.PhysicalArmorSpentFixed);
+        Assert.Equal(10_000L, result.MagicArmorSpentFixed);
+        Assert.Equal(10_000L, result.HpLossFixed);
+        Assert.Equal(
+            [10_000L, 7_000L, 10_000L, 3_000L],
+            result.Outcomes.Select(outcome => outcome.ConsumeFixed).ToArray());
+        Assert.Equal(
+            [10_000L, 0L, 10_000L, 0L],
+            result.Outcomes.Select(outcome => outcome.ArmorSpentFixed).ToArray());
+        Assert.Equal(
+            [0L, 7_000L, 0L, 3_000L],
+            result.Outcomes.Select(outcome => outcome.OverflowFixed).ToArray());
+        Assert.Equal(
+            [false, true, false, true],
+            result.Outcomes.Select(outcome => outcome.BrokeArmor).ToArray());
+        Assert.Equal(result.Outcomes.Sum(outcome => outcome.OverflowFixed), result.HpLossFixed);
+    }
+
+    [Fact]
     public void Healing_and_channel_less_damage_bypass_armor_and_kc()
     {
         var heal = ResolveEffects(

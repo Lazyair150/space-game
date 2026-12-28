@@ -550,3 +550,14 @@
 - 已完成共享护甲池顺序审查、语义注释与物理/魔法护甲池边界回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
 
+## 第三十五轮：护甲池精确耗尽与后续连续溢出边界
+
+- 检查 Resolve 中物理/魔法甲池的初始化、逐分量扣减、剩余量更新、ArmorSpentFixed 与 OverflowFixed 计算。算法使用各层独立的剩余固定点池，并以 `min(ConsumeFixed, Remaining)` 扣减；没有发现负剩余、重复消耗或跨层污染问题。
+- 明确并锁定当前破甲语义：普通通道只有在本分量产生正数 OverflowFixed 时才标记 BrokeArmor。某分量恰好消耗完甲池但没有溢出时，ArmorSpentFixed 等于 ConsumeFixed、OverflowFixed 为0、BrokeArmor 为 false；后续分量面对已空甲池时，ArmorSpentFixed 为0、OverflowFixed 等于 ConsumeFixed、BrokeArmor 为 true。真伤/绕甲仍遵循既有独立语义。
+- 新增 DamageSettlementTests：在同一伤害包中依次让 Strike 精确耗尽物理甲、Slash 在物理甲为0时全额溢出；Fire 精确耗尽魔法甲、Water 在魔法甲为0时全额溢出。验证两层甲池分别只消耗自身容量、各分量 outcome 精确、总 HP 理论溢出等于逐通道 OverflowFixed 之和。
+- 本轮未改变 Resolve 算法或 BrokeArmor 规则，仅通过测试明确当前契约；HP 实际扣除仍由上层按剩余 HP 截断，不能把理论 OverflowFixed 与实际 HP 扣除混为一谈。
+
+### 验证状态
+
+- 已完成源码静态审查与边界回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
