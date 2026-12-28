@@ -387,3 +387,17 @@
 
 - 已完成静态源码修改与测试用例编写；当前环境没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+
+## 第二十三轮：装备防御合成与角色个体属性汇总边界
+
+- 沿装备合成路径追踪发现，`ArmorComposition.Evaluate` 使用普通 int 加法累加角色基础甲池、防具个体甲池和逐通道抗性加成。即使每个输入值各自合法，多个装备叠加仍可能发生 int 静默回绕；角色个体 Profile 的独立 Validate 也没有完整复用上一轮的数值安全上限。
+- 将 ArmorComposition 的基础甲池与基础通道抗性约束到 0..1,000,000（抗性为 1..1,000,000），并将甲池/通道抗性累加改为 checked；每次叠加后再检查合成总值不超过 1,000,000。超界在战斗初始化或准备预览合成阶段明确失败，不会把回绕后的负数传入 Kernel。
+- CharacterInstanceProfile.Validate 同步限制 MaxHp、物理/法术攻击、基础甲池及通道抗性，与 ContentValidation 的数值包络一致；防止个体档案注册路径绕过内容定义层边界。
+- 新增 ArmorComposition 与 CharacterInstanceProfile 的边界回归，覆盖 int 溢出风险、合成甲池超限、合成抗性超限和角色个体属性超限。
+- 不改变防具加成语义：防具属性仍是逐件相加，通道抗性仍是基础值加装备贡献；只是为合成结果设置与输入一致的安全包络。
+
+### 验证状态
+
+- 已完成静态源码修改与测试用例编写；当前环境没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
+- 未等待 CI；不宣称测试通过。

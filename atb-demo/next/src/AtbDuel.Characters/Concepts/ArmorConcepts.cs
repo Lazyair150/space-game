@@ -122,6 +122,8 @@ public sealed record ArmorDefenseTotals(
 /// </summary>
 public static class ArmorComposition
 {
+    private const int MaxCombatInput = 1_000_000;
+
     public static ArmorDefenseTotals Evaluate(IReadOnlyList<ArmorEquipment>? equipped)
         => Evaluate(equipped, basePhysicalArmor: 0, baseMagicArmor: 0, baseChannelResistanceBasisPoints: null);
 
@@ -136,15 +138,15 @@ public static class ArmorComposition
         int baseMagicArmor,
         IReadOnlyList<int>? baseChannelResistanceBasisPoints)
     {
-        if (basePhysicalArmor < 0)
-            throw new ArgumentOutOfRangeException(nameof(basePhysicalArmor), "Character physical armor cannot be negative.");
-        if (baseMagicArmor < 0)
-            throw new ArgumentOutOfRangeException(nameof(baseMagicArmor), "Character magic armor cannot be negative.");
+        if (basePhysicalArmor < 0 || basePhysicalArmor > MaxCombatInput)
+            throw new ArgumentOutOfRangeException(nameof(basePhysicalArmor), $"Character physical armor must be between 0 and {MaxCombatInput}.");
+        if (baseMagicArmor < 0 || baseMagicArmor > MaxCombatInput)
+            throw new ArgumentOutOfRangeException(nameof(baseMagicArmor), $"Character magic armor must be between 0 and {MaxCombatInput}.");
 
         var resistances = baseChannelResistanceBasisPoints?.ToArray()
             ?? Enumerable.Repeat(DamageChannelRules.BaselineResistance, DamageChannelRules.MaxChannelCount).ToArray();
-        if (resistances.Length != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0))
-            throw new ArgumentException("Base channel resistance must contain one positive value for every damage channel.", nameof(baseChannelResistanceBasisPoints));
+        if (resistances.Length != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0 || value > MaxCombatInput))
+            throw new ArgumentException($"Base channel resistance must contain one value between 1 and {MaxCombatInput} for every damage channel.", nameof(baseChannelResistanceBasisPoints));
 
         var physical = basePhysicalArmor;
         var magic = baseMagicArmor;
@@ -157,8 +159,10 @@ public static class ArmorComposition
                     throw new ArgumentException("Armor composition contains a null relation.", nameof(equipped));
                 item.Validate();
                 var profile = item.Armor.Profile;
-                physical += profile.PhysicalArmor;
-                magic += profile.MagicArmor;
+                physical = checked(physical + profile.PhysicalArmor);
+                magic = checked(magic + profile.MagicArmor);
+                if (physical > MaxCombatInput || magic > MaxCombatInput)
+                    throw new ArgumentOutOfRangeException(nameof(equipped), $"Composed armor pools must not exceed {MaxCombatInput}.");
                 if (profile.ChannelResistances is null)
                 {
                     continue;
@@ -166,7 +170,10 @@ public static class ArmorComposition
 
                 foreach (var entry in profile.ChannelResistances)
                 {
-                    resistances[(int)entry.Channel] += entry.BonusBasisPoints;
+                    var channelIndex = (int)entry.Channel;
+                    resistances[channelIndex] = checked(resistances[channelIndex] + entry.BonusBasisPoints);
+                    if (resistances[channelIndex] > MaxCombatInput)
+                        throw new ArgumentOutOfRangeException(nameof(equipped), $"Composed channel resistance must not exceed {MaxCombatInput}.");
                 }
             }
         }

@@ -47,12 +47,17 @@ public sealed record CharacterInstanceProfile(
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(shapes);
         ArgumentNullException.ThrowIfNull(weaponCategoryIds);
-        if (MaxHp <= 0 || BaseTick <= 0 || PhysicalAttack < 0 || MagicAttack < 0
-            || PhysicalArmor < 0 || MagicArmor < 0 || SkillSlotCapacity < 0)
-            throw new ArgumentException("Character instance attributes contain an invalid combat value.");
+        const int maxCombatInput = 1_000_000;
+        if (MaxHp <= 0 || MaxHp > maxCombatInput || BaseTick <= 0
+            || PhysicalAttack < 0 || PhysicalAttack > maxCombatInput
+            || MagicAttack < 0 || MagicAttack > maxCombatInput
+            || PhysicalArmor < 0 || PhysicalArmor > maxCombatInput
+            || MagicArmor < 0 || MagicArmor > maxCombatInput
+            || SkillSlotCapacity < 0)
+            throw new ArgumentException($"Character instance combat values must be within the supported range (HP 1..{maxCombatInput}; attacks and armor 0..{maxCombatInput}).");
         if (ChannelResistanceBasisPoints is { } resistances
-            && (resistances.Count != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0)))
-            throw new ArgumentException("Character channel resistance values must contain one positive value for every damage channel.");
+            && (resistances.Count != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0 || value > maxCombatInput)))
+            throw new ArgumentException($"Character channel resistance values must contain one value between 1 and {maxCombatInput} for every damage channel.");
         if (WeaponCategories is null)
             throw new ArgumentException("Character instance weapon categories are required.");
         var categories = WeaponCategories

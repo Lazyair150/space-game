@@ -268,4 +268,32 @@ public sealed class ArmorAuthorityTests
         Assert.Equal(10000, outcome.OverflowFixed);
         Assert.True(outcome.BrokeArmor);
     }
+
+    [Fact]
+    public void Armor_composition_checks_addition_and_total_defense_bounds()
+    {
+        var oneArmor = Equip("armor-boundary", physical: 1, magic: 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ArmorComposition.Evaluate([oneArmor], int.MaxValue, 0, null));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ArmorComposition.Evaluate([oneArmor], 1_000_000, 0, null));
+
+        var resistanceArmor = Equip("armor-resistance-boundary", 0, 0,
+            new ChannelResistance(DamageChannel.Strike, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ArmorComposition.Evaluate([resistanceArmor], 0, 0,
+                Enumerable.Repeat(1_000_000, DamageChannelRules.MaxChannelCount).ToArray()));
+    }
+
+    [Fact]
+    public void Character_instance_profile_rejects_out_of_range_combat_attributes()
+    {
+        var role = AuthorityFixtures.Role();
+        var profile = CharacterInstanceProfile.FromDefinition(role) with { PhysicalArmor = 1_000_001 };
+        Assert.Throws<ArgumentException>(() => profile.Validate(
+            role,
+            new ShapeCatalog(1, []),
+            role.WeaponCategories));
+    }
+
 }
