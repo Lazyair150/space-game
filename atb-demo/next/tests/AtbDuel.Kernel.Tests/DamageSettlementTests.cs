@@ -51,6 +51,41 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Damage_composers_reject_negative_inputs_without_hiding_them_as_empty_damage()
+    {
+        var physical = new AttackDamageProfile(
+            [new WeaponPanelComponent(CombatChannel.Strike, 10)],
+            CombatWeaponKind.Physical,
+            attributeCoefficientBasisPoints: 1000);
+        var magic = new AttackDamageProfile(
+            [new WeaponPanelComponent(CombatChannel.Fire, 10)],
+            CombatWeaponKind.Magic,
+            attributeCoefficientBasisPoints: 1000);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DamagePacketComposer.ComposeAttack(physical, new CombatantAttack(-1, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DamagePacketComposer.ComposeAttack(magic, new CombatantAttack(0, -1)));
+        // The unused attribute does not participate in this attack and must not block it.
+        var valid = DamagePacketComposer.ComposeAttack(
+            physical, new CombatantAttack(0, -1));
+        Assert.Equal(10L * CombatChannelRules.Scale, valid.Components[0].RawDamageFixed);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DamagePacketComposer.ComposeAttack(physical, new CombatantAttack(0, 0), -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DamagePacketComposer.ComposeEffects([new SkillEffectSpec(null, 1)], -1));
+        Assert.Throws<ArgumentException>(() =>
+            DamagePacketComposer.ComposeEffects([null!]));
+
+        // Zero remains a valid way for an action segment to produce no damage.
+        Assert.Empty(DamagePacketComposer.ComposeAttack(
+            physical, new CombatantAttack(0, 0), 0).Components);
+        Assert.Empty(DamagePacketComposer.ComposeEffects(
+            [new SkillEffectSpec(CombatChannel.Strike, 1)], 0).Components);
+    }
+
+    [Fact]
     public void Damage_composition_and_settlement_fail_explicitly_on_fixed_point_overflow()
     {
         var hugePacket = new DamagePacket(

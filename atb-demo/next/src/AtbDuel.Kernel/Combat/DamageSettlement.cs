@@ -171,6 +171,17 @@ internal static class DamagePacketComposer
         int segmentMultiplierBasisPoints = (int)Scale)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        if (segmentMultiplierBasisPoints < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(segmentMultiplierBasisPoints), "Segment multiplier cannot be negative.");
+
+        var stat = profile.AttackKind == CombatWeaponKind.Magic
+            ? attack.MagicAttack
+            : attack.PhysicalAttack;
+        if (stat < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(attack), "The attack attribute used by this profile cannot be negative.");
+
         var panel = profile.Panel;
         var baseDamage = 0;
         foreach (var component in panel)
@@ -183,16 +194,9 @@ internal static class DamagePacketComposer
             return DamagePacket.Empty;
         }
 
-        var stat = profile.AttackKind == CombatWeaponKind.Magic
-            ? attack.MagicAttack
-            : attack.PhysicalAttack;
         var totalFixed = checked(
             checked((long)baseDamage * Scale)
             + checked((long)profile.AttributeCoefficientBasisPoints * stat));
-        if (totalFixed < 0)
-        {
-            totalFixed = 0;
-        }
 
         var components = new List<DamagePacketComponent>(panel.Count);
         foreach (var component in panel)
@@ -215,10 +219,15 @@ internal static class DamagePacketComposer
         IReadOnlyList<SkillEffectSpec>? effects,
         int segmentMultiplierBasisPoints = (int)Scale)
     {
-        if (effects is null || effects.Count == 0 || segmentMultiplierBasisPoints <= 0)
+        if (segmentMultiplierBasisPoints < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(segmentMultiplierBasisPoints), "Segment multiplier cannot be negative.");
+        if (effects is null || effects.Count == 0 || segmentMultiplierBasisPoints == 0)
         {
             return DamagePacket.Empty;
         }
+        if (effects.Any(effect => effect is null))
+            throw new ArgumentException("Skill effects cannot contain null entries.", nameof(effects));
 
         var components = new List<DamagePacketComponent>(effects.Count);
         var healing = 0;

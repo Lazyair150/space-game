@@ -484,3 +484,18 @@
 
 - 已完成源码静态审查、不可变输入边界修复与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+## 第三十轮：拒绝被静默吞掉的攻击构成输入
+
+- 复核 DamagePacketComposer 后发现，ComposeAttack 会把负的所选攻击属性参与计算，若总固定点伤害变负再静默归零；负段倍率也会直接返回空包。ComposeEffects 对负段倍率同样静默返回空包，且效果列表中的 null 项会在访问 Amount 时触发不明确的 NullReferenceException。
+- ComposeAttack 现在只校验当前攻击类型实际使用的属性：物理攻击检查 PhysicalAttack，法术攻击检查 MagicAttack；未使用的另一项属性不影响本次攻击。负值明确抛出 ArgumentOutOfRangeException，并移除不再需要的负总伤害归零分支。
+- ComposeAttack 与 ComposeEffects 均拒绝负段倍率；零倍率仍合法并返回空包，保持“该段倍率为0即不造成效果”的既有语义。
+- ComposeEffects 在遍历前拒绝 null 效果项，给出明确参数错误。治疗效果的 Channel 仍不参与伤害通道计算，不额外限制其值。
+- 新增 DamageSettlementTests，覆盖物理/法术所选属性为负、未使用属性为负仍可正常构成、负倍率拒绝、null 效果拒绝，以及零倍率保持空包。
+- 不改变合法输入下的伤害公式、面板比例分配、固定点舍入、抗性/护甲结算或多段行为。
+
+### 验证状态
+
+- 已完成源码静态审查、输入边界修复与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
+
