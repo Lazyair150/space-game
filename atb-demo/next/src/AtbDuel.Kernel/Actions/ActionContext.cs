@@ -271,7 +271,7 @@ internal sealed class ActionContext
             target.ChannelResistanceBasisPoints);
         var result = Settlement.Resolve(packet, defense);
         ArgumentNullException.ThrowIfNull(result);
-        result.ValidateAgainst(packet);
+        result.ValidateAgainst(packet, defense);
         CommitDamageSettlement(source, target, result);
     }
 

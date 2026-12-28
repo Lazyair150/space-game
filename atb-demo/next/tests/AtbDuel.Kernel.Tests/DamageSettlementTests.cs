@@ -434,13 +434,13 @@ public sealed class DamageSettlementTests
         hpLossFixed: 5L * CombatChannelRules.Scale,
         healing: 4);
 
-        valid.ValidateAgainst(packet);
+        valid.ValidateAgainst(packet, Defense(0, 0));
         Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
         [
             valid.Outcomes[1],
             valid.Outcomes[0],
         ],
-        0, 0, 5L * CombatChannelRules.Scale, 4).ValidateAgainst(packet));
+        0, 0, 5L * CombatChannelRules.Scale, 4).ValidateAgainst(packet, Defense(0, 0)));
         Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
         [
             valid.Outcomes[0] with { RawDamageFixed = 1L * CombatChannelRules.Scale,
@@ -448,13 +448,48 @@ public sealed class DamageSettlementTests
                 OverflowFixed = 1L * CombatChannelRules.Scale },
             valid.Outcomes[1],
         ],
-        0, 0, 4L * CombatChannelRules.Scale, 4).ValidateAgainst(packet));
+        0, 0, 4L * CombatChannelRules.Scale, 4).ValidateAgainst(packet, Defense(0, 0)));
         Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
             [valid.Outcomes[0]],
-            0, 0, 2L * CombatChannelRules.Scale, 4).ValidateAgainst(packet));
+            0, 0, 2L * CombatChannelRules.Scale, 4).ValidateAgainst(packet, Defense(0, 0)));
         Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
             valid.Outcomes,
-            0, 0, 5L * CombatChannelRules.Scale, 3).ValidateAgainst(packet));
+            0, 0, 5L * CombatChannelRules.Scale, 3).ValidateAgainst(packet, Defense(0, 0)));
+    }
+
+    [Fact]
+    public void Settlement_policy_cannot_spend_more_than_the_supplied_defense_snapshot()
+    {
+        var physicalPacket = new DamagePacket(
+            [new DamagePacketComponent(CombatChannel.Strike, 2L * CombatChannelRules.Scale)], 0);
+        var physicalSpend = new DamageSettlementResult(
+            [new ChannelSettlementOutcome(
+                CombatChannel.Strike, ArmorLayerKind.Physical,
+                2L * CombatChannelRules.Scale, 2L * CombatChannelRules.Scale,
+                2L * CombatChannelRules.Scale, 0, false, false)],
+            2L * CombatChannelRules.Scale, 0, 0, 0);
+
+        physicalSpend.ValidateAgainst(physicalPacket, Defense(2, 0));
+        Assert.Throws<InvalidOperationException>(() =>
+            physicalSpend.ValidateAgainst(physicalPacket, Defense(1, 0)));
+
+        var magicPacket = new DamagePacket(
+            [new DamagePacketComponent(CombatChannel.Fire, 2L * CombatChannelRules.Scale)], 0);
+        var magicSpend = new DamageSettlementResult(
+            [new ChannelSettlementOutcome(
+                CombatChannel.Fire, ArmorLayerKind.Magic,
+                2L * CombatChannelRules.Scale, 2L * CombatChannelRules.Scale,
+                2L * CombatChannelRules.Scale, 0, false, false)],
+            0, 2L * CombatChannelRules.Scale, 0, 0);
+
+        magicSpend.ValidateAgainst(magicPacket, Defense(0, 2));
+        Assert.Throws<InvalidOperationException>(() =>
+            magicSpend.ValidateAgainst(magicPacket, Defense(0, 1)));
+
+        // Direct-HP remains a legal injected strategy: it spends no armor and does not
+        // depend on resistance values in the defense snapshot.
+        var directResult = DamageSettlement.ResolveDirectHp(physicalPacket);
+        directResult.ValidateAgainst(physicalPacket, Defense(0, 0, (CombatChannel.Strike, 5000)));
     }
 
     [Fact]

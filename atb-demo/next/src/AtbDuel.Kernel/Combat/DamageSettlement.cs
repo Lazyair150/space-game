@@ -322,9 +322,10 @@ internal sealed record DamageSettlementResult
     /// submitted packet, in their original order, and preserves the packet's healing payload.
     /// Strategy-specific armor math remains policy-owned; packet identity and payload do not.
     /// </summary>
-    public void ValidateAgainst(DamagePacket packet)
+    public void ValidateAgainst(DamagePacket packet, TargetDefenseState defense)
     {
         ArgumentNullException.ThrowIfNull(packet);
+        ArgumentNullException.ThrowIfNull(defense);
         var expected = packet.Components.Where(component => component.RawDamageFixed > 0).ToArray();
         if (Healing != packet.Healing || Outcomes.Count != expected.Length)
             throw new InvalidOperationException("Damage settlement policy changed the packet component count or healing amount.");
@@ -337,6 +338,17 @@ internal sealed record DamageSettlementResult
                 throw new InvalidOperationException(
                     $"Damage settlement policy changed packet component {index} or its order.");
             }
+        }
+
+        // A policy may choose its own resistance/absorption formula, or bypass defense
+        // entirely, but it cannot spend more armor than the immutable snapshot supplied
+        // for this settlement. Compare fixed-point values before integer rounding.
+        var physicalLimit = checked((long)defense.PhysicalArmor * CombatChannelRules.Scale);
+        var magicLimit = checked((long)defense.MagicArmor * CombatChannelRules.Scale);
+        if (PhysicalArmorSpentFixed > physicalLimit || MagicArmorSpentFixed > magicLimit)
+        {
+            throw new InvalidOperationException(
+                "Damage settlement policy spent more armor than the supplied defense snapshot contains.");
         }
     }
 

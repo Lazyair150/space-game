@@ -457,3 +457,17 @@
 
 - 已完成策略输入/输出契约审查、执行入口校验与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+
+## 第二十八轮：结算策略的防御快照消耗边界
+
+- 第二十七轮已确保策略结果保留 DamagePacket 的通道、原始固定点伤害、顺序与治疗量；本轮继续收紧策略输出与本次目标防御快照之间的契约。
+- DamageSettlementResult.ValidateAgainst 现在同时接收 DamagePacket 与 TargetDefenseState。除原有伤害包一致性检查外，还要求物理甲/法术甲固定点消耗分别不超过快照甲池乘以 Fixed scale；在固定点层面比较，不依赖先舍入再比较，避免小数超额消耗被舍入掩盖。
+- ActionContext.ApplyDamagePacket 在提交前将同一份不可变防御快照传给校验。自定义策略仍可采用不同抗性公式或完全绕过抗性/护甲（DirectHP），但不能消耗超过快照中的甲池；协调层不强制自定义策略复刻默认抗性公式。
+- 新增 DamageSettlementTests，分别验证物理甲与法术甲的精确池量可合法消耗、超出一个整数甲单位即被拒绝，并确认 DirectHP 在零甲池及非基线抗性快照下仍然合法。
+- 不改变默认 ArmorAbsorption 公式、抗性解释、固定点舍入、HP 理论溢出/实际扣血截断、事件格式或 Replay digest。
+
+### 验证状态
+
+- 已完成源码静态审查、策略边界校验与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
