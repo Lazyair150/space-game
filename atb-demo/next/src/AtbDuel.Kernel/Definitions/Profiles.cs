@@ -20,6 +20,12 @@ internal enum EffectKind
 }
 
 /// <summary>Immutable weapon definition (content-level in the full system; R1.4 kernel fixture).</summary>
+internal enum AttackPatternKind
+{
+    Direct = 0,
+    ChargeFirstEnemy = 1,
+}
+
 internal sealed record WeaponProfile(
     string Id,
     string CategoryId,
@@ -33,7 +39,8 @@ internal sealed record WeaponProfile(
     CombatWeaponKind? AttackKind = null,
     int PhysicalCoefficientBasisPoints = 0,
     int MagicCoefficientBasisPoints = 0,
-    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null)
+    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
+    AttackPatternKind AttackPattern = AttackPatternKind.Direct)
 {
     public int SegmentMultiplier(int segmentIndex)
         => SegmentMultipliersBasisPoints is { Count: > 0 } list && segmentIndex >= 0 && segmentIndex < list.Count

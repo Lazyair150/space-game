@@ -183,6 +183,10 @@ public static class ContentValidation
         {
             errors.Add(new("weapon.attackKind.invalid", path + ".attackKind", "Weapon attackKind is invalid."));
         }
+        if (!Enum.IsDefined(weapon.AttackPattern))
+            errors.Add(new("weapon.attackPattern.invalid", path + ".attackPattern", "Weapon attack pattern is invalid."));
+        if (weapon.AttackPattern == WeaponAttackPattern.ChargeFirstEnemy && weapon.TargetMode != WeaponTargetMode.Single)
+            errors.Add(new("weapon.attackPattern.targetMode", path + ".targetMode", "ChargeFirstEnemy requires Single target selection; its selected target defines the path direction."));
         if (weapon.PhysicalCoefficientBasisPoints < 0)
             errors.Add(new("weapon.coefficient.invalid", path + ".physicalCoefficientBasisPoints", "Weapon physical coefficient cannot be negative."));
         if (weapon.MagicCoefficientBasisPoints < 0)

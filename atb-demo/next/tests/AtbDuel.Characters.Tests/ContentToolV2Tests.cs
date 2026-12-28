@@ -103,4 +103,31 @@ public sealed class ContentToolV2Tests
     }
 
 
+
+    [Fact]
+    public void Weapon_attack_pattern_round_trips_through_content_json()
+    {
+        var document = LoadPack();
+        var original = document.Weapons[0];
+        var updated = original with
+        {
+            TargetMode = WeaponTargetMode.Single,
+            AttackPattern = WeaponAttackPattern.ChargeFirstEnemy,
+        };
+        var modified = document with
+        {
+            Pack = document.Pack with
+            {
+                Weapons = document.Weapons.Select(item => item.Id == original.Id ? updated : item).ToArray(),
+            },
+        };
+
+        var parsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(modified));
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
+        Assert.Equal(
+            WeaponAttackPattern.ChargeFirstEnemy,
+            parsed.Document!.Weapons.Single(item => item.Id == original.Id).AttackPattern);
+    }
+
+
 }

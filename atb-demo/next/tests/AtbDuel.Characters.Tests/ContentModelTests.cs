@@ -254,4 +254,27 @@ public sealed class ContentModelTests
     }
 
 
+
+    [Fact]
+    public void Charge_first_enemy_pattern_requires_single_target_selection()
+    {
+        var charge = new WeaponDefinition(
+            "w-charge-test",
+            "冲锋枪",
+            "spear",
+            1,
+            3,
+            WeaponTargetMode.Group,
+            0,
+            [new WeaponDamageComponent(DamageChannel.Strike, 1)],
+            PhysicalCoefficientBasisPoints: 1000,
+            AttackPattern: WeaponAttackPattern.ChargeFirstEnemy);
+
+        Assert.Contains(
+            "weapon.attackPattern.targetMode",
+            ContentValidation.Validate(charge).Select(error => error.Code));
+        Assert.Empty(ContentValidation.Validate(charge with { TargetMode = WeaponTargetMode.Single }));
+    }
+
+
 }

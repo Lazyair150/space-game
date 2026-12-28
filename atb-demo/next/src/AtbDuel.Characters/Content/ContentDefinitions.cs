@@ -44,6 +44,13 @@ public enum WeaponAttackKind
     Magic = 1,
 }
 
+/// <summary>How a weapon's attack travels through the battlefield, independent of target selection.</summary>
+public enum WeaponAttackPattern
+{
+    Direct = 0,
+    ChargeFirstEnemy = 1,
+}
+
 public static class DamageChannelRules
 {
     /// <summary>抗性使用定点基点表示；10000 = 1.00（基线 k_c = 1）。</summary>
@@ -169,7 +176,8 @@ public sealed record WeaponDefinition(
     int MagicCoefficientBasisPoints = 0,
     string? Note = null,
     int SkillSlotCapacity = 1,
-    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null) : IConceptTemplate
+    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
+    WeaponAttackPattern AttackPattern = WeaponAttackPattern.Direct) : IConceptTemplate
 {
     public ConceptKind Kind => ConceptKind.Weapon;
 

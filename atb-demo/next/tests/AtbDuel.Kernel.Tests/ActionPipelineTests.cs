@@ -533,4 +533,28 @@ public sealed class ActionPipelineTests
         Assert.Equal(1, match.State.Battle.Find(Id(2))!.Hp);
     }
 
+
+    [Fact]
+    public void Charge_attack_passes_friendlies_and_stops_at_first_enemy()
+    {
+        var charge = new WeaponProfile(
+            "ram", "spear", 0, TargetMode.Single, 1, 5, 3,
+            AttackPattern: AttackPatternKind.ChargeFirstEnemy);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: charge),
+            UnitSeed.Battle(4, KernelSide.Player0, 3, 50, hp: 20),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+        ]);
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack, Id(3)));
+        Assert.True(match.PreviewPlan(plan).Accepted);
+        Assert.True(match.SubmitPlan(plan).Accepted);
+
+        Assert.Equal(20, match.State.Battle.Find(Id(4))!.Hp);
+        Assert.Equal(15, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(20, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
 }

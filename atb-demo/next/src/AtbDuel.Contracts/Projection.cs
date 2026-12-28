@@ -256,6 +256,7 @@ public sealed record ProjectedWeapon
     public int PhysicalCoefficientBasisPoints { get; init; }
     public int MagicCoefficientBasisPoints { get; init; }
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
+    public string AttackPattern { get; init; } = "Direct";
 }
 
 /// <summary>

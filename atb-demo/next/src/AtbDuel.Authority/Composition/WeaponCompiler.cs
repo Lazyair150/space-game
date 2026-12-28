@@ -69,7 +69,10 @@ internal static class WeaponCompiler
             definition.AttackKind == WeaponAttackKind.Magic ? CombatWeaponKind.Magic : CombatWeaponKind.Physical,
             definition.PhysicalCoefficientBasisPoints,
             definition.MagicCoefficientBasisPoints,
-            definition.SegmentMultipliersBasisPoints);
+            definition.SegmentMultipliersBasisPoints,
+            definition.AttackPattern == WeaponAttackPattern.ChargeFirstEnemy
+                ? AttackPatternKind.ChargeFirstEnemy
+                : AttackPatternKind.Direct);
     }
 
     /// <summary>
@@ -110,6 +113,7 @@ internal static class WeaponCompiler
             PhysicalCoefficientBasisPoints = profile.PhysicalCoefficientBasisPoints,
             MagicCoefficientBasisPoints = profile.MagicCoefficientBasisPoints,
             SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints,
+            AttackPattern = profile.AttackPattern.ToString(),
         };
     }
 }

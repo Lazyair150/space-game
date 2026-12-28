@@ -193,6 +193,8 @@ public static class ContentPackV2Codec
                 writer.WriteNumber("hitCount", weapon.HitCount);
                 writer.WriteNumber("range", weapon.Range);
                 writer.WriteString("targetMode", weapon.TargetMode.ToString());
+                if (weapon.AttackPattern != WeaponAttackPattern.Direct)
+                    writer.WriteString("attackPattern", weapon.AttackPattern.ToString());
                 writer.WriteNumber("tickModifier", weapon.TickModifier);
                 writer.WriteString("attackKind", weapon.AttackKind.ToString());
                 writer.WriteNumber("physicalCoefficientBasisPoints", weapon.PhysicalCoefficientBasisPoints);
@@ -787,6 +789,10 @@ public static class ContentPackV2Codec
             var hitCount = ReadInt(item, "hitCount", path, errors);
             var range = ReadInt(item, "range", path, errors);
             var targetModeText = ReadString(item, "targetMode", path, errors);
+            var attackPatternText = ReadNullableString(item, "attackPattern", path, errors);
+            var attackPattern = attackPatternText is null
+                ? WeaponAttackPattern.Direct
+                : ParseEnum<WeaponAttackPattern>(attackPatternText, "weapon.attackPattern.invalid", path + ".attackPattern", errors);
             var tickModifier = ReadInt(item, "tickModifier", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
             var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
@@ -822,6 +828,7 @@ public static class ContentPackV2Codec
                 || range is null || tickModifier is null || skillSlotCapacity is null
                 || skillSlotCapacity < 0 || physicalCoefficient is null || magicCoefficient is null
                 || (targetModeText is not null && targetMode is null)
+                || (attackPatternText is not null && attackPattern is null)
                 || (attackKindText is not null && attackKind is null)
                 || (item.TryGetProperty("segmentMultipliersBasisPoints", out _) && segmentMultipliers is null))
             {
@@ -843,7 +850,8 @@ public static class ContentPackV2Codec
                 magicCoefficient.Value,
                 note,
                 skillSlotCapacity.Value,
-                segmentMultipliers));
+                segmentMultipliers,
+                attackPattern ?? WeaponAttackPattern.Direct));
             index++;
         }
 

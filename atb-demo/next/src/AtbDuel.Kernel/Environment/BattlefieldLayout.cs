@@ -152,6 +152,37 @@ internal sealed class BattlefieldLayout
         return _distance(from, to);
     }
 
+    /// <summary>
+    /// Returns the ordered sequence of battlefield positions on the cell-coordinate line from
+    /// just beyond the origin through the selected destination. Cell ids are the line coordinate;
+    /// the distance operator still enforces the caller's range.
+    /// </summary>
+    public IReadOnlyList<BattlefieldPosition> TraceLine(
+        string fromPositionId,
+        string towardPositionId,
+        int maxDistance)
+    {
+        if (maxDistance < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxDistance));
+
+        var from = FindPosition(fromPositionId)
+            ?? throw new ArgumentException($"Unknown battlefield position '{fromPositionId}'.", nameof(fromPositionId));
+        var toward = FindPosition(towardPositionId)
+            ?? throw new ArgumentException($"Unknown battlefield position '{towardPositionId}'.", nameof(towardPositionId));
+        var direction = Math.Sign(toward.Cell - from.Cell);
+        if (direction == 0 || _distance(from, toward) > maxDistance)
+            return [];
+
+        return Positions
+            .Where(position =>
+                direction > 0
+                    ? position.Cell > from.Cell && position.Cell <= toward.Cell
+                    : position.Cell < from.Cell && position.Cell >= toward.Cell)
+            .Where(position => _distance(from, position) <= maxDistance)
+            .OrderBy(position => direction * position.Cell)
+            .ToArray();
+    }
+
     public static BattlefieldLayout Linear(int positionsPerSide, string? id = null)
     {
         if (positionsPerSide <= 0)

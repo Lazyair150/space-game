@@ -200,16 +200,50 @@ internal sealed class CombatAttackAction : IActionDefinition
 
     private static void ResolveSingle(ActionContext ctx, UnitState actor, UnitId? targetId, WeaponProfile profile)
     {
+        var target = targetId is UnitId id ? ctx.Find(id) : null;
+        if (target is null || ctx.IsDead(target.Id) || target.Side == actor.Side
+            || ctx.DistanceBetween(target.Id, actor.Id) > profile.Range)
+            return;
+
+        if (profile.AttackPattern == AttackPatternKind.ChargeFirstEnemy)
+        {
+            ResolveChargeFirstEnemy(ctx, actor, target, profile);
+            return;
+        }
+
         for (var hit = 0; hit < profile.HitCount; hit++)
         {
-            var target = targetId is UnitId id ? ctx.Find(id) : null;
-        if (target is null || ctx.IsDead(target.Id) || target.Side == actor.Side ||
-                ctx.DistanceBetween(target.Id, actor.Id) > profile.Range)
-            {
+            if (ctx.IsDead(target.Id))
                 break;
-            }
-
             ctx.ApplyWeaponAttack(actor, target, profile, profile.SegmentMultiplier(hit));
+        }
+    }
+
+    private static void ResolveChargeFirstEnemy(ActionContext ctx, UnitState actor, UnitState selectedTarget, WeaponProfile profile)
+    {
+        var origin = ctx.Battle.PositionFor(actor.Id);
+        var destination = ctx.Battle.PositionFor(selectedTarget.Id);
+        if (origin is null || destination is null)
+            return;
+
+        var path = ctx.Battle.Battlefield.TraceLine(origin.Id, destination.Id, profile.Range);
+        foreach (var position in path)
+        {
+            var firstEnemy = ctx.Battle.Units
+                .Where(unit => ctx.Battle.PositionFor(unit.Id)?.Id == position.Id)
+                .Where(unit => unit.Side != actor.Side && !ctx.IsDead(unit.Id) && !ctx.IsFrozen(unit.Id))
+                .OrderBy(unit => unit.Id)
+                .FirstOrDefault();
+            if (firstEnemy is null)
+                continue;
+
+            for (var hit = 0; hit < profile.HitCount; hit++)
+            {
+                if (ctx.IsDead(firstEnemy.Id))
+                    break;
+                ctx.ApplyWeaponAttack(actor, firstEnemy, profile, profile.SegmentMultiplier(hit));
+            }
+            return;
         }
     }
 
