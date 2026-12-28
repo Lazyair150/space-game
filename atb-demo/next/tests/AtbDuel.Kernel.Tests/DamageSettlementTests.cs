@@ -172,4 +172,27 @@ public sealed class DamageSettlementTests
 
         Assert.Equal(13, total);
     }
+
+    [Fact]
+    public void Magic_weapon_distributes_damage_over_multiple_elemental_channels()
+    {
+        var weapon = Weapon(
+        [
+            new WeaponPanelComponent(CombatChannel.Fire, 2),
+            new WeaponPanelComponent(CombatChannel.Water, 1),
+            new WeaponPanelComponent(CombatChannel.Wood, 1),
+        ],
+        kind: CombatWeaponKind.Magic,
+        magicCoefficient: 1000);
+        var result = DamageSettlement.ResolveWeaponAttack(
+            weapon,
+            new CombatantAttack(PhysicalAttack: 500, MagicAttack: 10),
+            Defense(0, 0));
+
+        Assert.Equal(5, result.HpLossRounded);
+        Assert.Equal(
+            [CombatChannel.Fire, CombatChannel.Water, CombatChannel.Wood],
+            result.Outcomes.Select(outcome => outcome.Channel!.Value).ToArray());
+    }
+
 }

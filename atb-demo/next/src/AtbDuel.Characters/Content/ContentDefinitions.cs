@@ -3,7 +3,11 @@ namespace AtbDuel.Characters;
 /// <summary>武器类别目录项。类别属于内容数据，不是内核常量。</summary>
 public sealed record WeaponCategoryDefinition(string Id, string Name, string? Note = null);
 
-/// <summary>武器攻击与技能等级共用的目标选择词汇。</summary>
+/// <summary>
+/// 武器与技能等级共用的目标选择词汇。
+/// 武器 Random 表示每个攻击段独立从当前存活合法目标中随机选一名；
+/// 配合 HitCount 可形成多段随机分配，允许重复命中存活目标。
+/// </summary>
 public enum WeaponTargetMode
 {
     Single = 0,
@@ -140,13 +144,15 @@ public sealed record ArmorDefinition(
 /// 武器是独立的 WeaponInstance 个体，并引用该模板。武器可以
 /// 在不同阵容成员之间重复使用模板，也可以在同一角色的两个武器槽中重复使用模板。
 /// <para>
-/// 普通攻击语义：<see cref="TargetMode"/> 决定每一段攻击的目标集合，
-/// （Single = 指定目标，Group = 射程内所有合法敌人，Random = 随机选择一个合法
-/// 敌人）；<see cref="HitCount"/> 表示每个选中目标受到的攻击段数。
-/// 只有单体目标武器允许多段攻击；群体和随机目标武器
-/// 只能有一段。每段伤害来自 <see cref="DamagePanel"/>：其中各通道分量
-/// 之和构成基础伤害 B，并按 r_c = amount_c / B 的比例分配，再乘以
-/// 持有者对应的物理或法术攻击及相应基点系数进行缩放。
+/// 普通攻击语义：<see cref="TargetMode"/> 决定目标选择方式。
+/// Single = 使用行动指定的单个目标；Group = 每段分别攻击射程内所有合法敌人；
+/// Random = 每段从当前存活合法敌人中随机选择一名。
+/// <see cref="HitCount"/> 是一次普攻产生的独立攻击段数。
+/// Random 与 HitCount 组合时构成多段随机分配：每段重新建立候选集合，
+/// 允许重复命中仍存活的目标；目标死亡后不再进入后续候选集合。
+/// 每段伤害来自 <see cref="DamagePanel"/>：各通道分量之和构成基础伤害 B，
+/// 并按 r_c = amount_c / B 的比例分配，再乘以持有者对应的物理或法术攻击
+/// 及相应基点系数进行缩放。
 /// </para>
 /// </summary>
 public sealed record WeaponDefinition(

@@ -501,4 +501,36 @@ public sealed class ActionPipelineTests
         Assert.Contains(match.Events, e => e.Event is ActionStepExecuted { ActionId: "test.focus", LockSlot: ActionLockSlot.Prep });
         Assert.Contains(match.Events, e => e.Event is Healed { Amount: 5, BeforeHp: 5, AfterHp: 10 });
     }
+
+    [Fact]
+    public void Multi_hit_random_attack_repeats_living_target_then_reassigns_after_death()
+    {
+        var randomMulti = new WeaponProfile(
+            "fan-knife", "dagger", 0, TargetMode.Random, 3, 1, 3);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: randomMulti),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 2),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 2),
+        ], seed: 1);
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack));
+        Assert.True(match.PreviewPlan(plan).Accepted);
+        Assert.True(match.SubmitPlan(plan).Accepted);
+
+        var picks = match.Events.Select(entry => entry.Event)
+            .OfType<RandomResolved>()
+            .Where(entry => entry.Purpose == "AttackTarget")
+            .ToArray();
+        Assert.Equal([2, 2, 1], picks.Select(entry => entry.CandidateCount).ToArray());
+        Assert.Equal(Id(3), picks[0].Picked);
+        Assert.Equal(picks[0].Picked, picks[1].Picked);
+        Assert.Equal(Id(2), picks[2].Picked);
+
+        var damages = match.Events.Select(entry => entry.Event).OfType<DamageDealt>().ToArray();
+        Assert.Equal([Id(3), Id(3), Id(2)], damages.Select(entry => entry.Target).ToArray());
+        Assert.True(match.State.Battle.Find(Id(3))!.Dead);
+        Assert.Equal(1, match.State.Battle.Find(Id(2))!.Hp);
+    }
+
 }

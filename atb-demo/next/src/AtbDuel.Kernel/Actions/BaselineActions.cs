@@ -232,6 +232,9 @@ internal sealed class CombatAttackAction : IActionDefinition
 
     private static void ResolveRandom(ActionContext ctx, UnitState actor, WeaponProfile profile)
     {
+        // Random is resolved once per segment, not once per action. Rebuilding the
+        // candidates after each settlement removes newly-dead targets while retaining
+        // living targets, so a target may be picked repeatedly (sampling with replacement).
         for (var hit = 0; hit < profile.HitCount; hit++)
         {
             var targets = ActionTargeting.LegalTargets(ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false);

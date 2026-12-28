@@ -183,9 +183,10 @@ public static class ContentValidation
         {
             errors.Add(new("weapon.damagePanel.empty", path + ".damagePanel", "A weapon requires at least one damage panel component."));
         }
-        else if (panel.Count > 3)
+        else if (panel.Count > DamageChannelRules.MaxChannelCount)
         {
-            errors.Add(new("weapon.damagePanel.count", path + ".damagePanel", "A weapon panel may contain at most three channels."));
+            errors.Add(new("weapon.damagePanel.count", path + ".damagePanel",
+                $"A weapon panel may contain at most {DamageChannelRules.MaxChannelCount} distinct channels."));
         }
         if (panel.Count > 0)
         {
@@ -213,8 +214,8 @@ public static class ContentValidation
 
             if (weapon.AttackKind == WeaponAttackKind.Magic)
             {
-                if (panel.Count != 1 || hasPhysical || !hasElemental)
-                    errors.Add(new("weapon.panel.magic", path + ".damagePanel", "Magic weapons require exactly one elemental damage channel."));
+                if (hasPhysical || !hasElemental)
+                    errors.Add(new("weapon.panel.magic", path + ".damagePanel", "Magic weapons require one or more elemental channels and cannot contain physical channels."));
                 if (weapon.MagicCoefficientBasisPoints <= 0)
                     errors.Add(new("weapon.coefficient.magic", path + ".magicCoefficientBasisPoints", "Magic weapons require a positive magic coefficient."));
             }
@@ -222,17 +223,17 @@ public static class ContentValidation
             {
                 if (!hasPhysical)
                     errors.Add(new("weapon.panel.physical", path + ".damagePanel", "Physical weapons require at least one physical channel."));
-                if (panel.Count(c => c.Channel is not (DamageChannel.Strike or DamageChannel.Slash)) > 1)
-                    errors.Add(new("weapon.panel.elementalCount", path + ".damagePanel", "Physical weapons may carry at most one elemental channel."));
+                // A physical weapon may also carry any number of distinct elemental
+                // components; AttackKind still selects the weapon-wide attack attribute.
                 if (weapon.PhysicalCoefficientBasisPoints <= 0)
                     errors.Add(new("weapon.coefficient.physical", path + ".physicalCoefficientBasisPoints", "Physical weapons require a positive physical coefficient."));
             }
         }
 
-        if (weapon.TargetMode is WeaponTargetMode.Group or WeaponTargetMode.Random && weapon.HitCount != 1)
+        if (weapon.TargetMode == WeaponTargetMode.Group && weapon.HitCount != 1)
         {
             errors.Add(new("weapon.hitCount.targetMode", path + ".hitCount",
-                "Group and Random weapons must have HitCount = 1; multi-segment attacks are single-target only."));
+                "Group attacks resolve every segment against every legal target; this mode currently requires HitCount = 1."));
         }
         if (weapon.SegmentMultipliersBasisPoints is { } multipliers)
         {
@@ -246,17 +247,8 @@ public static class ContentValidation
                 errors.Add(new("weapon.segmentMultipliers.invalid", path + ".segmentMultipliersBasisPoints",
                     "Every segment multiplier must be positive."));
             }
-            var total = multipliers.Sum();
-            if (total > 13000)
-            {
-                errors.Add(new("weapon.segmentMultipliers.budget", path + ".segmentMultipliersBasisPoints",
-                    "Total combo multiplier must not exceed 1.30 (13000 basis points)."));
-            }
-            if (multipliers.Count >= 2 && multipliers.Any(value => (long)value * 100 > (long)total * 55))
-            {
-                errors.Add(new("weapon.segmentMultipliers.weight", path + ".segmentMultipliersBasisPoints",
-                    "No single segment may exceed 55% of the total combo multiplier."));
-            }
+            // Segment multipliers are balance data. Enforce shape and positivity here,
+            // but do not impose a universal total budget or per-segment share cap.
         }
 
         if (weapon.SkillSlotCapacity < 0) errors.Add(new("weapon.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Weapon skill slot capacity cannot be negative."));

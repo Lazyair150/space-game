@@ -6,7 +6,7 @@ namespace AtbDuel.Characters.Tests;
 public sealed class CombatContentTests
 {
     [Fact]
-    public void Magic_weapon_requires_one_elemental_channel_and_positive_magic_coefficient()
+    public void Magic_weapon_accepts_multiple_elemental_channels_and_requires_positive_magic_coefficient()
     {
         var wrongChannel = new WeaponDefinition(
             "w-bad-magic", "坏法杖", "staff", HitCount: 1, Range: 3,
@@ -20,14 +20,18 @@ public sealed class CombatContentTests
 
         var validMagic = wrongChannel with
         {
-            DamagePanel = [new WeaponDamageComponent(DamageChannel.Fire, 3)],
-            PhysicalCoefficientBasisPoints = 500,
+            DamagePanel =
+            [
+                new WeaponDamageComponent(DamageChannel.Fire, 2),
+                new WeaponDamageComponent(DamageChannel.Water, 1),
+                new WeaponDamageComponent(DamageChannel.Wood, 1),
+            ],
         };
         Assert.Empty(ContentValidation.Validate(validMagic));
     }
 
     [Fact]
-    public void Physical_weapon_requires_a_physical_channel_and_at_most_one_elemental_channel()
+    public void Physical_weapon_requires_a_physical_channel_and_accepts_multiple_elemental_channels()
     {
         var missingPhysical = new WeaponDefinition(
             "w-bad-phys", "坏刀", "blade", 1, 1, WeaponTargetMode.Single, 0,
@@ -44,25 +48,38 @@ public sealed class CombatContentTests
                 new WeaponDamageComponent(DamageChannel.Water, 1),
             ],
         };
-        Assert.Contains("weapon.panel.elementalCount", ContentValidation.Validate(twoElements).Select(e => e.Code));
+        Assert.Empty(ContentValidation.Validate(twoElements));
+
+        var allChannels = twoElements with
+        {
+            DamagePanel =
+            [
+                new WeaponDamageComponent(DamageChannel.Strike, 1),
+                new WeaponDamageComponent(DamageChannel.Slash, 1),
+                new WeaponDamageComponent(DamageChannel.Wood, 1),
+                new WeaponDamageComponent(DamageChannel.Fire, 1),
+                new WeaponDamageComponent(DamageChannel.Earth, 1),
+                new WeaponDamageComponent(DamageChannel.Metal, 1),
+                new WeaponDamageComponent(DamageChannel.Water, 1),
+            ],
+        };
+        Assert.Empty(ContentValidation.Validate(allChannels));
     }
 
     [Fact]
-    public void Combo_segment_multipliers_validate_count_budget_and_single_segment_weight()
+    public void Combo_segment_multipliers_validate_count_and_positive_values_without_universal_budget_caps()
     {
         var weapon = new WeaponDefinition(
-            "w-combo", "连招刀", "blade", 2, 1, WeaponTargetMode.Single, 0,
+            "w-combo", "连招刀", "blade", 3, 1, WeaponTargetMode.Single, 0,
             [new WeaponDamageComponent(DamageChannel.Slash, 2)],
-            SegmentMultipliersBasisPoints: [6000, 8000]);
-        var codes = ContentValidation.Validate(weapon).Select(e => e.Code).ToArray();
-        Assert.Contains("weapon.segmentMultipliers.budget", codes);
-        Assert.Contains("weapon.segmentMultipliers.weight", codes);
+            SegmentMultipliersBasisPoints: [6000, 6000, 4000]);
+        Assert.Empty(ContentValidation.Validate(weapon));
 
-        var mismatch = weapon with { SegmentMultipliersBasisPoints = [5500] };
+        var mismatch = weapon with { SegmentMultipliersBasisPoints = [6000, 4000] };
         Assert.Contains("weapon.segmentMultipliers.count", ContentValidation.Validate(mismatch).Select(e => e.Code));
 
-        var valid = weapon with { HitCount = 3, SegmentMultipliersBasisPoints = [3500, 3500, 5000] };
-        Assert.Empty(ContentValidation.Validate(valid));
+        var nonPositive = weapon with { SegmentMultipliersBasisPoints = [6000, 0, 4000] };
+        Assert.Contains("weapon.segmentMultipliers.invalid", ContentValidation.Validate(nonPositive).Select(e => e.Code));
     }
 
     [Fact]
