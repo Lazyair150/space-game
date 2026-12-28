@@ -1161,6 +1161,35 @@ public sealed class PreparationSessionTests
 
 
     [Fact]
+    public void Armor_profile_registration_enforces_global_instance_ownership_and_stable_definition()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 20261228UL);
+        var armor = pack.ArmorLibrary[0];
+        var otherArmor = pack.ArmorLibrary.First(item => item.Id != armor.Id);
+        var profile = ArmorInstanceProfile.FromDefinition(armor) with { Name = "Original owner profile" };
+
+        session.RegisterArmorProfile(PlayerSide.Player0, "armor:globally-owned", armor, profile);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            session.RegisterArmorProfile(
+                PlayerSide.Player1,
+                "armor:globally-owned",
+                armor,
+                ArmorInstanceProfile.FromDefinition(armor)));
+
+        Assert.Throws<ArgumentException>(() =>
+            session.RegisterArmorProfile(
+                PlayerSide.Player0,
+                "armor:globally-owned",
+                otherArmor,
+                ArmorInstanceProfile.FromDefinition(otherArmor)));
+
+        var updatedProfile = profile with { Name = "Updated profile" };
+        session.RegisterArmorProfile(PlayerSide.Player0, "armor:globally-owned", armor, updatedProfile);
+    }
+
+    [Fact]
     public void Compile_uses_registered_armor_individual_profile_instead_of_shared_template()
     {
         var pack = Pack.Value;

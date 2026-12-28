@@ -334,6 +334,18 @@ public sealed partial class PreparationSession
         var seatIndex = SeatIndex(seat);
         if (_locked[seatIndex] || !IsDrafting)
             throw new InvalidOperationException("Armor profiles can only be registered while the seat is drafting.");
+
+        var otherSeatIndex = 1 - seatIndex;
+        if (_armorProfiles[otherSeatIndex].ContainsKey(armorInstanceId))
+            throw new InvalidOperationException($"Armor instance '{armorInstanceId}' is already registered to the other seat.");
+        if (_armorProfiles[seatIndex].TryGetValue(armorInstanceId, out var existing)
+            && existing.Definition != definition)
+        {
+            throw new ArgumentException(
+                $"Armor instance '{armorInstanceId}' cannot be rebound to a different armor definition.",
+                nameof(definition));
+        }
+
         _armorProfiles[seatIndex][armorInstanceId] = new ArmorProfileRegistration(definition, profile.Validate(definition));
     }
 

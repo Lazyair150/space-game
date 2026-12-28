@@ -850,3 +850,15 @@
 - 静态复核武器槽唯一性、准备期防具去重与 ArmorComposition 累加路径；不改变武器切换、技能安装或防具 Profile 更新语义。
 - 测试代码已添加但未实际运行；当前环境无可用 .NET SDK，未执行 dotnet build/test。未触发或等待 GitHub Actions / CI。
 - 本轮生产代码、测试、问题总档案与执行记录合并为一个提交。
+
+
+## 第五十七轮：准备会话防具个体注册的跨席位所有权与定义稳定性
+
+- 起点 HEAD：c52e52b6fb140912fe013fac8279ba4ebbcad60c。
+- 重新检查 Host 防具库存和 Authority 注册入口，发现 Host 已在创建时检查跨席位 ArmorInstanceId 唯一，但 Authority 的公开 RegisterArmorProfile 未做同样约束；直接调用可让两个席位注册相同防具个体 ID。另可在同一席位用同一 ID 替换成另一 ArmorDefinition，破坏个体身份与模板定义的稳定绑定。
+- RegisterArmorProfile 增加另一席位 ID 冲突检查；同席位重复注册仅允许沿用原定义更新 Profile，不允许改变 Definition。
+- 新增 Armor_profile_registration_enforces_global_instance_ownership_and_stable_definition，覆盖跨席位重复拒绝、定义重绑定拒绝、同定义 Profile 更新允许。
+- 静态核对 Host PlayerArmorInventory.Create 已有跨席位唯一性约束，SetSlot 已检查同席位跨角色装备重复，编译器从注册 Profile 快照生成战斗装备实例；本轮未更改 Host 库存与编译快照边界。
+- 测试代码已添加但未实际运行；当前环境无可用 .NET SDK，未执行 dotnet build/test。未触发或等待 GitHub Actions / CI。
+- 同时清理问题总档案中重复出现的第 54、55 轮详细条目，确保轮次唯一、与执行记录一致。
+- 本轮 Authority 代码、测试、问题总档案与执行记录合并为一个提交。
