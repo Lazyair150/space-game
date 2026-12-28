@@ -834,7 +834,9 @@ public static class ContentPackV2Codec
             var panel = ReadWeaponDamagePanel(item, path, errors);
             IReadOnlyList<int>? segmentMultipliers = null;
             var segmentMultipliersInherited = !item.TryGetProperty("segmentMultipliersBasisPoints", out _)
-                && categoryDefaults?.DefaultSegmentMultipliersBasisPoints is not null;
+                && categoryDefaults?.DefaultSegmentMultipliersBasisPoints is { } categoryMultipliers
+                && hitCount is int effectiveHitCount
+                && categoryMultipliers.Count == effectiveHitCount;
             if (item.TryGetProperty("segmentMultipliersBasisPoints", out _))
             {
                 segmentMultipliers = ReadIntArray(item, "segmentMultipliersBasisPoints", path, errors);

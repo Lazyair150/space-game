@@ -694,7 +694,7 @@ public static class ContentValidation
                     && categoryDefaults?.DefaultHitCount != weapon.HitCount)
                     errors.Add(new("weapon.category.defaultHitCount.inheritance", $"weapons[{i}].hitCount", "Inherited hit count must match the referenced category default."));
                 if (weapon.SegmentMultipliersInheritedFromCategory
-                    && !weapon.SegmentMultipliersBasisPoints.SequenceEqual(categoryDefaults?.DefaultSegmentMultipliersBasisPoints ?? []))
+                    && !(weapon.SegmentMultipliersBasisPoints ?? []).SequenceEqual(categoryDefaults?.DefaultSegmentMultipliersBasisPoints ?? []))
                     errors.Add(new("weapon.category.defaultSegmentMultipliers.inheritance", $"weapons[{i}].segmentMultipliersBasisPoints", "Inherited segment multipliers must match the referenced category default."));
                 if (!string.IsNullOrWhiteSpace(weapon.Id) && !seenWeaponIds.Add(weapon.Id))
                 {
