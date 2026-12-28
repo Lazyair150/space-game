@@ -48,6 +48,44 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
+    public void Base_combat_demo_uses_grade_table_category_combo_defaults_and_skill_attack_profiles()
+    {
+        var document = LoadPack();
+        Assert.Equal("2.12.1", document.Version);
+        Assert.Equal(
+            new[] { 900, 800, 700, 600, 500, 400 },
+            document.AttackAttributeGrades.OrderBy(item => item.Grade)
+                .Select(item => item.AttributeCoefficientBasisPoints).ToArray());
+
+        Assert.All(document.Weapons, weapon => Assert.NotNull(weapon.AttributeGrade));
+        Assert.Contains(document.Weapons, weapon => weapon.HitCountInheritedFromCategory);
+        Assert.Contains(document.Weapons, weapon => weapon.SegmentMultipliersInheritedFromCategory);
+        Assert.Equal(16, document.Weapons.Count(weapon => weapon.HitCountInheritedFromCategory));
+
+        var damageTiers = document.Skills.SelectMany(skill => skill.PowerTiers!)
+            .Where(tier => tier.Effect == SkillEffect.Damage).ToArray();
+        var healTiers = document.Skills.SelectMany(skill => skill.PowerTiers!)
+            .Where(tier => tier.Effect == SkillEffect.Heal).ToArray();
+        Assert.Equal(54, damageTiers.Length);
+        Assert.Equal(12, healTiers.Length);
+        Assert.All(damageTiers, tier =>
+        {
+            Assert.Equal(SkillAttackKind.Physical, tier.AttackKind);
+            Assert.NotNull(tier.AttributeGrade);
+            Assert.Equal(tier.Value, tier.EffectiveEffects.Sum(effect => effect.Amount));
+        });
+        Assert.All(healTiers, tier =>
+        {
+            Assert.Null(tier.AttackKind);
+            Assert.Null(tier.AttributeGrade);
+        });
+        Assert.Contains(damageTiers, tier => tier.HitCount == 3
+            && tier.SegmentMultipliersBasisPoints!.SequenceEqual([4500, 3000, 2500]));
+        Assert.Contains(damageTiers, tier => tier.HitCount == 2
+            && tier.SegmentMultipliersBasisPoints!.SequenceEqual([6000, 4000]));
+    }
+
+    [Fact]
     public void Content_round_trips_canonically_and_balance_report_is_deterministic()
     {
         var document = LoadPack();

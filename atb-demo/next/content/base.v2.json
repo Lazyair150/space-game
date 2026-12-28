@@ -1,42 +1,99 @@
 {
   "contentVersion": "2.12.0",
   "packId": "base",
-  "version": "2.12.0",
+  "version": "2.12.1",
+  "attackAttributeGrades": [
+    {
+      "grade": "S",
+      "attributeCoefficientBasisPoints": 900
+    },
+    {
+      "grade": "A",
+      "attributeCoefficientBasisPoints": 800
+    },
+    {
+      "grade": "B",
+      "attributeCoefficientBasisPoints": 700
+    },
+    {
+      "grade": "C",
+      "attributeCoefficientBasisPoints": 600
+    },
+    {
+      "grade": "D",
+      "attributeCoefficientBasisPoints": 500
+    },
+    {
+      "grade": "E",
+      "attributeCoefficientBasisPoints": 400
+    }
+  ],
   "weaponCategories": [
     {
       "id": "axe_hammer",
       "name": "斧锤",
-      "note": "武器类别：斧锤"
+      "note": "武器类别：斧锤",
+      "defaultHitCount": 1,
+      "defaultSegmentMultipliersBasisPoints": [
+        10000
+      ]
     },
     {
       "id": "sword_blade",
       "name": "刀剑",
-      "note": "武器类别：刀剑"
+      "note": "武器类别：刀剑",
+      "defaultHitCount": 2,
+      "defaultSegmentMultipliersBasisPoints": [
+        6000,
+        4000
+      ]
     },
     {
       "id": "short_weapon",
       "name": "短兵",
-      "note": "武器类别：短兵"
+      "note": "武器类别：短兵",
+      "defaultHitCount": 2,
+      "defaultSegmentMultipliersBasisPoints": [
+        6000,
+        4000
+      ]
     },
     {
       "id": "long_weapon",
       "name": "长兵",
-      "note": "武器类别：长兵"
+      "note": "武器类别：长兵",
+      "defaultHitCount": 2,
+      "defaultSegmentMultipliersBasisPoints": [
+        6000,
+        4000
+      ]
     },
     {
       "id": "bow_crossbow",
       "name": "弓弩",
-      "note": "武器类别：弓弩"
+      "note": "武器类别：弓弩",
+      "defaultHitCount": 1,
+      "defaultSegmentMultipliersBasisPoints": [
+        10000
+      ]
     },
     {
       "id": "hidden_weapon",
       "name": "暗器",
-      "note": "武器类别：暗器"
+      "note": "武器类别：暗器",
+      "defaultHitCount": 1,
+      "defaultSegmentMultipliersBasisPoints": [
+        10000
+      ]
     },
     {
       "id": "staff",
       "name": "法杖",
-      "note": "武器类别：法杖（魔法武器）"
+      "note": "武器类别：法杖（魔法武器）",
+      "defaultHitCount": 1,
+      "defaultSegmentMultipliersBasisPoints": [
+        10000
+      ]
     }
   ],
   "weapons": [
@@ -44,22 +101,20 @@
       "id": "w01",
       "name": "开山斧",
       "category": "axe_hammer",
-      "hitCount": 1,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": 3,
       "note": "开山大斧，沉如磐石，tick 上限 +3",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 3
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w02",
@@ -72,36 +127,33 @@
       "note": "大锤沉重，tick 上限 +3",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w03",
       "name": "青锋剑",
       "category": "sword_blade",
-      "hitCount": 2,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": 0,
       "note": "剑身适中，tick 上限不变",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Slash",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w04",
@@ -114,15 +166,14 @@
       "note": "大环厚重，tick 上限 +2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Slash",
           "amount": 3
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w05",
@@ -135,36 +186,33 @@
       "note": "匕首轻灵，tick 上限 -3，出手极快",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Slash",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w06",
       "name": "峨眉刺",
       "category": "short_weapon",
-      "hitCount": 2,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": -2,
       "note": "短刺轻巧，tick 上限 -2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w07",
@@ -177,162 +225,147 @@
       "note": "丈八长枪沉滞，tick 上限 +2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 2
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w08",
       "name": "梅花枪",
       "category": "long_weapon",
-      "hitCount": 2,
       "range": 3,
       "targetMode": "Single",
       "tickModifier": 1,
       "note": "长枪略沉，tick 上限 +1",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w09",
       "name": "角弓",
       "category": "bow_crossbow",
-      "hitCount": 1,
       "range": 3,
       "targetMode": "Group",
       "tickModifier": 0,
       "note": "角弓适中，tick 上限不变",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 2
         }
       ],
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "D"
     },
     {
       "id": "w10",
       "name": "连珠弩",
       "category": "bow_crossbow",
-      "hitCount": 1,
       "range": 4,
       "targetMode": "Group",
       "tickModifier": 2,
       "note": "连弩笨重，tick 上限 +2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 2
         }
       ],
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "D"
     },
     {
       "id": "w11",
       "name": "链子锤",
       "category": "hidden_weapon",
-      "hitCount": 1,
       "range": 2,
       "targetMode": "Random",
       "tickModifier": 3,
       "note": "链锤沉滞，tick 上限 +3",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 2
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w12",
       "name": "袖里镖",
       "category": "hidden_weapon",
-      "hitCount": 1,
       "range": 2,
       "targetMode": "Random",
       "tickModifier": -2,
       "note": "袖镖轻巧，tick 上限 -2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 2
         }
       ],
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "D"
     },
     {
       "id": "w13",
       "name": "裂石斧",
       "category": "axe_hammer",
-      "hitCount": 1,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": 2,
       "note": "石斧沉重，tick 上限 +2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 2
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w14",
       "name": "雁翎刀",
       "category": "sword_blade",
-      "hitCount": 2,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": -1,
       "note": "雁翎刀轻灵，tick 上限 -1",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Slash",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w15",
@@ -345,78 +378,71 @@
       "note": "鱼肠短剑轻捷，tick 上限 -2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Slash",
           "amount": 3
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w16",
       "name": "点钢枪",
       "category": "long_weapon",
-      "hitCount": 2,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": 1,
       "note": "钢枪略沉，tick 上限 +1",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "D"
     },
     {
       "id": "w17",
       "name": "铁胎弓",
       "category": "bow_crossbow",
-      "hitCount": 1,
       "range": 5,
       "targetMode": "Group",
       "tickModifier": 2,
       "note": "铁胎硬弓沉重，tick 上限 +2",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 1
         }
       ],
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "D"
     },
     {
       "id": "w18",
       "name": "透骨钉",
       "category": "hidden_weapon",
-      "hitCount": 1,
       "range": 3,
       "targetMode": "Random",
       "tickModifier": -1,
       "note": "透骨钉轻细，tick 上限 -1",
       "skillSlotCapacity": 2,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 500,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Strike",
           "amount": 2
         }
       ],
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "D"
     },
     {
       "id": "w19",
@@ -427,8 +453,6 @@
       "targetMode": "Single",
       "tickModifier": 0,
       "attackKind": "Physical",
-      "physicalCoefficientBasisPoints": 600,
-      "magicCoefficientBasisPoints": 0,
       "damagePanel": [
         {
           "channel": "Slash",
@@ -445,19 +469,17 @@
         5500,
         5500
       ],
-      "canSelectTargetsBehindUnits": false
+      "canSelectTargetsBehindUnits": false,
+      "attributeGrade": "C"
     },
     {
       "id": "w20",
       "name": "青木法杖",
       "category": "staff",
-      "hitCount": 1,
       "range": 3,
       "targetMode": "Single",
       "tickModifier": 2,
       "attackKind": "Magic",
-      "physicalCoefficientBasisPoints": 0,
-      "magicCoefficientBasisPoints": 500,
       "damagePanel": [
         {
           "channel": "Wood",
@@ -466,19 +488,17 @@
       ],
       "note": "魔法武器：木",
       "skillSlotCapacity": 2,
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "D"
     },
     {
       "id": "w21",
       "name": "离火法杖",
       "category": "staff",
-      "hitCount": 1,
       "range": 3,
       "targetMode": "Single",
       "tickModifier": 2,
       "attackKind": "Magic",
-      "physicalCoefficientBasisPoints": 0,
-      "magicCoefficientBasisPoints": 600,
       "damagePanel": [
         {
           "channel": "Fire",
@@ -487,19 +507,17 @@
       ],
       "note": "魔法武器：火",
       "skillSlotCapacity": 2,
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "C"
     },
     {
       "id": "w22",
       "name": "玄水法杖",
       "category": "staff",
-      "hitCount": 1,
       "range": 3,
       "targetMode": "Single",
       "tickModifier": 2,
       "attackKind": "Magic",
-      "physicalCoefficientBasisPoints": 0,
-      "magicCoefficientBasisPoints": 500,
       "damagePanel": [
         {
           "channel": "Water",
@@ -508,7 +526,8 @@
       ],
       "note": "魔法武器：水",
       "skillSlotCapacity": 2,
-      "canSelectTargetsBehindUnits": true
+      "canSelectTargetsBehindUnits": true,
+      "attributeGrade": "D"
     }
   ],
   "skills": [
@@ -535,7 +554,15 @@
               "amount": 5
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 3,
+          "segmentMultipliersBasisPoints": [
+            4500,
+            3000,
+            2500
+          ]
         },
         {
           "level": 2,
@@ -553,7 +580,15 @@
               "amount": 7
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 3,
+          "segmentMultipliersBasisPoints": [
+            4500,
+            3000,
+            2500
+          ]
         },
         {
           "level": 3,
@@ -571,7 +606,15 @@
               "amount": 9
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 3,
+          "segmentMultipliersBasisPoints": [
+            4500,
+            3000,
+            2500
+          ]
         }
       ]
     },
@@ -598,7 +641,9 @@
               "amount": 3
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "D"
         },
         {
           "level": 2,
@@ -616,7 +661,9 @@
               "amount": 5
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "D"
         },
         {
           "level": 3,
@@ -634,7 +681,9 @@
               "amount": 7
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "D"
         }
       ]
     },
@@ -724,7 +773,14 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 2,
@@ -742,7 +798,14 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 3,
@@ -760,7 +823,14 @@
               "amount": 8
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         }
       ]
     },
@@ -787,7 +857,9 @@
               "amount": 2
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "E"
         },
         {
           "level": 2,
@@ -805,7 +877,9 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "E"
         },
         {
           "level": 3,
@@ -823,7 +897,9 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "E"
         }
       ]
     },
@@ -850,7 +926,14 @@
               "amount": 3
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 2,
@@ -868,7 +951,14 @@
               "amount": 5
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 3,
@@ -886,7 +976,14 @@
               "amount": 7
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         }
       ]
     },
@@ -913,7 +1010,9 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "A"
         },
         {
           "level": 2,
@@ -931,7 +1030,9 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "A"
         },
         {
           "level": 3,
@@ -949,7 +1050,9 @@
               "amount": 8
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "A"
         }
       ]
     },
@@ -1039,7 +1142,14 @@
               "amount": 2
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 2,
@@ -1057,7 +1167,14 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 3,
@@ -1075,7 +1192,14 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         }
       ]
     },
@@ -1102,7 +1226,9 @@
               "amount": 2
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         },
         {
           "level": 2,
@@ -1120,7 +1246,9 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         },
         {
           "level": 3,
@@ -1138,7 +1266,9 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         }
       ]
     },
@@ -1165,7 +1295,9 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         },
         {
           "level": 2,
@@ -1183,7 +1315,9 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         },
         {
           "level": 3,
@@ -1201,7 +1335,9 @@
               "amount": 8
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         }
       ]
     },
@@ -1278,7 +1414,7 @@
         {
           "level": 1,
           "minimumTotalJars": 2,
-          "value": 4,
+          "value": 5,
           "maxTargets": 1,
           "range": 1,
           "effect": "Damage",
@@ -1295,12 +1431,14 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         },
         {
           "level": 2,
           "minimumTotalJars": 4,
-          "value": 6,
+          "value": 7,
           "maxTargets": 1,
           "range": 1,
           "effect": "Damage",
@@ -1317,12 +1455,14 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         },
         {
           "level": 3,
           "minimumTotalJars": 6,
-          "value": 8,
+          "value": 9,
           "maxTargets": 1,
           "range": 1,
           "effect": "Damage",
@@ -1339,7 +1479,9 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B"
         }
       ],
       "exclusiveRoleIds": [
@@ -1369,7 +1511,9 @@
               "amount": 3
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "C"
         },
         {
           "level": 2,
@@ -1387,7 +1531,9 @@
               "amount": 5
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "C"
         },
         {
           "level": 3,
@@ -1405,7 +1551,9 @@
               "amount": 7
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "C"
         }
       ],
       "exclusiveRoleIds": [
@@ -1435,7 +1583,9 @@
               "amount": 5
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "S"
         },
         {
           "level": 2,
@@ -1453,7 +1603,9 @@
               "amount": 7
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "S"
         },
         {
           "level": 3,
@@ -1471,7 +1623,9 @@
               "amount": 9
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "S"
         }
       ],
       "exclusiveRoleIds": [
@@ -1488,7 +1642,7 @@
         {
           "level": 1,
           "minimumTotalJars": 2,
-          "value": 4,
+          "value": 5,
           "maxTargets": 2,
           "range": 3,
           "effect": "Damage",
@@ -1505,12 +1659,14 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "A"
         },
         {
           "level": 2,
           "minimumTotalJars": 4,
-          "value": 6,
+          "value": 7,
           "maxTargets": 2,
           "range": 3,
           "effect": "Damage",
@@ -1527,12 +1683,14 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "A"
         },
         {
           "level": 3,
           "minimumTotalJars": 6,
-          "value": 8,
+          "value": 9,
           "maxTargets": 2,
           "range": 3,
           "effect": "Damage",
@@ -1549,7 +1707,9 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "A"
         }
       ],
       "exclusiveRoleIds": [
@@ -1645,7 +1805,14 @@
               "amount": 3
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 2,
@@ -1663,7 +1830,14 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 3,
@@ -1681,7 +1855,14 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         }
       ],
       "exclusiveRoleIds": [
@@ -1698,7 +1879,7 @@
         {
           "level": 1,
           "minimumTotalJars": 2,
-          "value": 3,
+          "value": 4,
           "maxTargets": 2,
           "range": 2,
           "effect": "Damage",
@@ -1715,12 +1896,19 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 2,
           "minimumTotalJars": 4,
-          "value": 5,
+          "value": 6,
           "maxTargets": 2,
           "range": 2,
           "effect": "Damage",
@@ -1737,12 +1925,19 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 3,
           "minimumTotalJars": 6,
-          "value": 7,
+          "value": 8,
           "maxTargets": 2,
           "range": 2,
           "effect": "Damage",
@@ -1759,7 +1954,14 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": false
+          "canSelectTargetsBehindUnits": false,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         }
       ],
       "exclusiveRoleIds": [
@@ -1789,7 +1991,9 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "E"
         },
         {
           "level": 2,
@@ -1807,7 +2011,9 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "E"
         },
         {
           "level": 3,
@@ -1825,7 +2031,9 @@
               "amount": 8
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "E"
         }
       ],
       "exclusiveRoleIds": [
@@ -1855,7 +2063,14 @@
               "amount": 4
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 2,
@@ -1873,7 +2088,14 @@
               "amount": 6
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 3,
@@ -1891,7 +2113,14 @@
               "amount": 8
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "B",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         }
       ],
       "exclusiveRoleIds": [
@@ -1908,7 +2137,7 @@
         {
           "level": 1,
           "minimumTotalJars": 2,
-          "value": 3,
+          "value": 4,
           "maxTargets": 1,
           "range": 4,
           "effect": "Damage",
@@ -1925,12 +2154,19 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 2,
           "minimumTotalJars": 4,
-          "value": 5,
+          "value": 6,
           "maxTargets": 1,
           "range": 4,
           "effect": "Damage",
@@ -1947,12 +2183,19 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         },
         {
           "level": 3,
           "minimumTotalJars": 6,
-          "value": 7,
+          "value": 8,
           "maxTargets": 1,
           "range": 4,
           "effect": "Damage",
@@ -1969,7 +2212,14 @@
               "amount": 1
             }
           ],
-          "canSelectTargetsBehindUnits": true
+          "canSelectTargetsBehindUnits": true,
+          "attackKind": "Physical",
+          "attributeGrade": "C",
+          "hitCount": 2,
+          "segmentMultipliersBasisPoints": [
+            6000,
+            4000
+          ]
         }
       ],
       "exclusiveRoleIds": [
