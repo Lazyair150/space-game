@@ -30,7 +30,7 @@ internal sealed partial class PlayerCharacterCollectionStore
 {
     private const int CurrentSchemaVersion = 11;
 
-    private sealed record WeaponInstanceSeed(
+    internal sealed record WeaponInstanceSeed(
         WeaponInstanceId Id,
         WeaponDefinition Definition,
         IReadOnlyList<string?> SkillSlotInstanceIds,
