@@ -161,6 +161,15 @@ public static class ContentValidation
         {
             errors.Add(new("weaponCategory.name.empty", "weaponCategory.name", "Weapon category name is required."));
         }
+        if (category.DefaultHitCount is int hitCount && hitCount <= 0)
+            errors.Add(new("weaponCategory.defaultHitCount.invalid", "weaponCategory.defaultHitCount", "Default hit count must be positive."));
+        if (category.DefaultSegmentMultipliersBasisPoints is { } multipliers)
+        {
+            if (multipliers.Count == 0 || multipliers.Any(value => value <= 0))
+                errors.Add(new("weaponCategory.defaultSegmentMultipliers.invalid", "weaponCategory.defaultSegmentMultipliersBasisPoints", "Default segment multipliers must be a non-empty list of positive values."));
+            if (category.DefaultHitCount is int defaultCount && multipliers.Count != defaultCount)
+                errors.Add(new("weaponCategory.defaultSegmentMultipliers.count", "weaponCategory.defaultSegmentMultipliersBasisPoints", "Default segment multiplier count must match the category default hit count."));
+        }
 
         return errors;
     }
@@ -680,6 +689,13 @@ public static class ContentValidation
                 {
                     errors.Add(new("weapon.category.unknown", $"weapons[{i}].category", $"Weapon category '{weapon.Category}' is not declared in weaponCategories."));
                 }
+                var categoryDefaults = pack.WeaponCategories?.FirstOrDefault(item => item.Id == weapon.Category);
+                if (weapon.HitCountInheritedFromCategory
+                    && categoryDefaults?.DefaultHitCount != weapon.HitCount)
+                    errors.Add(new("weapon.category.defaultHitCount.inheritance", $"weapons[{i}].hitCount", "Inherited hit count must match the referenced category default."));
+                if (weapon.SegmentMultipliersInheritedFromCategory
+                    && !weapon.SegmentMultipliersBasisPoints.SequenceEqual(categoryDefaults?.DefaultSegmentMultipliersBasisPoints ?? []))
+                    errors.Add(new("weapon.category.defaultSegmentMultipliers.inheritance", $"weapons[{i}].segmentMultipliersBasisPoints", "Inherited segment multipliers must match the referenced category default."));
                 if (!string.IsNullOrWhiteSpace(weapon.Id) && !seenWeaponIds.Add(weapon.Id))
                 {
                     errors.Add(new("pack.weapon.duplicate", $"weapons[{i}].id", "Duplicate weapon id in pack."));

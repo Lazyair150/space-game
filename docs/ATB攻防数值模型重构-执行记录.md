@@ -129,3 +129,18 @@
 5. 每个新行为同时补内容校验与内核/Authority 层测试。
 6. 未执行的构建、测试和 E2E 不得宣称通过。
 7. 当前执行环境未安装 .NET SDK，且无法解析 GitHub 网络地址进行本地检出；截至本记录更新时未执行 `dotnet build` / `dotnet test`，也未等待 GitHub Actions / CI 结果。
+
+
+## 第六轮实现内容：T5 武器类别默认连招继承
+
+- 武器类别增加可选的默认攻击段数 `defaultHitCount` 与默认段倍率 `defaultSegmentMultipliersBasisPoints`。
+- 单件武器 JSON 显式提供 `hitCount` / `segmentMultipliersBasisPoints` 时覆盖类别对应默认值；省略时继承类别默认值。继承状态在模型中显式保留，序列化时继续省略继承字段，避免把默认值误写成武器自己的覆盖值。
+- 类别默认段数必须为正；默认倍率必须是非空正数列表。类别同时声明默认段数时，默认倍率数量必须与默认段数一致。每件武器最终仍按有效段数校验倍率数量，Group 的既有单段限制不变。
+- 旧内容兼容：没有类别默认值的类别和显式 `hitCount` 的旧武器维持原行为；旧内容没有 `segmentMultipliersBasisPoints` 时仍使用既有每段 100% 默认值。
+- 新增 ContentPackV2 类别默认值/武器继承的 JSON 往返测试。
+
+## 第六轮验证状态
+
+- 本轮新增测试尚未实际运行；当前执行环境仍无 .NET SDK，未执行 `dotnet build` / `dotnet test`。
+- T5 的 S/A/B/C/D/E 映射数值仍留待用户在最终平衡阶段提供；本轮没有填入或推测任何等级百分比。
+- 用户已纠正 T7 的目标遮挡语义：应是武器/技能各自的布尔目标规则，决定攻击范围内是否允许越过前方第一个角色选择后方目标；这不是 ChargeFirstEnemy 冲锋路径。当前分支旧 T7 实现尚未按此纠正，必须在后续专门修正并同步移除错误的路径攻击建模。

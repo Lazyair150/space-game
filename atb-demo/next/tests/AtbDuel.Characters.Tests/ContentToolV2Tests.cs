@@ -105,6 +105,46 @@ public sealed class ContentToolV2Tests
 
 
     [Fact]
+    public void Weapon_category_combo_defaults_are_inherited_and_round_trip_without_becoming_weapon_overrides()
+    {
+        var document = LoadPack();
+        var original = document.Weapons[0];
+        var category = document.WeaponCategories.Single(item => item.Id == original.Category);
+        var defaults = category with
+        {
+            DefaultHitCount = 2,
+            DefaultSegmentMultipliersBasisPoints = [6000, 4000],
+        };
+        var inheritedWeapon = original with
+        {
+            HitCount = 2,
+            SegmentMultipliersBasisPoints = [6000, 4000],
+            HitCountInheritedFromCategory = true,
+            SegmentMultipliersInheritedFromCategory = true,
+        };
+        var modified = document with
+        {
+            Pack = document.Pack with
+            {
+                WeaponCategories = document.WeaponCategories.Select(item => item.Id == category.Id ? defaults : item).ToArray(),
+                Weapons = document.Weapons.Select(item => item.Id == original.Id ? inheritedWeapon : item).ToArray(),
+            },
+        };
+
+        var json = ContentPackV2Codec.Serialize(modified);
+        var parsed = ContentPackV2Codec.Parse(json);
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
+        var restoredCategory = parsed.Document!.WeaponCategories.Single(item => item.Id == category.Id);
+        var restoredWeapon = parsed.Document.Weapons.Single(item => item.Id == original.Id);
+        Assert.Equal(2, restoredCategory.DefaultHitCount);
+        Assert.Equal([6000, 4000], restoredCategory.DefaultSegmentMultipliersBasisPoints);
+        Assert.Equal(2, restoredWeapon.HitCount);
+        Assert.Equal([6000, 4000], restoredWeapon.SegmentMultipliersBasisPoints);
+        Assert.True(restoredWeapon.HitCountInheritedFromCategory);
+        Assert.True(restoredWeapon.SegmentMultipliersInheritedFromCategory);
+    }
+
+    [Fact]
     public void Weapon_attack_pattern_round_trips_through_content_json()
     {
         var document = LoadPack();

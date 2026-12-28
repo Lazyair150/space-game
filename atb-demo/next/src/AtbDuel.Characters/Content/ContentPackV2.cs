@@ -114,7 +114,7 @@ public static class ContentPackV2Codec
             var packId = ReadString(root, "packId", "$", errors);
             var packVersion = ReadString(root, "version", "$", errors);
             var weaponCategories = ReadWeaponCategories(root, errors);
-            var weapons = ReadWeapons(root, errors);
+            var weapons = ReadWeapons(root, weaponCategories, errors);
             var skills = ReadSkills(root, errors);
             var shapes = ReadShapeCatalog(root, errors);
             var ruleset = ReadRuleset(root, errors);
@@ -176,6 +176,15 @@ public static class ContentPackV2Codec
                 {
                     writer.WriteString("note", category.Note);
                 }
+                if (category.DefaultHitCount is int defaultHitCount)
+                    writer.WriteNumber("defaultHitCount", defaultHitCount);
+                if (category.DefaultSegmentMultipliersBasisPoints is { } defaultMultipliers)
+                {
+                    writer.WritePropertyName("defaultSegmentMultipliersBasisPoints");
+                    writer.WriteStartArray();
+                    foreach (var multiplier in defaultMultipliers) writer.WriteNumberValue(multiplier);
+                    writer.WriteEndArray();
+                }
 
                 writer.WriteEndObject();
             }
@@ -190,7 +199,8 @@ public static class ContentPackV2Codec
                 writer.WriteString("id", weapon.Id);
                 writer.WriteString("name", weapon.Name);
                 writer.WriteString("category", weapon.Category);
-                writer.WriteNumber("hitCount", weapon.HitCount);
+                if (!weapon.HitCountInheritedFromCategory)
+                    writer.WriteNumber("hitCount", weapon.HitCount);
                 writer.WriteNumber("range", weapon.Range);
                 writer.WriteString("targetMode", weapon.TargetMode.ToString());
                 if (weapon.AttackPattern != WeaponAttackPattern.Direct)
@@ -209,7 +219,8 @@ public static class ContentPackV2Codec
                     writer.WriteEndObject();
                 }
                 writer.WriteEndArray();
-                if (weapon.SegmentMultipliersBasisPoints is not null)
+                if (!weapon.SegmentMultipliersInheritedFromCategory
+                    && weapon.SegmentMultipliersBasisPoints is not null)
                 {
                     writer.WritePropertyName("segmentMultipliersBasisPoints");
                     writer.WriteStartArray();
@@ -691,9 +702,15 @@ public static class ContentPackV2Codec
             var id = ReadString(item, "id", path, errors);
             var name = ReadString(item, "name", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
+            var defaultHitCount = item.TryGetProperty("defaultHitCount", out _)
+                ? ReadInt(item, "defaultHitCount", path, errors)
+                : null;
+            IReadOnlyList<int>? defaultMultipliers = null;
+            if (item.TryGetProperty("defaultSegmentMultipliersBasisPoints", out _))
+                defaultMultipliers = ReadIntArray(item, "defaultSegmentMultipliersBasisPoints", path, errors);
             if (id is not null && name is not null)
             {
-                result.Add(new WeaponCategoryDefinition(id, name, note));
+                result.Add(new WeaponCategoryDefinition(id, name, note, defaultHitCount, defaultMultipliers));
             }
 
             index++;
@@ -763,7 +780,7 @@ public static class ContentPackV2Codec
         return result;
     }
 
-    private static List<WeaponDefinition> ReadWeapons(JsonElement root, List<ContentError> errors)
+    private static List<WeaponDefinition> ReadWeapons(JsonElement root, IReadOnlyList<WeaponCategoryDefinition> categories, List<ContentError> errors)
     {
         var result = new List<WeaponDefinition>();
         var array = ReadArray(root, "weapons", "$", errors);
@@ -786,7 +803,13 @@ public static class ContentPackV2Codec
             var id = ReadString(item, "id", path, errors);
             var name = ReadString(item, "name", path, errors);
             var category = ReadString(item, "category", path, errors);
-            var hitCount = ReadInt(item, "hitCount", path, errors);
+            var categoryDefaults = category is null
+                ? null
+                : categories.FirstOrDefault(entry => string.Equals(entry.Id, category, StringComparison.Ordinal));
+            var hitCountInherited = !item.TryGetProperty("hitCount", out _);
+            var hitCount = hitCountInherited && categoryDefaults?.DefaultHitCount is int categoryHitCount
+                ? categoryHitCount
+                : ReadInt(item, "hitCount", path, errors);
             var range = ReadInt(item, "range", path, errors);
             var targetModeText = ReadString(item, "targetMode", path, errors);
             var attackPatternText = ReadNullableString(item, "attackPattern", path, errors);
@@ -810,9 +833,15 @@ public static class ContentPackV2Codec
                 : 0;
             var panel = ReadWeaponDamagePanel(item, path, errors);
             IReadOnlyList<int>? segmentMultipliers = null;
+            var segmentMultipliersInherited = !item.TryGetProperty("segmentMultipliersBasisPoints", out _)
+                && categoryDefaults?.DefaultSegmentMultipliersBasisPoints is not null;
             if (item.TryGetProperty("segmentMultipliersBasisPoints", out _))
             {
                 segmentMultipliers = ReadIntArray(item, "segmentMultipliersBasisPoints", path, errors);
+            }
+            else if (segmentMultipliersInherited)
+            {
+                segmentMultipliers = categoryDefaults!.DefaultSegmentMultipliersBasisPoints;
             }
             if (panel is null && !item.TryGetProperty("damagePanel", out _))
             {
@@ -851,7 +880,9 @@ public static class ContentPackV2Codec
                 note,
                 skillSlotCapacity.Value,
                 segmentMultipliers,
-                attackPattern ?? WeaponAttackPattern.Direct));
+                attackPattern ?? WeaponAttackPattern.Direct,
+                hitCountInherited,
+                segmentMultipliersInherited));
             index++;
         }
 
@@ -1844,10 +1875,17 @@ public static class ContentPackV2Codec
             })
             .ToArray();
 
+        var weaponCategories = document.WeaponCategories
+            .Select(category => category with
+            {
+                DefaultSegmentMultipliersBasisPoints = FreezeOptional(category.DefaultSegmentMultipliersBasisPoints),
+            })
+            .ToArray();
+
         var pack = document.Pack with
         {
             Roles = Freeze(roles),
-            WeaponCategories = Freeze(document.WeaponCategories),
+            WeaponCategories = Freeze(weaponCategories),
             Weapons = Freeze(weapons),
             Skills = Freeze(skills),
             ProducerLibrary = FreezeOptional(document.ProducerLibrary),

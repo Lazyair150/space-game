@@ -1,7 +1,16 @@
 namespace AtbDuel.Characters;
 
 /// <summary>武器类别目录项。类别属于内容数据，不是内核常量。</summary>
-public sealed record WeaponCategoryDefinition(string Id, string Name, string? Note = null);
+/// <summary>
+/// 武器类别的连招默认值。武器内容显式提供 hitCount / segmentMultipliers 时覆盖对应默认值；
+/// 未提供时继承类别默认值。类别默认值只描述该类别武器的常见连招，不限制单件武器的自定义配置。
+/// </summary>
+public sealed record WeaponCategoryDefinition(
+    string Id,
+    string Name,
+    string? Note = null,
+    int? DefaultHitCount = null,
+    IReadOnlyList<int>? DefaultSegmentMultipliersBasisPoints = null);
 
 /// <summary>
 /// 武器与技能等级共用的目标选择词汇。
@@ -177,7 +186,9 @@ public sealed record WeaponDefinition(
     string? Note = null,
     int SkillSlotCapacity = 1,
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
-    WeaponAttackPattern AttackPattern = WeaponAttackPattern.Direct) : IConceptTemplate
+    WeaponAttackPattern AttackPattern = WeaponAttackPattern.Direct,
+    bool HitCountInheritedFromCategory = false,
+    bool SegmentMultipliersInheritedFromCategory = false) : IConceptTemplate
 {
     public ConceptKind Kind => ConceptKind.Weapon;
 
