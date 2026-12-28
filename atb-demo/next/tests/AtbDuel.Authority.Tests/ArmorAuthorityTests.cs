@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
@@ -318,6 +319,100 @@ public sealed class ArmorAuthorityTests
             role,
             new ShapeCatalog(1, []),
             role.WeaponCategories));
+    }
+
+
+    [Fact]
+    public void Structured_damage_outcomes_survive_all_authority_viewers_and_projected_replay_json()
+    {
+        var attacker = AuthorityFixtures.Unit(
+            1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10,
+            current: new WeaponDefinition(
+                "w-mixed-panel", "w-mixed-panel", "blade", 1, 2, WeaponTargetMode.Single, 0,
+                [
+                    new WeaponDamageComponent(DamageChannel.Strike, 2),
+                    new WeaponDamageComponent(DamageChannel.Fire, 3),
+                ],
+                WeaponAttackKind.Physical, 0, 0, SkillSlotCapacity: 2));
+        var defender = AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 20);
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 7812,
+            Units = [attacker, defender],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal),
+        });
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "structured-damage-start");
+
+        for (var step = 0; step < 50; step++)
+        {
+            var pending = session.GetView(ViewerScope.Spectator).Battle.PendingUnitId;
+            if (pending == 1) break;
+            if (pending is int pendingUnit)
+            {
+                var side = session.GetView(ViewerScope.Spectator).Battle.Units
+                    .Single(unit => unit.UnitId == pendingUnit).Side;
+                var pass = session.SubmitIntent(
+                    side,
+                    AuthorityFixtures.PlanIntent(session, side, [], id: $"structured-damage-pass-{step}"));
+                Assert.True(pass.Accepted, pass.Reject?.ToString());
+            }
+            else
+            {
+                AuthorityFixtures.Advance(session);
+            }
+        }
+
+        Assert.Equal(1, session.GetView(ViewerScope.Spectator).Battle.PendingUnitId);
+        var attack = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session, PlayerSide.Player0,
+                [new ActionPlanStep { ActionId = "combat.attack", TargetUnitId = 2 }],
+                id: "structured-damage-attack"));
+        Assert.True(attack.Accepted, attack.Reject?.ToString() ?? attack.ActionReject?.Code.ToString());
+
+        foreach (var viewer in new[] { ViewerScope.Player0, ViewerScope.Player1, ViewerScope.Spectator })
+        {
+            var damage = Assert.Single(
+                session.GetEventsAfter(viewer, 0),
+                item => item.Kind == ProjectedEventKind.DamageDealt && item.TargetUnitId == 2);
+            Assert.Equal(5, damage.Amount);
+            Assert.Equal(20, damage.BeforeHp);
+            Assert.Equal(15, damage.AfterHp);
+            Assert.Collection(
+                damage.DamageOutcomes!,
+                strike =>
+                {
+                    Assert.Equal(ProjectedDamageChannel.Strike, strike.Channel);
+                    Assert.Equal(ProjectedArmorLayer.Physical, strike.Layer);
+                    Assert.Equal(20000, strike.RawDamageFixed);
+                    Assert.Equal(20000, strike.ArmorConsumptionFixed);
+                    Assert.Equal(0, strike.ArmorSpentFixed);
+                    Assert.Equal(20000, strike.OverflowFixed);
+                },
+                fire =>
+                {
+                    Assert.Equal(ProjectedDamageChannel.Fire, fire.Channel);
+                    Assert.Equal(ProjectedArmorLayer.Magic, fire.Layer);
+                    Assert.Equal(30000, fire.RawDamageFixed);
+                    Assert.Equal(30000, fire.ArmorConsumptionFixed);
+                    Assert.Equal(0, fire.ArmorSpentFixed);
+                    Assert.Equal(30000, fire.OverflowFixed);
+                });
+
+            var replay = session.ExportProjectedReplay(viewer);
+            var replayDamage = Assert.Single(
+                replay.Events,
+                item => item.Kind == ProjectedEventKind.DamageDealt && item.TargetUnitId == 2);
+            Assert.Equal(damage.DamageOutcomes, replayDamage.DamageOutcomes);
+            var restored = JsonSerializer.Deserialize<ProjectedReplay>(JsonSerializer.Serialize(replay));
+            Assert.NotNull(restored);
+            var restoredDamage = Assert.Single(
+                restored!.Events,
+                item => item.Kind == ProjectedEventKind.DamageDealt && item.TargetUnitId == 2);
+            Assert.Equal(damage.DamageOutcomes, restoredDamage.DamageOutcomes);
+        }
     }
 
 }

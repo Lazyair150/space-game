@@ -617,6 +617,28 @@
 
 - 分支：`atb/code-review-hardening`
 - 本轮开始 HEAD：`d4107aa70a3b66532a1f476fdfa8992c369a9e77`
-- 本轮提交后 HEAD：待提交确认后更新。
+- 本轮提交后 HEAD：`571554b44e943e19d36bfe03be1b02172d3ac5cc`。
 - 当前已确认：T1–T8 主要架构与行为已接入；S/A/B/C/D/E 的真实平衡系数仍待用户提供，不得推测。
 - 继续按完整垂直切片推进；同一切片的代码、测试和执行记录放在同一提交。不得等待 CI，也不得把未执行的测试标记为通过。
+
+
+## 第四十轮：扩大 ATB 伤害链路审查并补齐 Authority 投影集成证据
+
+- 将审查范围从 Kernel Replay / Authority 投影实现静态阅读扩大到完整的可观察链路：武器多通道面板 → Kernel 伤害结算 → DamageDealt 事实 → Authority 三类观察者事件流 → ProjectedReplay → JSON 往返。
+- 重新核对后发现第三十八轮执行记录的测试证据描述过度：Kernel Replay 的结构化结果重算测试确实存在，但 Authority.Tests 中此前没有针对 DamageOutcomes 的三观察者、ProjectedReplay 和 JSON 往返集成断言。原有 ProjectionTests 覆盖的是技能投影，不能支持该项伤害投影结论。
+- 在 ArmorAuthorityTests 增加 Structured_damage_outcomes_survive_all_authority_viewers_and_projected_replay_json：使用 Strike + Fire 双通道攻击，验证 Player0、Player1、Spectator 三条公开事件流均保留通道、护甲层、固定点原始值、抗性换算值、护甲消耗和理论溢出；同时验证导出的 ProjectedReplay 与 JSON 序列化/反序列化后逐项保持一致。
+- 本轮只补齐测试覆盖，不修改 AuthorityProjector、Kernel 事件契约、DamageSettlement 算法或 Replay Digest 格式；不改变既有事件/回放兼容性。
+- 扩大范围后的静态检查还确认：结构化字段在 Kernel DamageDealt.Describe() 中作为公开事实传递；Authority 投影只映射枚举并复制固定点字段；ProjectedReplay 使用同一投影事件流。Kernel Replay 的 Outcomes 是重执行派生数据，canonical v1 仍按既有兼容规则不直接哈希 Outcomes。
+
+### 验证状态
+
+- 已完成源码与现有测试覆盖审计，并新增 Authority 端到端投影/回放 JSON 回归测试。
+- 当前环境没有可用 .NET SDK；未运行 dotnet build / dotnet test。没有触发或等待 GitHub Actions / CI。
+- 修正第三十八轮历史记录的证据边界：Kernel Replay 测试已存在；Authority 结构化伤害投影集成测试由本轮首次补齐。
+
+### 当前续作基线（2026-12-28）
+
+- 分支：atb/code-review-hardening
+- 本轮提交前 HEAD：6c3c94bb1e60bed3a606ed92b2814abdf0e95df6
+- 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
+- 下一步审查范围扩大为攻击构成、武器/技能 profile 编译、目标选择/多段组织与伤害提交之间的跨层一致性；不越界修改 V3/ResourceWorld 内部，不臆造 S/A/B/C/D/E 平衡系数。
