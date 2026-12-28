@@ -738,3 +738,11 @@
 - 已完成 ContentPackV2 类别默认值冻结、WeaponCompiler 物化及 WeaponInstanceProfile 输入/输出集合路径静态审查，并新增 Authority 测试项目中的武器个体 Profile 回归测试。
 - 当前环境未提供可用 .NET SDK；未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI；不宣称测试通过。
 - 本轮唯一提交；提交后 HEAD 以分支当前值为准。
+
+## 第四十七轮：角色与防具个体防御集合冻结
+
+- 审查 CharacterInstanceProfile、ArmorInstanceProfile 与 ArmorComposition 的通道抗性集合边界。
+- 修复只读接口底层仍为可写数组的问题：角色档案来源/验证快照、防具档案来源/验证快照，以及 ArmorComposition 合成结果均使用只读包装。
+- 新增 `Character_and_armor_defense_profile_collections_are_frozen_and_read_only`，覆盖源集合隔离、不可强制转换为数组、IList 写入失败和合成快照只读。
+- 代码审查结果与后续待审查边界已追加至 `docs/ATB攻防数值模型-代码审查问题总档案.md`。
+- 本轮测试尚未实际运行；当前环境没有 .NET SDK，未执行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。

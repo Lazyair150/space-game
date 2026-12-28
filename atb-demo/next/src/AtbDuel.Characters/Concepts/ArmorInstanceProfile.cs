@@ -17,7 +17,9 @@ public sealed record ArmorInstanceProfile(
             definition.Name,
             definition.PhysicalArmor,
             definition.MagicArmor,
-            definition.ChannelResistances?.ToArray());
+            definition.ChannelResistances is null
+                ? null
+                : Array.AsReadOnly(definition.ChannelResistances.ToArray()));
     }
 
     public ArmorInstanceProfile Validate(ArmorDefinition template)
@@ -31,7 +33,9 @@ public sealed record ArmorInstanceProfile(
         return this with
         {
             Name = Name.Trim(),
-            ChannelResistances = ChannelResistances?.ToArray(),
+            ChannelResistances = ChannelResistances is null
+                ? null
+                : Array.AsReadOnly(ChannelResistances.ToArray()),
         };
     }
 

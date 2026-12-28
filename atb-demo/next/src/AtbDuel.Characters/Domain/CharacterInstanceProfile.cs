@@ -24,7 +24,7 @@ public sealed record CharacterInstanceProfile(
         return new CharacterInstanceProfile(
             definition.MaxHp,
             definition.BaseTick,
-            definition.WeaponCategories.ToArray(),
+            Array.AsReadOnly(definition.WeaponCategories.ToArray()),
             definition.SkillSlotCapacity,
             definition.PhysicalAttack,
             definition.MagicAttack,
@@ -36,7 +36,9 @@ public sealed record CharacterInstanceProfile(
                     definition.World.ResourceZoneInitialCapacity),
             definition.PhysicalArmor,
             definition.MagicArmor,
-            definition.ChannelResistanceBasisPoints?.ToArray());
+            definition.ChannelResistanceBasisPoints is null
+                ? null
+                : Array.AsReadOnly(definition.ChannelResistanceBasisPoints.ToArray()));
     }
 
     public CharacterInstanceProfile Validate(
@@ -104,7 +106,9 @@ public sealed record CharacterInstanceProfile(
         return this with
         {
             WeaponCategories = Array.AsReadOnly(categories),
-            ChannelResistanceBasisPoints = ChannelResistanceBasisPoints?.ToArray(),
+            ChannelResistanceBasisPoints = ChannelResistanceBasisPoints is null
+                ? null
+                : Array.AsReadOnly(ChannelResistanceBasisPoints.ToArray()),
             ResourceWorld = ResourceWorld is null || ResourceWorld.JarStocks is null
                 ? ResourceWorld
                 : ResourceWorld with { JarStocks = Array.AsReadOnly(ResourceWorld.JarStocks.ToArray()) },

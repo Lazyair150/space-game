@@ -415,4 +415,57 @@ public sealed class ArmorAuthorityTests
         }
     }
 
+    [Fact]
+    public void Character_and_armor_defense_profile_collections_are_frozen_and_read_only()
+    {
+        var roleResistances = Enumerable.Repeat(10_000, DamageChannelRules.MaxChannelCount).ToArray();
+        var role = AuthorityFixtures.Role() with { ChannelResistanceBasisPoints = roleResistances };
+        var characterProfile = CharacterInstanceProfile.FromDefinition(role);
+        Assert.IsNotType<int[]>(characterProfile.ChannelResistanceBasisPoints);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<int>)characterProfile.ChannelResistanceBasisPoints!)[0] = 20_000);
+
+        var editedRoleResistances = Enumerable.Repeat(10_000, DamageChannelRules.MaxChannelCount).ToArray();
+        var validatedCharacterProfile = (characterProfile with
+        {
+            ChannelResistanceBasisPoints = editedRoleResistances,
+        }).Validate(role, new ShapeCatalog(1, []), role.WeaponCategories);
+        editedRoleResistances[0] = 30_000;
+        Assert.Equal(10_000, validatedCharacterProfile.ChannelResistanceBasisPoints![0]);
+        Assert.IsNotType<int[]>(validatedCharacterProfile.ChannelResistanceBasisPoints);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<int>)validatedCharacterProfile.ChannelResistanceBasisPoints)[0] = 20_000);
+
+        var armorResistances = new List<ChannelResistance>
+        {
+            new(DamageChannel.Strike, 1_000),
+        };
+        var armorDefinition = new ArmorDefinition("armor-frozen", "Frozen", 1, 0, armorResistances);
+        var armorProfile = ArmorInstanceProfile.FromDefinition(armorDefinition);
+        Assert.IsNotType<ChannelResistance[]>(armorProfile.ChannelResistances);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ChannelResistance>)armorProfile.ChannelResistances!)[0] =
+                new ChannelResistance(DamageChannel.Strike, 2_000));
+
+        var editableArmorResistances = new List<ChannelResistance>
+        {
+            new(DamageChannel.Strike, 1_500),
+        };
+        var armor = new ArmorInstance(
+            new ArmorInstanceId("armor:frozen-profile"),
+            armorDefinition,
+            armorProfile with { ChannelResistances = editableArmorResistances });
+        editableArmorResistances[0] = new ChannelResistance(DamageChannel.Strike, 9_000);
+        Assert.Equal(1_500, Assert.Single(armor.Profile.ChannelResistances!).BonusBasisPoints);
+        Assert.IsNotType<ChannelResistance[]>(armor.Profile.ChannelResistances);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ChannelResistance>)armor.Profile.ChannelResistances!)[0] =
+                new ChannelResistance(DamageChannel.Strike, 2_500));
+
+        var totals = ArmorComposition.Evaluate([new ArmorEquipment("armor-slot:1", armor)]);
+        Assert.IsNotType<int[]>(totals.ChannelResistanceBasisPoints);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<int>)totals.ChannelResistanceBasisPoints)[0] = 50_000);
+    }
+
 }

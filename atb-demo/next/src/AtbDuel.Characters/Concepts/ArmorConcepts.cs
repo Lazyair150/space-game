@@ -178,7 +178,7 @@ public static class ArmorComposition
             }
         }
 
-        return new ArmorDefenseTotals(physical, magic, resistances);
+        return new ArmorDefenseTotals(physical, magic, Array.AsReadOnly(resistances));
     }
 
     /// <summary>第 n 件已穿戴防具的稳定确定性槽位 ID（从 1 开始）。</summary>

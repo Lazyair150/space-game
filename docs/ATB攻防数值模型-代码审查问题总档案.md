@@ -202,6 +202,18 @@
 - 对象创建后，内容模板、装备定义、角色档案或库存集合的后续变更是否会改变既有会话行为。
 - PreparationSession 预览与 AuthoritySession 初始化是否从同一冻结配置读取数据。
 
+
+### 第四十七轮：角色与防具个体防御集合的可变别名
+
+- **审查范围：** `CharacterInstanceProfile.FromDefinition/Validate`、`ArmorInstanceProfile.FromDefinition/Validate`、`ArmorComposition.Evaluate`，以及 Authority.Tests 中角色/防具档案测试。
+- **发现：** 角色个体档案和防具个体档案虽把通道抗性声明为 `IReadOnlyList`，但复制后仍直接暴露普通数组。调用方可将其转回数组或 `IList<T>`，修改已经创建/验证的个体档案；这与第四十六轮修复的 WeaponInstanceProfile 问题相同。另一个相关边界是 `ArmorComposition.Evaluate` 返回的 `ArmorDefenseTotals.ChannelResistanceBasisPoints` 也直接暴露可写数组，调用方可改写已计算的防御快照。
+- **根因：** 防御性复制只隔离了来源集合，却没有冻结复制结果；`IReadOnlyList<T>` 是接口约束，不是不可变保证。
+- **修复：** CharacterInstanceProfile 的来源/验证快照将武器类别和通道抗性包装为只读集合；ArmorInstanceProfile 的来源/验证快照将通道抗性包装为只读集合；ArmorComposition 返回只读包装后的抗性数组。未对不相关的临时集合或可编辑输入模型作无差别改造。
+- **回归测试：** `Character_and_armor_defense_profile_collections_are_frozen_and_read_only`（`ArmorAuthorityTests.cs`）覆盖来源修改隔离、档案集合不能强制转换为数组、通过 IList 写入抛出 NotSupportedException，以及 ArmorComposition 结果只读。
+- **验证状态：** 测试代码已添加，但本执行环境无 .NET SDK，未实际运行 `dotnet test` / `dotnet build`。未触发或等待 CI。
+- **提交：** 本轮代码与档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
+- **遗留风险：** `CharacterInstanceProfile.ApplyTo` 产生的有效 RoleCoreDefinition 会复制出新集合；需要在 Authority 创建边界继续确认该有效定义是否只在同步编译期间读取，或有集合逃逸。另需审查装备实例 Profile 在准备期与对局开始时的冻结时点；本轮没有据此推断额外缺陷。
+
 ## 3. 仍待执行的审查方向
 
 以下是审查计划，不代表已经发现缺陷：
