@@ -1399,6 +1399,56 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
+    public async Task Accepted_set_slot_persists_inventory_and_composition_in_one_archive_snapshot()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "atb-set-slot-aggregate-" + Guid.NewGuid().ToString("N") + ".json");
+        string characterId = "";
+        try
+        {
+            using (var host = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: path))
+            {
+                var initial = await GetAsync<HostStateDto>(host.Client, "/api/state");
+                var preparation = Assert.IsType<HostPreparationDto>(initial.Preparation);
+                var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
+                var armorDefinition = preparation.Armors!.First();
+                characterId = pick.CharacterInstanceId;
+                var selection = ToSelection(pick) with { ArmorIds = new[] { armorDefinition.Id } };
+
+                var accepted = await PostPreparationAsync(host.Client, new
+                {
+                    operation = "SetSlot",
+                    revision = preparation.View.Revision,
+                    slotIndex = pick.SlotIndex,
+                    selection,
+                });
+
+                Assert.True(accepted.Accepted, accepted.Reject.ToString());
+                var saved = Assert.Single(accepted.State.CharacterCollection!.Characters,
+                    character => character.CharacterInstanceId == characterId);
+                Assert.NotNull(saved.Loadout);
+                Assert.Single(saved.Loadout!.ArmorInstanceIds!);
+            }
+
+            // Reopening the archive must observe the accepted inventory/composition pair.
+            using var restarted = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: path);
+            var reloaded = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
+            var persisted = Assert.Single(reloaded.CharacterCollection!.Characters,
+                character => character.CharacterInstanceId == characterId);
+            Assert.NotNull(persisted.Loadout);
+            var armorId = Assert.Single(persisted.Loadout!.ArmorInstanceIds!);
+            Assert.Contains(reloaded.CharacterCollection.Armors!, armor => armor.InstanceId == armorId);
+            Assert.Contains(reloaded.CharacterCollection.Weapons!,
+                weapon => weapon.InstanceId == persisted.Loadout.CurrentWeaponInstanceId);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task Rejected_set_slot_does_not_persist_candidate_armor_individuals()
     {
         var archivePath = Path.Combine(Path.GetTempPath(), "atb-armor-candidate-" + Guid.NewGuid().ToString("N") + ".json");

@@ -440,3 +440,19 @@
 - **剩余边界：** 本轮解决的是 Authority 拒绝/候选构建失败导致的防具个体泄漏。SetSlot 接受后，技能库存保存与 SaveLoadout 仍是两个独立持久化调用；磁盘写入失败时 Authority 内存状态与跨库存文件提交的原子性仍需单独审查，本轮不将其描述为已解决。
 - **验证状态：** 已静态检查候选创建、Authority 拒绝、异常回滚和成功后保存顺序，并新增 Host HTTP 回归测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮 Host 生产代码、回归测试与两份审查文档合并为一个提交。
+
+
+### 第六十一轮：阵容提交合并席位技能库存与装配档案
+
+- **审查范围：** Authority 接受 SetSlot 后的 Host 持久化顺序、席位技能库存验证/替换、武器技能槽登记、角色装配与库存 JSON 档案。
+- **发现问题：** Host 在 SetSlot 接受后先调用 SaveSkillInventory，再调用 SaveLoadout。两次调用分别原子替换同一个 JSON 档案；第一次可能已将新的技能库存写盘，第二次才写角色装配、武器/防具个体及武器技能槽。第二次失败时，档案会留下“新技能库存 + 旧装配关系”的中间状态。SaveLoadout 原有回滚也没有恢复技能库存，因为它假定技能库存已经由前一调用提交。
+- **修复：**
+  - PlayerSkillInventory 提取无持久化的 Replace：完成实例验证、定义/类型校验、跨席位身份唯一性检查后，返回旧库存快照并暂存新库存。
+  - PlayerCharacterCollectionStore.SaveLoadout 增加可选的 SkillLibrary 参数，在同一个回滚边界内暂存 Authority 接受后的技能库存、武器技能槽、武器/防具个体和角色装配，最后只执行一次 Save。
+  - 若验证或档案写入失败，恢复旧技能库存、武器库存、武器技能登记表、防具库存和原角色装配。
+  - Host SetSlot 成功路径改为单次 SaveLoadout 聚合提交，不再先行单独保存技能库存。
+  - 清理第60轮遗留的重复修订号检查。
+- **回归测试：** 新增 Accepted_set_slot_persists_inventory_and_composition_in_one_archive_snapshot，设置包含防具的阵容槽位，关闭并重启 Host，验证角色装配引用的防具个体和武器个体均存在于同一持久化档案。
+- **剩余边界：** 本轮保证角色集合档案内各库存/装配数据以单次原子文件替换提交，并在写入失败时回滚 Store 内存数据；Authority PreparationSession 已接受的草稿状态在磁盘提交失败时如何回滚仍需独立处理。当前 Host 错误响应不会自动撤销 Authority 已接受的 SetSlot，本轮不宣称已解决这一跨层事务边界。
+- **验证状态：** 已静态检查 SaveLoadout 的快照、暂存、单次写入和失败回滚路径，并新增 Host 重启回归测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
+- **提交：** 本轮技能库存、集合 Store、Host 用例、回归测试和两份文档合并为一个提交。

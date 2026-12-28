@@ -100,9 +100,6 @@ internal static class LocalDuelPreparationUseCases
             case HostPreparationOperation.SetSlot:
                 if (request.SlotIndex is not { } setSlot || request.Selection is null)
                     throw new ArgumentException("SetSlot requires a slot index and selection.", nameof(request));
-                if (revision != preparation.Revision)
-                    return reject(operation, PreparationRejectCode.StaleRevision);
-
                 // Reject stale commands before creating a character or normalizing equipment.
                 if (revision != preparation.Revision)
                     return reject(operation, PreparationRejectCode.StaleRevision);
@@ -157,8 +154,10 @@ internal static class LocalDuelPreparationUseCases
                     authorityAccepted = result.Accepted;
                     if (result.Accepted)
                     {
-                        characterCollection.SaveSkillInventory(seat, preparation.GetSkillInventory(seat));
-                        characterCollection.SaveLoadout(seat, preparation.GetSelection(seat, setSlot));
+                        characterCollection.SaveLoadout(
+                            seat,
+                            preparation.GetSelection(seat, setSlot),
+                            preparation.GetSkillInventory(seat));
                     }
                     else
                     {

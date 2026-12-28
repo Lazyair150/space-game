@@ -41,13 +41,10 @@ internal sealed class PlayerSkillInventory
         return true;
     }
 
-    public void Save(PlayerSide owner, SkillLibrary library, bool archivePreserved, Action persist)
+    /// <summary>Validates and stages a seat inventory without performing persistence.</summary>
+    public List<SkillInstance> Replace(PlayerSide owner, SkillLibrary library)
     {
         ArgumentNullException.ThrowIfNull(library);
-        ArgumentNullException.ThrowIfNull(persist);
-        if (archivePreserved)
-            throw new InvalidOperationException("The collection archive is preserved for recovery; skill inventory edits are disabled until it is repaired.");
-
         var instances = library.Instances.Select(instance => instance.Validate()).ToList();
         var otherSeat = owner == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
         var otherIds = Inventories[otherSeat].Select(instance => instance.Id).ToHashSet();
@@ -63,6 +60,16 @@ internal sealed class PlayerSkillInventory
 
         var previous = Inventories[owner];
         Inventories[owner] = instances;
+        return previous;
+    }
+
+    public void Save(PlayerSide owner, SkillLibrary library, bool archivePreserved, Action persist)
+    {
+        ArgumentNullException.ThrowIfNull(persist);
+        if (archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; skill inventory edits are disabled until it is repaired.");
+
+        var previous = Replace(owner, library);
         try
         {
             persist();

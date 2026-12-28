@@ -899,3 +899,16 @@
 - 明确保留一个未解决边界：Authority 接受后，SaveSkillInventory 与 SaveLoadout 仍分开写入；磁盘故障时的 Authority 状态回滚和跨库存单次提交原子性需要后续专项审查。
 - 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
 - 本轮 Host 生产代码、Host 回归测试与两份审查文档合并为一个提交。
+
+
+## 第六十一轮：阵容提交合并席位技能库存与装配档案
+
+- Host SetSlot 接受后原先分两次调用 SaveSkillInventory 和 SaveLoadout，分别原子替换同一个 JSON 文件；第一笔成功、第二笔失败会留下技能库存与角色装配不一致的档案。
+- PlayerSkillInventory 提取 Replace，负责验证并暂存技能实例，不单独写盘；Save 复用该验证逻辑。
+- PlayerCharacterCollectionStore.SaveLoadout 增加可选 SkillLibrary 参数，在同一个回滚边界内暂存技能库存、武器技能槽、武器/防具库存和角色装配，最后只执行一次 Save。
+- 写入失败时恢复原技能库存、武器库存、武器技能登记表、防具库存及角色装配。
+- Host SetSlot 成功路径改为单次 SaveLoadout 聚合提交，并清除重复修订号预检。
+- 新增 Accepted_set_slot_persists_inventory_and_composition_in_one_archive_snapshot：成功设置含防具的槽位，重启 Host 后验证装配中的防具与武器个体都存在于同一档案。
+- 保留待办：磁盘提交失败时 Authority PreparationSession 已接受的草稿状态尚未回滚，需要独立的跨层事务机制。
+- 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
+- 本轮代码、回归测试和两份文档合并为一个提交。

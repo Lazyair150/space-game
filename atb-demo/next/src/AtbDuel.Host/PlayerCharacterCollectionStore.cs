@@ -468,7 +468,10 @@ internal sealed partial class PlayerCharacterCollectionStore
         }
     }
 
-    public void SaveLoadout(PlayerSide owner, PreparationSlotSelection selection)
+    public void SaveLoadout(
+        PlayerSide owner,
+        PreparationSlotSelection selection,
+        SkillLibrary? skillInventory = null)
     {
         if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId)
             || !TryGet(owner, selection.CharacterInstanceId, out var character))
@@ -481,8 +484,14 @@ internal sealed partial class PlayerCharacterCollectionStore
         var previousWeapons = _weaponInventory.Inventories[owner];
         var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var previousArmors = _armorInventory.Inventories[owner];
+        var previousSkills = _skillInventory.Inventories[owner];
         try
         {
+            // Stage the Authority's accepted seat inventory alongside the composition.
+            // Save() below writes both into the same atomic archive replacement.
+            if (skillInventory is not null)
+                _skillInventory.Replace(owner, skillInventory);
+
             var normalized = EnsureWeaponInstances(owner, character.CharacterInstanceId, selection);
             normalized = EnsureArmorInstances(owner, character.CharacterInstanceId, normalized);
             ValidateCompositionArmorReferences(owner, character.CharacterInstanceId, normalized);
@@ -508,6 +517,7 @@ internal sealed partial class PlayerCharacterCollectionStore
             _weaponInventory.Inventories[owner] = previousWeapons;
             _skillInventory.WeaponRegistries[owner] = previousRegistry;
             _armorInventory.Inventories[owner] = previousArmors;
+            _skillInventory.Inventories[owner] = previousSkills;
             if (previous is null) _characterCompositions.Remove(character.CharacterInstanceId);
             else _characterCompositions.Selections[character.CharacterInstanceId] = previous;
             throw;
