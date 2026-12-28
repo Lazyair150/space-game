@@ -401,3 +401,16 @@
 
 - 已完成静态源码修改与测试用例编写；当前环境没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
 - 未等待 CI；不宣称测试通过。
+
+
+## 第二十四轮：运行时治疗 HP 上限的整数溢出保护
+
+- 审查伤害提交后的治疗路径时发现，ActionContext.ApplyHeal 直接用 int 计算 before + amount。目标 HP 接近 int.MaxValue 且治疗量较大时，加法会先发生整数回绕，再执行 MaxHp 截断，可能把本应满血的目标写成负 HP。
+- 将治疗中间和提升为 long，先完成上限截断，再安全转换回 int。治疗实际增量仍由截断后的前后 HP 差计算，因此预览效果和 Healed 事件只报告真正恢复的 HP。
+- 新增 Kernel ActionPipeline 回归：目标 MaxHp 为 int.MaxValue、当前 HP 少 1、治疗量为 int.MaxValue；预览与正式提交均应只恢复 1 点，HP 最终准确等于 MaxHp，事件金额与状态变化一致。
+- 本轮未改变伤害结算、护甲扣减、结构化通道快照、死亡事件顺序或治疗目标存活规则。
+
+### 验证状态
+
+- 已完成源码静态审查、修改与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。

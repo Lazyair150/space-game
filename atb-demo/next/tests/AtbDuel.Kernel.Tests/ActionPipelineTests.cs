@@ -90,6 +90,10 @@ public sealed class ActionPipelineTests
 
     private sealed class FocusAction : IActionDefinition
     {
+        private readonly int _amount;
+
+        public FocusAction(int amount = 5) => _amount = amount;
+
         public string ActionId => "test.focus";
         public ActionLockSlot LockSlot => ActionLockSlot.Prep;
 
@@ -104,7 +108,7 @@ public sealed class ActionPipelineTests
         }
 
         public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
-            => ctx.ApplyHeal(actor, actor, 5);
+            => ctx.ApplyHeal(actor, actor, _amount);
     }
 
     private sealed class MixedSettlementAction(int damage, int healing) : IActionDefinition
@@ -546,6 +550,32 @@ public sealed class ActionPipelineTests
         Assert.Equal(10, match.State.Battle.Find(Id(1))!.Hp);
         Assert.Contains(match.Events, e => e.Event is ActionStepExecuted { ActionId: "test.focus", LockSlot: ActionLockSlot.Prep });
         Assert.Contains(match.Events, e => e.Event is Healed { Amount: 5, BeforeHp: 5, AfterHp: 10 });
+    }
+
+    [Fact]
+    public void Healing_at_int_max_value_caps_hp_without_integer_wraparound()
+    {
+        var registry = ActionRegistry.Default.With(new FocusAction(int.MaxValue));
+        var (match, actor) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: int.MaxValue, hp: int.MaxValue - 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
+        ],
+            actions: registry);
+
+        var plan = Plan(new PlanStep("test.focus"));
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        Assert.Equal(1, Assert.Single(preview.Steps[0].Effects).Value);
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(int.MaxValue, match.State.Battle.Find(actor)!.Hp);
+        Assert.Contains(match.Events, e => e.Event is Healed
+        {
+            Amount: 1,
+            BeforeHp: int.MaxValue - 1,
+            AfterHp: int.MaxValue,
+        });
     }
 
     [Fact]

@@ -366,7 +366,7 @@ internal sealed class ActionContext
         }
 
         var before = target.Hp;
-        var after = Math.Min(target.MaxHp, before + Math.Max(0, amount));
+        var after = (int)Math.Min((long)target.MaxHp, (long)before + Math.Max(0, amount));
         target.Hp = after;
         if (IsPreview)
         {
