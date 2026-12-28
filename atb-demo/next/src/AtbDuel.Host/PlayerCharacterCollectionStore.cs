@@ -50,6 +50,7 @@ internal sealed partial class PlayerCharacterCollectionStore
     private readonly PlayerArmorInventory _armorInventory;
     private readonly PlayerWeaponInventory _weaponInventory = new();
     private readonly string? _path;
+    private readonly Action<string, PersistedDocument> _archiveWriter;
     private bool _archivePreserved;
     private bool _suppressWrites;
 
@@ -60,8 +61,19 @@ internal sealed partial class PlayerCharacterCollectionStore
     public string? LoadWarning { get; private set; }
 
     public PlayerCharacterCollectionStore(ContentPackV2 content, bool persistent, bool suppressWrites = false)
+        : this(content, persistent, suppressWrites, archivePath: null, archiveWriter: null)
+    {
+    }
+
+    internal PlayerCharacterCollectionStore(
+        ContentPackV2 content,
+        bool persistent,
+        bool suppressWrites,
+        string? archivePath,
+        Action<string, PersistedDocument>? archiveWriter)
     {
         ArgumentNullException.ThrowIfNull(content);
+        _archiveWriter = archiveWriter ?? PlayerCharacterCollectionFileAdapter.WriteAtomic;
         _roles = content.Roles.ToDictionary(role => role.Id, StringComparer.Ordinal);
         _suppressWrites = suppressWrites;
         _skillDefinitions = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
@@ -73,7 +85,9 @@ internal sealed partial class PlayerCharacterCollectionStore
         _shapes = content.Shapes;
         if (persistent)
         {
-            _path = Environment.GetEnvironmentVariable("ATBDUEL_CHARACTER_COLLECTION_PATH");
+            _path = string.IsNullOrWhiteSpace(archivePath)
+                ? Environment.GetEnvironmentVariable("ATBDUEL_CHARACTER_COLLECTION_PATH")
+                : Path.GetFullPath(archivePath);
             if (string.IsNullOrWhiteSpace(_path))
             {
                 var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -600,6 +614,6 @@ internal sealed partial class PlayerCharacterCollectionStore
                     .Select(instance => new PersistedArmorInstance(instance.Id.Value, instance.Definition.Id, instance.Profile))
                     .ToList()))
                 .ToList());
-        PlayerCharacterCollectionFileAdapter.WriteAtomic(_path, document);
+        _archiveWriter(_path, document);
     }
 }

@@ -945,3 +945,14 @@
 - 武器/防具删除补充 persist:false 回滚模式；异常时移除未提交候选，不触发第二次写盘。Authority checkpoint 在创建前捕获，注册或归档写入失败时恢复 Authority 状态与 Revision。
 - 原子文件适配器使用同目录临时文件写入并通过覆盖移动替换目标文件；创建命令的唯一写盘点位于 Profile 注册成功之后。未增加文件系统故障注入抽象，Host 级强制写盘失败测试仍待补。
 - 现有防具 CRUD HTTP 测试覆盖成功创建/更新/删除；本轮未新增额外 happy-path 测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+
+
+## 第六十五轮：归档写入故障注入与装备创建跨层回滚验证
+
+- 起点 HEAD：b5d03c6687867d7df248ef47edf46ccce8928b5a。
+- PlayerCharacterCollectionStore 增加内部归档写入委托与显式档案路径构造入口；默认生产实现仍为 PlayerCharacterCollectionFileAdapter.WriteAtomic，不改变外部构造 API。
+- 新增 EquipmentArchiveFailureTests，直接调用真实 Host 创建用例，并在 SavePendingChanges 的唯一写入点注入 IOException。
+- 武器、防具各有独立测试，检查写入仅尝试一次、候选库存个体被撤销、Authority Revision 保持原值、Authority Profile 注册已回滚、HostTranscript 不追加未提交操作、磁盘档案字节完全不变。
+- Host 测试程序集通过 InternalsVisibleTo 访问内部 Store 与应用用例；测试使用显式临时档案路径，不修改全局环境变量。
+- 审查确认转录记录在归档提交和 Revision 推进之后，属于进程内命令历史，不是持久化日志。归档提交成功但 HTTP 响应送达前崩溃仍是提交结果不确定问题，后续需命令幂等键或持久化 outbox。
+- 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。

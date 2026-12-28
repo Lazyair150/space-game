@@ -496,3 +496,17 @@
 - **持久化语义：** PlayerCharacterCollectionFileAdapter.WriteAtomic 先写同目录临时文件，再用 File.Move(..., overwrite: true) 替换目标档案。创建流程在唯一一次替换前不写入新个体；替换失败时 Store 回滚内存库存，旧档案保持不变。成功替换后个体与 Profile 注册已在同一 Host 命令的临界区内完成。
 - **剩余边界：** 本轮没有引入可注入的文件写入器，尚无 Host 级“强制 Save 失败”测试；异常路径已按 Store 原子替换及库存回滚控制流静态审查。进程在原子替换成功后、HTTP 响应/转录记录前崩溃仍属于命令确认与转录持久化的一致性问题，需单独审查。
 - **验证状态：** 复核现有武器/防具创建 HTTP happy-path 覆盖；未实际运行 dotnet build / dotnet test，当前环境没有可用 .NET SDK。未触发或等待 GitHub Actions / CI。
+
+
+### 第六十五轮：归档写入故障注入与装备创建跨层回滚验证
+
+- **审查范围：** PlayerCharacterCollectionStore 的归档写入边界、武器/防具创建用例、Authority checkpoint、Host 转录追加顺序。
+- **发现问题：** 第64轮创建流程已经采用“暂存库存 → 注册 Authority Profile → 单次归档替换”，但 Store 直接调用静态文件适配器，无法在 Host 测试中可靠地令唯一写入点失败；库存、Authority 与旧档案是否同步恢复只有静态推演，没有可执行证据。
+- **修复：**
+  - Store 增加内部可注入的归档写入委托，默认仍委托给 PlayerCharacterCollectionFileAdapter.WriteAtomic；生产调用路径和 JSON schema 不变。
+  - 增加显式 archivePath 的内部构造入口，测试不再依赖进程级环境变量修改；原有公开构造保持兼容。
+  - Host 测试程序集获得对 Host 内部应用用例与 Store 的可见性，仅用于直接驱动真实 LocalDuelEquipmentUseCases。
+  - 新增武器创建与防具创建两项写入失败测试。注入点在单次 SavePendingChanges 调用处抛出 IOException，并捕获即将写入的候选 ID。
+  - 测试断言：写入尝试恰好一次；库存不残留候选；Authority Revision 不推进；候选 Profile 已被 checkpoint 回滚；转录没有记录未提交命令；磁盘归档字节与失败前完全一致。
+- **转录边界审查：** RecordWeaponCreate / RecordArmorCreate 位于归档替换成功、Revision 推进之后。HostTranscript 当前是进程内命令历史，不是第二份持久化日志；写入失败不会记录操作。归档成功后进程崩溃、但 HTTP 响应未送达的“提交结果不确定”仍需命令幂等键或持久化 outbox 才能消除，本轮不把内存 transcript 误作崩溃恢复日志。
+- **验证状态：** 已添加可执行的 Host 级测试，但当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
