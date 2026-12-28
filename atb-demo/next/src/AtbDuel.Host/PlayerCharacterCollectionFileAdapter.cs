@@ -16,7 +16,9 @@ internal sealed record PersistedDocument(
     List<PersistedSeatSkillInventory>? SeatSkillInventories = null,
     List<PersistedCharacterComposition>? Compositions = null,
     List<PersistedSeatWeaponInventory>? SeatWeaponInventories = null,
-    List<PersistedSeatArmorInventory>? SeatArmorInventories = null);
+    List<PersistedSeatArmorInventory>? SeatArmorInventories = null,
+    // Schema 3 used a top-level skillInventories field before seatSkillInventories was introduced.
+    List<PersistedSeatSkillInventory>? SkillInventories = null);
 
 internal sealed record PersistedCharacterSkillLibrary(string CharacterInstanceId, List<SkillInstance> Instances);
 internal sealed record PersistedSeatSkillInventory(PlayerSide Owner, List<SkillInstance> Instances);
