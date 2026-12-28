@@ -574,3 +574,49 @@
 
 - 已完成固定点至整数 HP 的调用链静态审查与跨通道舍入回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+
+## 第三十七轮：预览与正式结算的零整数伤害可观察性
+
+- 复核 `CommitDamageSettlement` 的护甲/HP 写入、预览效果和正式事件条件。只要结算结果包含正伤害通道，即使固定点溢出经统一舍入后不足 1 HP、护甲也未发生变化，正式模式仍会发出 `DamageDealt(Amount: 0)`。
+- 发现预览分支此前只在实际 HP 或护甲变化时记录 Damage 预览效果，导致同一伤害包在预览中不可见、正式事件流中可见。
+- 预览现在将 `hadDamageChannel` 纳入记录条件；预览仍只修改预览克隆、不发正式战斗事实。HP、护甲、死亡判定和正式事件内容不变。
+- 同时复核了死亡目标入口保护与 HP 为零的状态约束；死亡目标不会再次提交伤害，HP 截断后的事件 Amount 仍表示实际扣除。
+- 回归测试覆盖小于 0.5 HP 的固定点伤害：预览记录 Amount=0，正式事件记录 Amount=0，目标 HP 不变且不死亡。
+
+### 验证状态
+
+- 已完成 ActionContext 静态调用链审查与回归测试编写；当前环境没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
+
+## 第三十八轮：结构化伤害结果贯通 Authority 投影与 Replay
+
+- 重新检查 `DamageDealt.Outcomes` → `FactFields.DamageOutcomes` → `AuthorityProjector.Translate` → `ProjectedEvent.DamageOutcomes` 的数据链。投影仅做通道/甲层枚举映射和字段复制，并以只读集合输出，没有把固定点字段转换为整数或重建成 Detail 字符串。
+- Authority 回归测试验证 Player0、Player1、Spectator 三种 ViewerScope 的实时事件、导出的 ProjectedReplay，以及 JSON 序列化/反序列化后仍保留同一结构化结果。
+- Kernel Replay 回归测试验证重新执行原始命令后，DamageDealt 的 Amount、BeforeHp、AfterHp 和逐项 Outcomes 与原始执行一致。
+- 本轮没有发现投影或 Replay 重算丢失结构化结果的问题；未改变事件字段、Detail 兼容语义或 Replay 格式。
+
+### 验证状态
+
+- 已完成 Authority 投影、投影回放 JSON 与 Kernel Replay 的源码审查及测试编写；当前环境没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
+
+## 第三十九轮：固定点结构化结果与既有 Replay Digest 的边界
+
+- 检查 `KernelCanonical.WriteEvent` 的 `DamageDealt` 编码：既有 canonical v1 digest 写入 Source、Target、实际 Amount、BeforeHp、AfterHp 与 legacy Detail，不写入新增的逐通道 `Outcomes`。
+- 该遗漏不是投影丢字段：Replay 输入保存命令，回放时重新执行结算并重建 Outcomes；第三十八轮已增加逐项重算一致性测试。投影回放则独立序列化结构化 Outcomes。
+- 按已确认的兼容约束，本轮不把 Outcomes 追加进既有 canonical v1 字节流，避免静默改变历史 Replay digest；也不擅自修改 Replay format version。后续若要让摘要哈希直接覆盖结构化 Outcomes，必须作为显式 Replay 版本迁移处理。
+- 在 `KernelCanonical.WriteEvent` 的 DamageDealt 分支增加代码注释，说明 Outcomes 是回放重算的派生事实，当前版本刻意不写入 digest；防止后续维护者误将其视为漏编码。
+
+### 验证状态
+
+- 已完成 canonical digest 字段审查、兼容边界确认与代码注释；本轮测试未实际运行。当前环境没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
+
+## 当前续作基线（2026-12-28）
+
+- 分支：`atb/code-review-hardening`
+- 本轮开始 HEAD：`d4107aa70a3b66532a1f476fdfa8992c369a9e77`
+- 本轮提交后 HEAD：待提交确认后更新。
+- 当前已确认：T1–T8 主要架构与行为已接入；S/A/B/C/D/E 的真实平衡系数仍待用户提供，不得推测。
+- 继续按完整垂直切片推进；同一切片的代码、测试和执行记录放在同一提交。不得等待 CI，也不得把未执行的测试标记为通过。
