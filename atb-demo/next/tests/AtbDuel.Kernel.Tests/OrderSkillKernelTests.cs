@@ -296,6 +296,7 @@ public sealed class OrderSkillKernelTests
         Assert.Collection(
             Assert.Single(preview.Steps).Effects,
             e => Assert.Equal(PreviewEffectKind.OrderAction, e.Kind),
+            e => Assert.Equal((PreviewEffectKind.RandomChoice, 3, 3), (e.Kind, e.CandidateCount, e.Value)),
             e => Assert.Equal((PreviewEffectKind.RandomChoice, 3, 3), (e.Kind, e.CandidateCount, e.Value)));
         Assert.All(match.State.Battle.Units.Where(u => u.Side == KernelSide.Player1), u => Assert.Equal(10, u.Hp));
 
@@ -585,6 +586,83 @@ public sealed class OrderSkillKernelTests
         Assert.Equal([Id(2), Id(3)], draws.Select(draw => draw.Picked).ToArray());
         Assert.Equal(0, match.State.Battle.Find(Id(2))!.Hp);
         Assert.Equal(8, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
+    [Fact]
+    public void Random_skill_reselects_a_target_for_each_hit_segment_and_exposes_rear_line()
+    {
+        var random = new OrderSkillSpec(
+            "sk-random-segment-refresh", EffectKind.Damage, TargetSide.Enemy, TargetMode.Random, 5, 5, 1, false)
+        {
+            HitCount = 2,
+            CanSelectTargetsBehindUnits = false,
+        };
+        var port = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = random },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = random },
+        };
+        var match = StartPending(port, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 1),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 3, maxHp: 10),
+        ]);
+        var plan = Plan(OrderStep());
+
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        var previewChoices = Assert.Single(preview.Steps).Effects
+            .Where(effect => effect.Kind == PreviewEffectKind.RandomChoice)
+            .ToArray();
+        Assert.Equal(2, previewChoices.Length);
+        Assert.All(previewChoices, choice => Assert.Equal(1, choice.CandidateCount));
+
+        var submitted = match.SubmitPlan(plan);
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        var draws = match.Events.Select(entry => entry.Event).OfType<RandomResolved>().ToArray();
+        Assert.Equal([Id(2), Id(3)], draws.Select(draw => draw.Picked).ToArray());
+        Assert.Equal(0, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(5, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
+    [Fact]
+    public void Kernel_freezes_weapon_and_registered_skill_profile_collections_at_creation()
+    {
+        var skillEffects = new[] { new SkillEffectSpec(CombatChannel.Fire, 7) };
+        var skillMultipliers = new[] { 10000, 5000 };
+        var skill = new SkillProfile(
+            "test", TargetSide.Enemy, 3, TargetMode.Single, EffectKind.Damage, 7, 1, false)
+        {
+            Effects = skillEffects,
+            SegmentMultipliersBasisPoints = skillMultipliers,
+        };
+        var weaponSkills = new[] { "skill-1" };
+        var weaponPanel = new[] { new WeaponPanelComponent(CombatChannel.Water, 9) };
+        var weaponMultipliers = new[] { 10000, 7500 };
+        var weapon = new WeaponProfile(
+            "mutable-weapon", "test", 0, TargetMode.Single, 2, 9, 3,
+            SkillIds: weaponSkills,
+            DamagePanel: weaponPanel,
+            SegmentMultipliersBasisPoints: weaponMultipliers);
+        var match = KernelMatch.Create(
+            11,
+            [UnitSeed.Battle(1, KernelSide.Player0, 1, 2, currentWeapon: weapon, characterSkillIds: ["skill-1"])],
+            skills: new Dictionary<string, SkillProfile>(StringComparer.Ordinal) { ["skill-1"] = skill });
+
+        skillEffects[0] = new SkillEffectSpec(CombatChannel.Fire, 99);
+        skillMultipliers[0] = 20000;
+        weaponSkills[0] = "mutated-skill";
+        weaponPanel[0] = new WeaponPanelComponent(CombatChannel.Strike, 99);
+        weaponMultipliers[0] = 30000;
+
+        var frozenWeapon = match.State.Battle.Find(Id(1))!.Current!.Profile;
+        Assert.Equal("skill-1", Assert.Single(frozenWeapon.SkillIds!));
+        Assert.Equal(new WeaponPanelComponent(CombatChannel.Water, 9), Assert.Single(frozenWeapon.DamagePanel!));
+        Assert.Equal(10000, frozenWeapon.SegmentMultipliersBasisPoints![0]);
+
+        var frozenSkill = match.ExportReplay().Skills["skill-1"];
+        Assert.Equal(new SkillEffectSpec(CombatChannel.Fire, 7), Assert.Single(frozenSkill.Effects!));
+        Assert.Equal(10000, frozenSkill.SegmentMultipliersBasisPoints![0]);
     }
 
     [Fact]

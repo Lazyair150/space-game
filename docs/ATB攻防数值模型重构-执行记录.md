@@ -678,3 +678,20 @@
 - 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
 - 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
 - 下一轮继续审查技能随机目标选择的 MaxTargets/HitCount 数据语义、技能等级与执行结果绑定的完整性，以及 WeaponProfile/SkillProfile 其他集合字段的不可变性。
+
+## 第四十三轮：技能 Random 按段刷新目标与 Profile 输入快照
+
+- 重新沿用分支 HEAD `26ee95d1a6c8283a7a998d538552bd540de6a435` 检查技能 Random、武器 Random、技能等级编译、Kernel profile 持有方式及 Replay 初始配置。
+- 发现技能 Random 的 `MaxTargets` 与 `HitCount` 执行顺序存在跨层语义冲突：上一轮把 `MaxTargets` 作为整次行动的随机槽数，每个抽中目标再执行完整 `HitCount`；但已确认的 Random 规则是每个攻击段重新抽取当前合法目标，武器 Random 也采用段优先。旧实现会让多段 Random 技能在目标死亡后无法于下一段重新选择暴露的后排目标。
+- 修正技能 Random 为段优先：每个 HitCount 段最多执行 MaxTargets 个随机目标槽；每个槽重新计算当前合法集合、允许对存活目标有放回抽取，并只对抽中目标执行当前段。无合法目标时结束当前段剩余槽并停止后续段的目标选择。Preview 对每个潜在段/槽记录不消耗 RNG 的 RandomChoice；由于 Preview 不模拟未知随机命中及死亡，候选数量是当前预览状态的快照，不承诺预测正式执行中的后续候选变化。
+- 新增 `Random_skill_reselects_a_target_for_each_hit_segment_and_exposes_rear_line`：前排目标仅 1 HP、后排被遮挡，技能 HitCount=2、MaxTargets=1。验证第一段击杀前排，第二段刷新候选后命中后排；Preview 记录两个潜在段选择。
+- 发现 Kernel profile 的集合快照并不完整：`CopySkills` 原先只复制字典，不复制 SkillProfile；UnitSeed 中 CurrentWeapon/ReserveWeapon 也直接把 WeaponProfile 引用带入战斗状态。虽然 Authority 编译器大多先生成数组，但这些数组仍可由调用方保留并修改，造成战斗运行配置与 Replay 初始配置在创建后发生漂移。
+- KernelMatch.Create 现在冻结初始 UnitSeed 中的武器 `SkillIds`、`DamagePanel`、段倍率与 CharacterSkillIds；`CopySkills` 冻结 SkillProfile 的 Effects 与段倍率。冻结后的 profile 同时用于战斗状态、技能注册和 Replay 导出，防止外部数组在创建后篡改运行配置或配置摘要来源。AttackDamageProfile 已由自身构造函数防御性复制，不重复复制。
+- 新增 `Kernel_freezes_weapon_and_registered_skill_profile_collections_at_creation`：创建对局后修改原始武器技能 ID、面板、段倍率及技能效果/段倍率数组，验证战斗 profile 与 Replay 导出仍保留初始快照。
+- 本轮未改变 Single/Group 行为、武器 Random 行为、随机数生成器、攻击配方、技能等级映射、Replay 格式或摘要编码。
+
+### 验证状态
+
+- 已完成代码修改与新增回归测试的静态审查。
+- 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
+- 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。

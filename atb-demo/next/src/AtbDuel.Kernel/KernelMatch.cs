@@ -101,7 +101,17 @@ internal sealed class KernelMatch
         var visibilityLayout = visibility ?? VisibilityLayout.Default;
         var ruleSet = rules ?? RuleSetLayout.Default;
         var effectivePolicies = ruleSet.Apply(policies ?? TimingPolicySet.Default);
-        var orderedUnits = units.OrderBy(u => u.Id).ToArray();
+        var orderedUnits = units
+            .Select(unit => unit with
+            {
+                CurrentWeapon = unit.CurrentWeapon is null ? null : FreezeWeaponProfile(unit.CurrentWeapon),
+                ReserveWeapon = unit.ReserveWeapon is null ? null : FreezeWeaponProfile(unit.ReserveWeapon),
+                CharacterSkillIds = unit.CharacterSkillIds is null
+                    ? null
+                    : Array.AsReadOnly(unit.CharacterSkillIds.ToArray()),
+            })
+            .OrderBy(u => u.Id)
+            .ToArray();
         var skillMap = CopySkills(skills);
         var state = new MatchState { Meta = new MatchMeta { Seed = seed } };
         state.Battle.InitializePositions(layout);
@@ -837,11 +847,30 @@ internal sealed class KernelMatch
                 throw new ArgumentException("Skill keys and profiles must not be null.", nameof(skills));
             }
 
-            copy[pair.Key] = pair.Value;
+            copy[pair.Key] = FreezeSkillProfile(pair.Value);
         }
 
         return copy;
     }
+
+    private static WeaponProfile FreezeWeaponProfile(WeaponProfile profile)
+        => profile with
+        {
+            SkillIds = profile.SkillIds is null ? null : Array.AsReadOnly(profile.SkillIds.ToArray()),
+            DamagePanel = profile.DamagePanel is null ? null : Array.AsReadOnly(profile.DamagePanel.ToArray()),
+            SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints is null
+                ? null
+                : Array.AsReadOnly(profile.SegmentMultipliersBasisPoints.ToArray()),
+        };
+
+    private static SkillProfile FreezeSkillProfile(SkillProfile profile)
+        => profile with
+        {
+            Effects = profile.Effects is null ? null : Array.AsReadOnly(profile.Effects.ToArray()),
+            SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints is null
+                ? null
+                : Array.AsReadOnly(profile.SegmentMultipliersBasisPoints.ToArray()),
+        };
 
     private void RegisterBattleBlueprint(TimingContext ctx)
     {

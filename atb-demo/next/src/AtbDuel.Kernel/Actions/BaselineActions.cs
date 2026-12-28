@@ -297,35 +297,38 @@ internal static class SkillEffectResolver
 {
     internal static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
     {
-        // Each random target slot is an independent draw with replacement. Rebuild the
-        // legal set after the previous target's complete hit sequence so deaths and newly
-        // exposed rear-line targets affect the next draw.
-        var picks = Math.Max(0, skill.MaxTargets);
-        for (var pick = 0; pick < picks; pick++)
+        // MaxTargets is the number of random target slots in each hit segment.
+        // HitCount is segment-major: every slot re-evaluates the live legal set, then
+        // applies exactly this segment. This matches weapon Random semantics and lets
+        // deaths expose rear-line targets before the next draw/segment.
+        for (var hit = 0; hit < skill.HitCount; hit++)
         {
-            var candidates = ActionTargeting.LegalTargets(
-                ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
-                skill.CanSelectTargetsBehindUnits);
-            if (candidates.Count == 0)
-                break;
-
-            if (ctx.IsPreview)
+            for (var pick = 0; pick < skill.MaxTargets; pick++)
             {
-                // Preview cannot know which random target dies, so it reports each
-                // potential draw without consuming RNG or mutating the candidate set.
-                ctx.RecordPreview(new PreviewEffect(
-                    PreviewEffectKind.RandomChoice,
-                    actor.Id,
-                    null,
-                    skill.Value,
-                    candidates.Count));
-                continue;
-            }
+                var candidates = ActionTargeting.LegalTargets(
+                    ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
+                    skill.CanSelectTargetsBehindUnits);
+                if (candidates.Count == 0)
+                    break;
 
-            var index = ctx.Rng.NextInt(candidates.Count);
-            var picked = candidates[index];
-            ctx.Emit(new RandomResolved("SkillTarget", candidates.Count, index, picked.Id));
-            ApplyEffect(ctx, actor, picked, skill);
+                if (ctx.IsPreview)
+                {
+                    // Preview cannot predict random deaths, so each potential segment/slot
+                    // is reported against the unchanged preview state without consuming RNG.
+                    ctx.RecordPreview(new PreviewEffect(
+                        PreviewEffectKind.RandomChoice,
+                        actor.Id,
+                        null,
+                        skill.Value,
+                        candidates.Count));
+                    continue;
+                }
+
+                var index = ctx.Rng.NextInt(candidates.Count);
+                var picked = candidates[index];
+                ctx.Emit(new RandomResolved("SkillTarget", candidates.Count, index, picked.Id));
+                ApplyEffectSegment(ctx, actor, picked, skill, hit);
+            }
         }
     }
 
