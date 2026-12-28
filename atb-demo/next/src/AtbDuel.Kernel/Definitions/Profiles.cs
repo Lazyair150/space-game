@@ -35,6 +35,8 @@ internal sealed record WeaponProfile(
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
     bool CanSelectTargetsBehindUnits = true)
 {
+    public string? AttributeGrade { get; init; }
+
     public int SegmentMultiplier(int segmentIndex)
         => SegmentMultipliersBasisPoints is { Count: > 0 } list && segmentIndex >= 0 && segmentIndex < list.Count
             ? list[segmentIndex]
@@ -82,6 +84,7 @@ internal sealed record SkillProfile(
     public int HitCount { get; init; } = 1;
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
     public bool CanSelectTargetsBehindUnits { get; init; } = true;
+    public string? AttributeGrade { get; init; }
 
     public int SegmentMultiplier(int segmentIndex)
         => SegmentMultipliersBasisPoints is { Count: > 0 } values

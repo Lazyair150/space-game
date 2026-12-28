@@ -70,7 +70,10 @@ internal static class WeaponCompiler
             definition.PhysicalCoefficientBasisPoints,
             definition.MagicCoefficientBasisPoints,
             definition.SegmentMultipliersBasisPoints,
-            definition.CanSelectTargetsBehindUnits);
+            definition.CanSelectTargetsBehindUnits)
+        {
+            AttributeGrade = definition.AttributeGrade?.ToString(),
+        };
     }
 
     /// <summary>
@@ -112,6 +115,7 @@ internal static class WeaponCompiler
             MagicCoefficientBasisPoints = profile.MagicCoefficientBasisPoints,
             SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints,
             CanSelectTargetsBehindUnits = profile.CanSelectTargetsBehindUnits,
+            AttributeGrade = profile.AttributeGrade,
         };
     }
 }

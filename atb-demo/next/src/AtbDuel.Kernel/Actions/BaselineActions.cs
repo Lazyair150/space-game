@@ -469,6 +469,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
            && left.MaxTargets == right.MaxTargets
            && left.AllowSelf == right.AllowSelf
            && left.CanSelectTargetsBehindUnits == right.CanSelectTargetsBehindUnits
+           && string.Equals(left.AttributeGrade, right.AttributeGrade, StringComparison.Ordinal)
            && string.Equals(left.SkillInstanceId, right.SkillInstanceId, StringComparison.Ordinal)
            && string.Equals(left.SkillOrderInstanceId, right.SkillOrderInstanceId, StringComparison.Ordinal)
            && string.Equals(left.DisplayName, right.DisplayName, StringComparison.Ordinal)
@@ -505,6 +506,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             HitCount = spec.HitCount,
             SegmentMultipliersBasisPoints = spec.SegmentMultipliersBasisPoints,
             CanSelectTargetsBehindUnits = spec.CanSelectTargetsBehindUnits,
+            AttributeGrade = spec.AttributeGrade,
         };
         switch (skill.TargetMode)
         {
