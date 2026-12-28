@@ -14,7 +14,7 @@ public sealed class EquipmentArchiveFailureTests
         var path = NewArchivePath();
         try
         {
-            _ = new PlayerCharacterCollectionStore(content, persistent: true, archivePath: path, archiveWriter: null);
+            _ = new PlayerCharacterCollectionStore(content, persistent: true, suppressWrites: false, archivePath: path, archiveWriter: null);
             var originalArchive = File.ReadAllBytes(path);
             var originalWeaponIds = new HashSet<string>(StringComparer.Ordinal);
             var attemptedInstanceId = "";

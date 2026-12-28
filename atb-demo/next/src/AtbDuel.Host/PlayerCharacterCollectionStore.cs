@@ -68,9 +68,9 @@ internal sealed partial class PlayerCharacterCollectionStore
     internal PlayerCharacterCollectionStore(
         ContentPackV2 content,
         bool persistent,
-        bool suppressWrites = false,
-        string? archivePath = null,
-        Action<string, PersistedDocument>? archiveWriter = null)
+        bool suppressWrites,
+        string? archivePath,
+        Action<string, PersistedDocument>? archiveWriter)
     {
         ArgumentNullException.ThrowIfNull(content);
         _archiveWriter = archiveWriter ?? PlayerCharacterCollectionFileAdapter.WriteAtomic;
