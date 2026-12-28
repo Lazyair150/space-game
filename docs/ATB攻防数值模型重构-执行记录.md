@@ -838,3 +838,15 @@
 - 静态检查 PlayerOwnedCharacterProfile.Instance、创建、Profile 更新和归档加载路径；不重复引入上下文缺失的模板/ShapeCatalog 校验。
 - 当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`；未触发或等待 GitHub Actions / CI。
 - 本轮生产代码、回归测试、问题总档案与执行记录合并为一个提交。
+
+
+## 第五十六轮：阻止同一防具个体在角色装配中重复占位
+
+- 起点 HEAD：29656115c45d7c14e45b5bf8fa34c13c8e86913e。
+- 核对历史台账时发现：执行记录已包含第五十四、第五十五轮，但问题总档案详细轮次条目仍停留在第五十三轮；本轮补齐第 54、55 轮并新增第 56 轮，修复两份文档的记录失配。
+- RoleInstance 构造对防具关系列表只逐项 Validate，未检查 SlotId 与 ArmorInstanceId 唯一；公开构造入口可将同一防具身份的两个对象放入不同槽，导致 ArmorComposition 重复累加护甲/抗性。
+- 增加防具关系快照验证：拒绝 null、重复槽位、重复 ArmorInstanceId；只读化关系集合但保留 ArmorInstance 引用，维持 Profile 显式更新语义。
+- 新增 Role_instance_rejects_duplicate_armor_slots_and_individuals，覆盖重复个体 ID、重复槽位和 null 关系。
+- 静态复核武器槽唯一性、准备期防具去重与 ArmorComposition 累加路径；不改变武器切换、技能安装或防具 Profile 更新语义。
+- 测试代码已添加但未实际运行；当前环境无可用 .NET SDK，未执行 dotnet build/test。未触发或等待 GitHub Actions / CI。
+- 本轮生产代码、测试、问题总档案与执行记录合并为一个提交。

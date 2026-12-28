@@ -293,9 +293,32 @@ public sealed class RoleInstance
             SkillKind.Character,
             definition.SkillSlotCapacity,
             registry);
-        Armors = armors is { Count: > 0 }
-            ? Array.AsReadOnly(armors.Select(item => item.Validate()).ToArray())
-            : [];
+        Armors = FreezeArmorEquipment(armors);
+    }
+
+    private static IReadOnlyList<ArmorEquipment> FreezeArmorEquipment(IReadOnlyList<ArmorEquipment>? armors)
+    {
+        if (armors is not { Count: > 0 })
+            return Array.Empty<ArmorEquipment>();
+
+        var slots = new HashSet<string>(StringComparer.Ordinal);
+        var instances = new HashSet<ArmorInstanceId>();
+        var snapshot = new ArmorEquipment[armors.Count];
+        for (var index = 0; index < armors.Count; index++)
+        {
+            var equipment = armors[index]
+                ?? throw new ArgumentException("Role armor composition cannot contain a null relation.", nameof(armors));
+            equipment.Validate();
+
+            if (!slots.Add(equipment.SlotId))
+                throw new ArgumentException($"Armor slot '{equipment.SlotId}' is assigned more than once.", nameof(armors));
+            if (!instances.Add(equipment.Armor.Id))
+                throw new ArgumentException($"Armor instance '{equipment.Armor.Id}' cannot be equipped more than once by the same role.", nameof(armors));
+
+            snapshot[index] = equipment;
+        }
+
+        return Array.AsReadOnly(snapshot);
     }
 
     public RoleInstanceId Id { get; }

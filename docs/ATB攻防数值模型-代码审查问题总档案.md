@@ -270,6 +270,7 @@
 | 等级映射 | 系数重复与等级元数据丢失 | 结构已实现 | 等级实际平衡值待用户提供 |
 | 数值边界 | 溢出、逐通道舍入偏差 | 已加固并有测试 | 失败原子性 |
 | 配置不可变性 | IReadOnlyList 底层可变、内容包/战场/准备协议别名、距离委托闭包漂移 | 内容包、战场拓扑、准备协议、距离矩阵均在构造/会话边界冻结 | 距离矩阵 O(n²) 的规模边界 |
+| 防具装配身份 | RoleInstance 防具槽位/个体 ID 未去重 | 已修复：角色内槽位与个体身份唯一 | 跨角色装备占用由准备期统一校验 |
 
 ---
 
@@ -368,3 +369,39 @@
 - **回归测试：** `Character_instance_validation_freezes_all_nested_profile_collections` 覆盖三类来源集合在验证后被修改、验证结果保持原始内容、返回对象/Profile 为快照，以及 IList 写保护。
 - **验证状态：** 已静态检查 CharacterInstance.Validate、PlayerOwnedCharacterProfile.Instance、Create/UpdateProfile/Load 的调用路径。当前环境未提供可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - **边界说明：** 本轮只冻结角色个体 Profile 快照；不改变 Profile 的上下文校验规则、持久化 Schema、角色装备关系、武器/防具个体编辑语义或战斗编译行为。
+
+
+### 第五十四轮：冻结角色资源域模块定义个体的嵌套集合
+
+- **审查范围：** CharacterDomain.CreateProducer、CreateWorkbench、CreateOrder，模块 Definition 的持有、后端安装/订单预览执行及 CloneModule 事务分叉。
+- **发现：** CreateWorkbench 与 CreateOrder 在校验后直接保存调用方传入的 Definition。MainShapes、ExtraShapes、AcceptedLiquids、Requirements 虽声明为 IReadOnlyList，底层仍可能是调用方持有的 List；创建后修改来源集合会改变模块配置，并影响安装、订单预览/执行及事务分叉。
+- **根因：** CharacterDomainSetup 已在上一轮冻结，但模块个体拥有独立创建边界，其嵌套 Definition 集合仍共享外部可变引用。
+- **修复：** CreateProducer、CreateWorkbench、CreateOrder 入口先建立定义快照再校验和创建；工作台与订单嵌套集合防御性复制并只读化，生产器 record 也建立独立副本。CloneModule 安全复用冻结定义。
+- **回归测试：** Module_creation_freezes_workbench_and_order_definition_collections（CharacterDomainTests.cs），覆盖来源修改隔离、嵌套集合只读。
+- **验证状态：** 未实际运行 dotnet build/test；当前环境无可用 .NET SDK。未触发或等待 CI。
+- **提交：** 第 54 轮已与代码、测试和两份文档合并提交。
+- **遗留风险：** 不扩张到 Host/Authority SkillInstance 订单生命周期，也不冻结可编辑的运行时装备关系。
+
+
+### 第五十五轮：冻结 CharacterInstance.Validate 的嵌套 Profile
+
+- **审查范围：** CharacterInstance 独立验证边界、CharacterInstanceProfile 嵌套集合与 Host 持久化投影。
+- **发现：** CharacterInstanceProfile.Validate 会复制只读集合，但 CharacterInstance.Validate 只检查部分字段并返回原对象；直接构造者保留的 List 可在验证后改变实例 Profile。
+- **根因：** CharacterInstance.Validate 未履行自身的输入快照职责。
+- **修复：** 验证后返回新记录实例，并复制/只读化 WeaponCategories、ChannelResistanceBasisPoints、ResourceWorld.JarStocks；保留 JarStocks 可空兼容语义。
+- **回归测试：** Character_instance_validation_freezes_all_nested_profile_collections，覆盖来源修改隔离、对象独立和只读写保护。
+- **验证状态：** 未实际运行 dotnet build/test；当前环境无可用 .NET SDK。未触发或等待 CI。
+- **提交：** 第 55 轮提交为 29656115c45d7c14e45b5bf8fa34c13c8e86913e。
+- **遗留风险：** 不改变 Profile 上下文校验、持久化 Schema 或装备关系语义。
+
+
+### 第五十六轮：阻止同一防具个体在角色装配中重复占位
+
+- **审查范围：** RoleInstance 防具装配、ArmorEquipment.Validate、ArmorComposition.Evaluate 与准备期防具实例身份去重。
+- **发现：** RoleInstance 对防具关系只逐项 Validate，未检查 SlotId 和 ArmorInstanceId 唯一。公开构造入口可把同一防具个体（或两个 Profile 不同但 ID 相同的对象）放入两个槽；ArmorComposition 随后重复累加护甲与抗性，造成身份重复、状态分叉和战斗数值虚增。
+- **根因：** 装配聚合只做元素级结构校验，未落实个体身份唯一性；准备期已有去重不能保护公开构造入口。
+- **修复：** RoleInstance 构造时拒绝 null 关系、重复 SlotId 和重复 ArmorInstanceId；通过验证的关系列表复制并只读化。保留 ArmorInstance 引用，以维持显式 Profile 更新语义。
+- **回归测试：** Role_instance_rejects_duplicate_armor_slots_and_individuals（SkillEquipmentTests.cs），覆盖重复个体 ID、重复槽位与 null 关系。
+- **验证状态：** 已静态检查构造、准备期去重及 ArmorComposition 汇总调用链；未实际运行 dotnet build/test，当前环境无可用 .NET SDK。未触发或等待 CI。
+- **提交：** 本轮代码、测试和两份文档合并为一个提交；以分支最新 HEAD 为准。
+- **遗留风险：** 本轮约束单个 RoleInstance 内部唯一性；跨角色全局装备占用仍由准备期与玩家库存边界负责，本轮不增加第二套全局登记账本。

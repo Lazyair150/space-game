@@ -185,6 +185,36 @@ public sealed class SkillEquipmentTests
         Assert.Same(currentWeaponSkill, Assert.Single(currentWeapon.Skills.ResolveInstalled(inventory)));
     }
     [Fact]
+    public void Role_instance_rejects_duplicate_armor_slots_and_individuals()
+    {
+        var roleDefinition = DomainFixtures.Role();
+        var armorDefinition = new ArmorDefinition("armor:test", "测试防具", 5, 0, []);
+        var first = new ArmorInstance(new ArmorInstanceId("armor-instance:first"), armorDefinition);
+        var duplicateIdentity = new ArmorInstance(new ArmorInstanceId("armor-instance:first"), armorDefinition);
+        var second = new ArmorInstance(new ArmorInstanceId("armor-instance:second"), armorDefinition);
+        var registry = new SkillInstallationRegistry();
+
+        RoleInstance Create(IReadOnlyList<ArmorEquipment> armors) => new(
+            new RoleInstanceId("role:armor-validation"),
+            roleDefinition,
+            resourceSystem: null,
+            currentWeapon: null,
+            reserveWeapon: null,
+            registry,
+            armors);
+
+        Assert.Throws<ArgumentException>(() => Create([
+            new ArmorEquipment("armor-slot:1", first),
+            new ArmorEquipment("armor-slot:2", duplicateIdentity),
+        ]));
+        Assert.Throws<ArgumentException>(() => Create([
+            new ArmorEquipment("armor-slot:1", first),
+            new ArmorEquipment("armor-slot:1", second),
+        ]));
+        Assert.Throws<ArgumentException>(() => Create([null!]));
+    }
+
+    [Fact]
     public void Order_recipe_tier_counts_empty_and_filled_jars_together()
     {
         var definition = new SkillDefinition(
