@@ -35,7 +35,7 @@ public sealed class DamageSettlementTests
         Assert.Single(damage.Outcomes!);
         var view = Assert.IsAssignableFrom<IList<DamageOutcomeSnapshot>>(damage.Outcomes);
         Assert.Throws<NotSupportedException>(() => view.Clear());
-        Assert.Same(damage.Outcomes, damage.Describe().Fields.DamageOutcomes);
+        Assert.Same(damage.Outcomes, damage.Describe().Public.DamageOutcomes);
     }
 
     private static TargetDefenseState Defense(int physical, int magic, params (CombatChannel Channel, int BasisPoints)[] resistances)
