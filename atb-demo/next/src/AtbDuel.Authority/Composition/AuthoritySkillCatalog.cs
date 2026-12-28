@@ -88,8 +88,11 @@ internal static class AuthoritySkillCatalog
             if (!skills.TryGetValue(instance.DefinitionId, out var skill))
                 throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.", nameof(skills));
 
-            var tier = skill.PowerTiers?.OrderBy(item => item.Level).FirstOrDefault()
-                ?? throw new ArgumentException($"Skill definition '{skill.Id}' has no effect levels.", nameof(skills));
+            var skillErrors = ContentValidation.Validate(skill);
+            if (skillErrors.Count > 0)
+                throw new ArgumentException($"Skill definition '{skill.Id}' failed content validation: " + string.Join("; ", skillErrors.Select(error => $"{error.Code} at {error.Path}")), nameof(skills));
+
+            var tier = skill.PowerTiers!.OrderBy(item => item.Level).First();
 
             var profile = new SkillProfile(
                 CategoryId: skill.Category,

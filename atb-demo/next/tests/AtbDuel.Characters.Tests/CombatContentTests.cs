@@ -156,4 +156,29 @@ public sealed class CombatContentTests
         };
         Assert.Empty(ContentValidation.Validate(magicDamage));
     }
+
+    [Fact]
+    public void Combat_content_rejects_values_outside_documented_arithmetic_safe_bounds()
+    {
+        var weapon = new WeaponDefinition("w-bounded", "边界武器", "blade", 1, 1, WeaponTargetMode.Single, 0,
+            [new WeaponDamageComponent(DamageChannel.Strike, 1)], PhysicalCoefficientBasisPoints: 1);
+        Assert.Contains("weapon.damagePanel.amount.tooLarge", ContentValidation.Validate(weapon with { DamagePanel = [new WeaponDamageComponent(DamageChannel.Strike, 1_000_001)] }).Select(error => error.Code));
+        Assert.Contains("weapon.coefficient.tooLarge", ContentValidation.Validate(weapon with { PhysicalCoefficientBasisPoints = 1_000_001 }).Select(error => error.Code));
+        Assert.Contains("weapon.hitCount.tooLarge", ContentValidation.Validate(weapon with { HitCount = 65 }).Select(error => error.Code));
+        Assert.Contains("weapon.segmentMultipliers.tooLarge", ContentValidation.Validate(weapon with { SegmentMultipliersBasisPoints = [1_000_001] }).Select(error => error.Code));
+
+        var role = new RoleCoreDefinition("r-bounded", "边界角色", 1_000_001, 1, ["blade"], null, "test", PhysicalAttack: 1_000_001);
+        var roleCodes = ContentValidation.Validate(role, new ShapeCatalog(1, [])).Select(error => error.Code).ToArray();
+        Assert.Contains("role.hp.tooLarge", roleCodes);
+        Assert.Contains("role.physicalAttack.tooLarge", roleCodes);
+
+        var skill = new SkillDefinition("sk-bounded", "边界技能", "test", SkillKind.Character, null,
+        [
+            new SkillPowerTierDefinition(1, 1, 1, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false, [new SkillEffectComponent(null, 1)], HitCount: 65),
+            new SkillPowerTierDefinition(2, 2, 2, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false, [new SkillEffectComponent(null, 1)]),
+            new SkillPowerTierDefinition(3, 3, 3, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false, [new SkillEffectComponent(null, 1)]),
+        ]);
+        Assert.Contains("skill.powerTier.hitCount.tooLarge", ContentValidation.Validate(skill).Select(error => error.Code));
+    }
+
 }

@@ -44,6 +44,9 @@ internal static class WeaponCompiler
         ArgumentNullException.ThrowIfNull(definition);
         if (string.IsNullOrWhiteSpace(definition.Id))
             throw new ArgumentException("Weapon definition id is required.", nameof(definition));
+        var validationErrors = ContentValidation.Validate(definition);
+        if (validationErrors.Count > 0)
+            throw new ArgumentException("Weapon definition failed content validation: " + string.Join("; ", validationErrors.Select(error => $"{error.Code} at {error.Path}")), nameof(definition));
         if (definition.Range < 0 || definition.HitCount < 1)
             throw new ArgumentOutOfRangeException(nameof(definition), "Weapon range/hit count is invalid.");
 

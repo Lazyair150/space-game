@@ -5,6 +5,10 @@ public sealed record ContentError(string Code, string Path, string Message);
 /// <summary>确定性内容校验（错误代码稳定，不依赖墙上时钟或区域性）。</summary>
 public static class ContentValidation
 {
+    // Conservative input envelope for the fixed-point damage pipeline; not balance data.
+    private const int MaxCombatInput = 1_000_000;
+    private const int MaxHitCount = 64;
+
     public static IReadOnlyList<ContentError> Validate(RoleCoreDefinition role, ShapeCatalog shapes)
     {
         ArgumentNullException.ThrowIfNull(role);
@@ -49,18 +53,25 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(role.Name)) errors.Add(new("role.name.empty", path + ".name", "Role name is required."));
         if (string.IsNullOrWhiteSpace(role.Persona)) errors.Add(new("role.persona.empty", path + ".persona", "Role persona is required."));
         if (role.MaxHp <= 0) errors.Add(new("role.hp.invalid", path + ".maxHp", "MaxHp must be positive."));
+        if (role.MaxHp > MaxCombatInput) errors.Add(new("role.hp.tooLarge", path + ".maxHp", $"MaxHp must not exceed {MaxCombatInput}."));
         if (role.BaseTick <= 0) errors.Add(new("role.tick.invalid", path + ".baseTick", "BaseTick must be positive."));
         if (role.SkillSlotCapacity < 0) errors.Add(new("role.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Role skill slot capacity cannot be negative."));
         if (role.PhysicalAttack < 0) errors.Add(new("role.physicalAttack.invalid", path + ".physicalAttack", "Physical attack baseline cannot be negative."));
+        if (role.PhysicalAttack > MaxCombatInput) errors.Add(new("role.physicalAttack.tooLarge", path + ".physicalAttack", $"Physical attack baseline must not exceed {MaxCombatInput}."));
         if (role.MagicAttack < 0) errors.Add(new("role.magicAttack.invalid", path + ".magicAttack", "Magic attack baseline cannot be negative."));
+        if (role.MagicAttack > MaxCombatInput) errors.Add(new("role.magicAttack.tooLarge", path + ".magicAttack", $"Magic attack baseline must not exceed {MaxCombatInput}."));
         if (role.PhysicalArmor < 0) errors.Add(new("role.physicalArmor.invalid", path + ".physicalArmor", "Physical armor baseline cannot be negative."));
+        if (role.PhysicalArmor > MaxCombatInput) errors.Add(new("role.physicalArmor.tooLarge", path + ".physicalArmor", $"Physical armor baseline must not exceed {MaxCombatInput}."));
         if (role.MagicArmor < 0) errors.Add(new("role.magicArmor.invalid", path + ".magicArmor", "Magic armor baseline cannot be negative."));
+        if (role.MagicArmor > MaxCombatInput) errors.Add(new("role.magicArmor.tooLarge", path + ".magicArmor", $"Magic armor baseline must not exceed {MaxCombatInput}."));
         if (role.ChannelResistanceBasisPoints is { } channelResistance)
         {
             if (channelResistance.Count != DamageChannelRules.MaxChannelCount)
                 errors.Add(new("role.channelResistance.count", path + ".channelResistanceBasisPoints", "Role channel resistance must provide one value for every damage channel."));
             if (channelResistance.Any(value => value <= 0))
                 errors.Add(new("role.channelResistance.invalid", path + ".channelResistanceBasisPoints", "Role channel resistance values must be positive."));
+            if (channelResistance.Any(value => value > MaxCombatInput))
+                errors.Add(new("role.channelResistance.tooLarge", path + ".channelResistanceBasisPoints", $"Role channel resistance values must not exceed {MaxCombatInput}."));
         }
 
         if (role.WeaponCategories is null || role.WeaponCategories.Count == 0)
@@ -163,12 +174,16 @@ public static class ContentValidation
         }
         if (category.DefaultHitCount is int hitCount && hitCount <= 0)
             errors.Add(new("weaponCategory.defaultHitCount.invalid", "weaponCategory.defaultHitCount", "Default hit count must be positive."));
+        if (category.DefaultHitCount is int boundedHitCount && boundedHitCount > MaxHitCount)
+            errors.Add(new("weaponCategory.defaultHitCount.tooLarge", "weaponCategory.defaultHitCount", $"Default hit count must not exceed {MaxHitCount}."));
         if (category.DefaultSegmentMultipliersBasisPoints is { } multipliers)
         {
             if (multipliers.Count == 0 || multipliers.Any(value => value <= 0))
                 errors.Add(new("weaponCategory.defaultSegmentMultipliers.invalid", "weaponCategory.defaultSegmentMultipliersBasisPoints", "Default segment multipliers must be a non-empty list of positive values."));
             if (category.DefaultHitCount is int defaultCount && multipliers.Count != defaultCount)
                 errors.Add(new("weaponCategory.defaultSegmentMultipliers.count", "weaponCategory.defaultSegmentMultipliersBasisPoints", "Default segment multiplier count must match the category default hit count."));
+            if (multipliers.Any(value => value > MaxCombatInput))
+                errors.Add(new("weaponCategory.defaultSegmentMultipliers.tooLarge", "weaponCategory.defaultSegmentMultipliersBasisPoints", $"Default segment multipliers must not exceed {MaxCombatInput}."));
         }
 
         return errors;
@@ -183,6 +198,7 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(weapon.Name)) errors.Add(new("weapon.name.empty", path + ".name", "Weapon name is required."));
         if (string.IsNullOrWhiteSpace(weapon.Category)) errors.Add(new("weapon.category.empty", path + ".category", "Weapon category is required."));
         if (weapon.HitCount <= 0) errors.Add(new("weapon.hitCount.invalid", path + ".hitCount", "HitCount must be positive."));
+        if (weapon.HitCount > MaxHitCount) errors.Add(new("weapon.hitCount.tooLarge", path + ".hitCount", $"HitCount must not exceed {MaxHitCount}."));
         if (weapon.Range <= 0) errors.Add(new("weapon.range.invalid", path + ".range", "Weapon range must be positive."));
         if (!Enum.IsDefined(weapon.TargetMode))
         {
@@ -194,8 +210,12 @@ public static class ContentValidation
         }
         if (weapon.PhysicalCoefficientBasisPoints < 0)
             errors.Add(new("weapon.coefficient.invalid", path + ".physicalCoefficientBasisPoints", "Weapon physical coefficient cannot be negative."));
+        if (weapon.PhysicalCoefficientBasisPoints > MaxCombatInput)
+            errors.Add(new("weapon.coefficient.tooLarge", path + ".physicalCoefficientBasisPoints", $"Weapon coefficient must not exceed {MaxCombatInput}."));
         if (weapon.MagicCoefficientBasisPoints < 0)
             errors.Add(new("weapon.coefficient.invalid", path + ".magicCoefficientBasisPoints", "Weapon magic coefficient cannot be negative."));
+        if (weapon.MagicCoefficientBasisPoints > MaxCombatInput)
+            errors.Add(new("weapon.coefficient.tooLarge", path + ".magicCoefficientBasisPoints", $"Weapon coefficient must not exceed {MaxCombatInput}."));
         var panel = weapon.Panel;
         if (panel.Count == 0)
         {
@@ -222,6 +242,8 @@ public static class ContentValidation
                     errors.Add(new("weapon.damagePanel.channel.invalid", path + ".damagePanel", "Weapon damage channel is invalid."));
                 if (component.Amount <= 0)
                     errors.Add(new("weapon.damagePanel.amount.invalid", path + ".damagePanel", "Weapon damage panel amounts must be positive."));
+                if (component.Amount > MaxCombatInput)
+                    errors.Add(new("weapon.damagePanel.amount.tooLarge", path + ".damagePanel", $"Weapon damage panel amounts must not exceed {MaxCombatInput}."));
                 if (!seenChannels.Add(component.Channel))
                     errors.Add(new("weapon.damagePanel.duplicate", path + ".damagePanel", $"Channel '{component.Channel}' appears more than once."));
                 if (DamageChannelRules.IsPhysical(component.Channel))
@@ -265,6 +287,8 @@ public static class ContentValidation
                 errors.Add(new("weapon.segmentMultipliers.invalid", path + ".segmentMultipliersBasisPoints",
                     "Every segment multiplier must be positive."));
             }
+            if (multipliers.Any(value => value > MaxCombatInput))
+                errors.Add(new("weapon.segmentMultipliers.tooLarge", path + ".segmentMultipliersBasisPoints", $"Segment multipliers must not exceed {MaxCombatInput}."));
             // Segment multipliers are balance data. Enforce shape and positivity here,
             // but do not impose a universal total budget or per-segment share cap.
         }
@@ -337,6 +361,7 @@ public static class ContentValidation
                 errors.Add(new("skill.powerTier.level.duplicate", tierPath + ".level", "Power tier level must be unique within a skill."));
             if (tier.MinimumTotalJars <= 0) errors.Add(new("skill.powerTier.minimumCost.invalid", tierPath + ".minimumTotalJars", "Power tier minimum total jars must be positive."));
             if (tier.Value <= 0) errors.Add(new("skill.powerTier.value.invalid", tierPath + ".value", "Power tier value must be positive."));
+            if (tier.Value > MaxCombatInput) errors.Add(new("skill.powerTier.value.tooLarge", tierPath + ".value", $"Power tier value must not exceed {MaxCombatInput}."));
             if (tier.MaxTargets <= 0) errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Power tier maxTargets must be positive."));
             if (tier.Range <= 0) errors.Add(new("skill.powerTier.range.invalid", tierPath + ".range", "Power tier range must be positive."));
             if (!Enum.IsDefined(tier.Effect)) errors.Add(new("skill.powerTier.effect.invalid", tierPath + ".effect", "Power tier effect is invalid."));
@@ -362,6 +387,8 @@ public static class ContentValidation
                     }
                     if (component.Amount == 0)
                         errors.Add(new("skill.powerTier.effect.amount", tierPath + ".effects", "Skill effect amount must be non-zero."));
+                    if (component.Amount < -MaxCombatInput || component.Amount > MaxCombatInput)
+                        errors.Add(new("skill.powerTier.effect.amount.tooLarge", tierPath + ".effects", $"Skill effect amounts must be within ±{MaxCombatInput}."));
                     if (component.Channel is { } channel && !Enum.IsDefined(channel))
                         errors.Add(new("skill.powerTier.effect.channel", tierPath + ".effects", "Skill effect channel is invalid."));
                     if (tier.Effect == SkillEffect.Heal && (component.Channel is not null || component.Amount >= 0))
@@ -374,12 +401,16 @@ public static class ContentValidation
                 errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Single-target levels require maxTargets = 1."));
             if (tier.HitCount <= 0)
                 errors.Add(new("skill.powerTier.hitCount.invalid", tierPath + ".hitCount", "Skill hitCount must be positive."));
+            if (tier.HitCount > MaxHitCount)
+                errors.Add(new("skill.powerTier.hitCount.tooLarge", tierPath + ".hitCount", $"Skill hitCount must not exceed {MaxHitCount}."));
             if (tier.SegmentMultipliersBasisPoints is { } segmentMultipliers)
             {
                 if (segmentMultipliers.Count != tier.HitCount)
                     errors.Add(new("skill.powerTier.segmentMultipliers.count", tierPath + ".segmentMultipliersBasisPoints", "Segment multiplier count must match hitCount."));
                 if (segmentMultipliers.Any(value => value <= 0))
                     errors.Add(new("skill.powerTier.segmentMultipliers.invalid", tierPath + ".segmentMultipliersBasisPoints", "Segment multipliers must be positive."));
+                if (segmentMultipliers.Any(value => value > MaxCombatInput))
+                    errors.Add(new("skill.powerTier.segmentMultipliers.tooLarge", tierPath + ".segmentMultipliersBasisPoints", $"Segment multipliers must not exceed {MaxCombatInput}."));
             }
             if (tier.AttackKind is null)
             {
@@ -392,6 +423,8 @@ public static class ContentValidation
                     errors.Add(new("skill.powerTier.attackKind.invalid", tierPath + ".attackKind", "Skill attack kind is invalid."));
                 if (tier.AttributeCoefficientBasisPoints <= 0)
                     errors.Add(new("skill.powerTier.coefficient.invalid", tierPath + ".attributeCoefficientBasisPoints", "Attribute-scaled skills require a positive coefficient."));
+                if (tier.AttributeCoefficientBasisPoints > MaxCombatInput)
+                    errors.Add(new("skill.powerTier.coefficient.tooLarge", tierPath + ".attributeCoefficientBasisPoints", $"Skill coefficient must not exceed {MaxCombatInput}."));
                 if (tier.Effect != SkillEffect.Damage || tier.TargetSide != SkillTargetSide.Enemy || tier.AllowSelf)
                     errors.Add(new("skill.powerTier.attack.combo", tierPath, "Attribute-scaled skill panels must be enemy damage and cannot allow self."));
                 var panel = tier.EffectiveEffects;
@@ -654,6 +687,8 @@ public static class ContentValidation
                     errors.Add(new("pack.attackAttributeGrade.invalid", $"attackAttributeGrades[{i}].grade", "Attack attribute grade is invalid."));
                 if (mapping.AttributeCoefficientBasisPoints <= 0)
                     errors.Add(new("pack.attackAttributeGrade.coefficient.invalid", $"attackAttributeGrades[{i}].attributeCoefficientBasisPoints", "Grade coefficient must be positive."));
+                if (mapping.AttributeCoefficientBasisPoints > MaxCombatInput)
+                    errors.Add(new("pack.attackAttributeGrade.coefficient.tooLarge", $"attackAttributeGrades[{i}].attributeCoefficientBasisPoints", $"Grade coefficient must not exceed {MaxCombatInput}."));
                 if (!gradeCoefficients.TryAdd(mapping.Grade, mapping.AttributeCoefficientBasisPoints))
                     errors.Add(new("pack.attackAttributeGrade.duplicate", $"attackAttributeGrades[{i}].grade", "Attack attribute grade must be unique."));
             }
@@ -918,7 +953,9 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(armor.Id)) errors.Add(new("armor.id.empty", path + ".id", "Armor id is required."));
         if (string.IsNullOrWhiteSpace(armor.Name)) errors.Add(new("armor.name.empty", path + ".name", "Armor name is required."));
         if (armor.PhysicalArmor < 0) errors.Add(new("armor.physicalArmor.invalid", path + ".physicalArmor", "Physical armor cannot be negative."));
+        if (armor.PhysicalArmor > MaxCombatInput) errors.Add(new("armor.physicalArmor.tooLarge", path + ".physicalArmor", $"Physical armor must not exceed {MaxCombatInput}."));
         if (armor.MagicArmor < 0) errors.Add(new("armor.magicArmor.invalid", path + ".magicArmor", "Magic armor cannot be negative."));
+        if (armor.MagicArmor > MaxCombatInput) errors.Add(new("armor.magicArmor.tooLarge", path + ".magicArmor", $"Magic armor must not exceed {MaxCombatInput}."));
         if (armor.PhysicalArmor == 0 && armor.MagicArmor == 0)
             errors.Add(new("armor.pools.empty", path + ".physicalArmor", "An armor item must provide at least one armor pool."));
         if (armor.ChannelResistances is { Count: > 3 })
@@ -938,6 +975,8 @@ public static class ContentValidation
                     errors.Add(new("armor.resistance.channel", path + ".channelResistances", "Armor resistance channel is invalid."));
                 if (entry.BonusBasisPoints <= 0)
                     errors.Add(new("armor.resistance.invalid", path + ".channelResistances", "Armor resistance bonus must be positive."));
+                if (entry.BonusBasisPoints > MaxCombatInput)
+                    errors.Add(new("armor.resistance.tooLarge", path + ".channelResistances", $"Armor resistance bonus must not exceed {MaxCombatInput}."));
                 if (!seen.Add(entry.Channel))
                     errors.Add(new("armor.resistance.duplicate", path + ".channelResistances", $"Channel '{entry.Channel}' is repeated."));
                 var isPhysical = DamageChannelRules.IsPhysical(entry.Channel);
