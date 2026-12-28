@@ -862,3 +862,15 @@
 - 测试代码已添加但未实际运行；当前环境无可用 .NET SDK，未执行 dotnet build/test。未触发或等待 GitHub Actions / CI。
 - 同时清理问题总档案中重复出现的第 54、55 轮详细条目，确保轮次唯一、与执行记录一致。
 - 本轮 Authority 代码、测试、问题总档案与执行记录合并为一个提交。
+
+
+## 第五十八轮：防具库存、准备快照与正式战斗状态的生命周期隔离
+
+- 审查 Host 防具库存更新、Authority 注册与准备编译、Kernel 初始防御池、战斗伤害消耗及 Host/Kernel Replay 重建链路。
+- 确认库存 Profile 更新采用同 ID 新对象替换；Authority 注册保存已验证、通道抗性集合已冻结的 Profile；准备编译为战斗创建独立 ArmorInstance，不共享 Host 库存对象。
+- Authority 在创建对局时由 ArmorComposition 一次性合成物理/魔法护甲与通道抗性；Kernel 只接收标量/数组快照并初始化本场 UnitState。战斗消耗的是本场护甲池，Replay 初始配置也来自冻结 UnitSeed。
+- 未发现战斗结束或 Replay 自动把剩余护甲池写回玩家库存的路径。当前 ArmorInstance.Profile 是战前可编辑防御配置，不是耐久状态；不应把对局护甲池剩余量直接持久化。
+- 新增 Authority_session_freezes_equipped_armor_composition_into_match_defense_pools，覆盖对局创建后修改来源 ArmorInstance.Profile、清空来源装配列表时，正式战斗防御池仍保持创建时值。
+- 未修改生产代码：没有擅自引入当前领域模型尚未定义的耐久/磨损及战后回写语义。若未来需要跨局磨损，需独立定义耐久模型、结果提交与回滚、Replay 确定性和库存版本冲突策略。
+- 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
+- 本轮测试与两份审查文档合并为一个提交。

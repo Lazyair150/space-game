@@ -91,6 +91,48 @@ public sealed class ArmorAuthorityTests
     }
 
     [Fact]
+    public void Authority_session_freezes_equipped_armor_composition_into_match_defense_pools()
+    {
+        var definition = new ArmorDefinition(
+            "armor-authority-snapshot",
+            "Snapshot cuirass",
+            5,
+            0,
+            [new ChannelResistance(DamageChannel.Strike, 1_000)]);
+        var inventoryArmor = new ArmorInstance(
+            new ArmorInstanceId("armor:authority-snapshot"),
+            definition);
+        var equipped = new List<ArmorEquipment>
+        {
+            new("armor-slot:1", inventoryArmor),
+        };
+        var defender = AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 20) with
+        {
+            EquippedArmors = equipped,
+        };
+
+        using var session = AuthorityFixtures.NewSession(
+            4242,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3),
+            defender);
+
+        // The compiled match owns its initial defense pools. Later inventory/profile edits
+        // must not rewrite the already-created combat configuration.
+        inventoryArmor.UpdateProfile(inventoryArmor.Profile with
+        {
+            PhysicalArmor = 17,
+            ChannelResistances = [new ChannelResistance(DamageChannel.Strike, 9_000)],
+        });
+        equipped.Clear();
+
+        var compiled = session.GetView(ViewerScope.Spectator).Battle.Units.Single(item => item.UnitId == 2);
+        Assert.Equal(5, compiled.PhysicalArmor);
+        Assert.Equal(5, compiled.MaxPhysicalArmor);
+        Assert.Equal(11_000, compiled.ChannelResistances
+            .Single(item => item.Channel.ToString() == "Strike").BasisPoints);
+    }
+
+    [Fact]
     public void Armor_pool_absorbs_weapon_damage_before_true_hp_using_channel_kc()
     {
         var attacker = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10, current: HeavyBlade);

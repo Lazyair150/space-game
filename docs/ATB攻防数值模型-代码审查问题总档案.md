@@ -393,3 +393,21 @@
 - **验证状态：** 已静态核对 Host 库存已有跨席位 ID 检查、准备会话注册、SetSlot 的装配去重和编译阶段 Profile 解析；当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮 Authority 代码、回归测试与两份文档合并为一个提交。
 - **遗留风险：** 本轮修复的是防具个体注册边界；不改变跨席位转移工作流，也不改变战斗编译后防具实例快照与库存个体之间的生命周期隔离。
+
+
+### 第五十八轮：防具库存、准备快照与正式战斗状态的生命周期隔离
+
+- **审查范围：** Host PlayerArmorInventory 的创建/档案更新、PreparationSession.RegisterArmorProfile、准备编译的防具个体实例化、AuthoritySession 的防御合成、Kernel UnitSeed/UnitState 初始状态，以及 Kernel Replay 与 Host 转录重建路径。
+- **审查结论：** 未发现正式战斗对防具库存个体的隐式写回，也未发现已编译战斗的防御池会被后续库存 Profile 编辑追溯修改。现有模型将可编辑防具 Profile 作为战前配置；战斗中被消耗的是每场对局独立的物理/魔法护甲池，而不是持久化 ArmorInstance 的耐久字段。
+- **逐项证据：**
+  - PlayerArmorInventory.UpdateProfile 创建同 ID、同 Definition 的新 ArmorInstance，再以新 ArmorLibrary 替换旧库存；持久化失败时恢复原库存。它不会就地修改已经被准备会话读取的旧个体对象。
+  - RegisterArmorProfile 调用 ArmorInstanceProfile.Validate，该验证会复制并只读化通道抗性集合；准备会话保存 Definition/Profile 注册值，而不是 Host 库存中的可变 ArmorInstance 引用。
+  - PreparationSession.Compile 为每个已装备防具创建新的 ArmorInstance，使用注册的稳定 ID、Definition 与 Profile。战斗装配因此不与 Host 库存中的 ArmorInstance 对象共享引用。
+  - AuthoritySession 在构造时通过 ArmorComposition.Evaluate 一次性计算角色基础防御与已装备防具的合成值；传给 KernelMatch.Create 的 UnitSeed 只包含物理/魔法护甲数值和通道抗性数组。Kernel 再将这些值复制进每个 UnitState 的初始/最大护甲池及通道抗性状态。伤害结算只改变对局内护甲池。
+  - KernelMatch 的 Replay 初始配置来自冻结后的 UnitSeed；Host 的转录回放则从起始角色集合恢复状态，再重放防具创建、删除、Profile 更新及准备操作。未发现战斗结束时把 UnitState 的剩余护甲池反写到 PlayerArmorInventory 的路径。
+  - RoleInstance 会复制并只读化 ArmorEquipment 关系集合，但有意保留其中 ArmorInstance 的对象引用，以维持领域模型的显式 Profile 编辑语义。当前 Authority 不提供战斗中修改防具 Profile 的命令，Kernel 也不持有这些对象；因此这不构成库存回写或已编译战斗数值漂移路径。
+- **回归测试：** 新增 Authority_session_freezes_equipped_armor_composition_into_match_defense_pools，在 AuthoritySession 创建后修改外部 ArmorInstance Profile 并清空来源装配列表，验证正式战斗初始/最大护甲池与通道抗性仍保持创建时快照。
+- **代码改动：** 无生产代码修改。战斗护甲池与库存防具 Profile 是不同生命周期的数据；没有擅自增加战斗结束耐久回写，因为当前领域模型没有定义持久化耐久属性、损耗规则或回写事务。
+- **遗留设计边界：** 若未来希望防具在多场战斗间保留磨损，需要新增明确的耐久/损耗模型，并定义战斗结果提交、失败回滚、Replay 确定性与并发库存版本校验；不能直接把当前对局护甲池剩余值当作 ArmorInstance.Profile 的更新值。
+- **验证状态：** 已静态检查库存替换、准备注册/编译、Authority 防御合成、Kernel 初始快照与 Host/Kernel Replay 路径，并新增 Authority 回归测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
+- **提交：** 本轮测试与两份审查文档合并为一个提交。
