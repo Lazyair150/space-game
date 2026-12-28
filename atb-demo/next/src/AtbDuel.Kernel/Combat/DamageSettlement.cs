@@ -198,18 +198,35 @@ internal static class DamagePacketComposer
             checked((long)baseDamage * Scale)
             + checked((long)profile.AttributeCoefficientBasisPoints * stat));
 
-        var components = new List<DamagePacketComponent>(panel.Count);
-        foreach (var component in panel)
+        // Apply the segment multiplier to the whole attack total first. Then distribute
+        // that fixed-point total by panel weight without creating or losing fractional units.
+        var segmentTotalFixed = FixedRound.Div(
+            checked(totalFixed * segmentMultiplierBasisPoints), Scale);
+        var positivePanel = panel.Where(component => component.Amount > 0).ToArray();
+        var allocated = new long[positivePanel.Length];
+        var remainders = new long[positivePanel.Length];
+        long allocatedTotal = 0;
+        for (var index = 0; index < positivePanel.Length; index++)
         {
-            if (component.Amount <= 0)
-            {
-                continue;
-            }
+            var weightedTotal = checked(segmentTotalFixed * positivePanel[index].Amount);
+            allocated[index] = weightedTotal / baseDamage;
+            remainders[index] = weightedTotal % baseDamage;
+            allocatedTotal = checked(allocatedTotal + allocated[index]);
+        }
 
-            // T = B + k*P/M; distribute T by panel ratio, then apply this segment's multiplier.
-            var raw = FixedRound.Div(checked(totalFixed * component.Amount), baseDamage);
-            raw = FixedRound.Div(checked(raw * segmentMultiplierBasisPoints), Scale);
-            components.Add(new DamagePacketComponent(component.Channel, raw));
+        var remainingUnits = segmentTotalFixed - allocatedTotal;
+        foreach (var index in Enumerable.Range(0, positivePanel.Length)
+            .OrderByDescending(index => remainders[index])
+            .ThenBy(index => index)
+            .Take(checked((int)remainingUnits)))
+        {
+            allocated[index] = checked(allocated[index] + 1);
+        }
+
+        var components = new List<DamagePacketComponent>(positivePanel.Length);
+        for (var index = 0; index < positivePanel.Length; index++)
+        {
+            components.Add(new DamagePacketComponent(positivePanel[index].Channel, allocated[index]));
         }
 
         return new DamagePacket(components, 0);

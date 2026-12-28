@@ -436,6 +436,31 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Multi_channel_attack_composition_conserves_the_segment_total_at_fixed_point_precision()
+    {
+        var profile = new AttackDamageProfile(
+        [
+            new WeaponPanelComponent(CombatChannel.Strike, 1),
+            new WeaponPanelComponent(CombatChannel.Slash, 1),
+            new WeaponPanelComponent(CombatChannel.Fire, 1),
+        ],
+        CombatWeaponKind.Physical,
+        attributeCoefficientBasisPoints: 2);
+
+        var packet = DamagePacketComposer.ComposeAttack(
+            profile,
+            new CombatantAttack(PhysicalAttack: 1, MagicAttack: 0),
+            segmentMultiplierBasisPoints: 5000);
+
+        // (3 * 10000 + 2) * 50% = 15001 fixed units.
+        // Equal weights split that as 5001, 5000, 5000 in stable panel order.
+        Assert.Equal(15001L, packet.Components.Sum(component => component.RawDamageFixed));
+        Assert.Equal(
+            [5001L, 5000L, 5000L],
+            packet.Components.Select(component => component.RawDamageFixed).ToArray());
+    }
+
+    [Fact]
     public void Segment_multiplier_is_applied_during_packet_composition()
     {
         var weapon = Weapon([new WeaponPanelComponent(CombatChannel.Slash, 10)]);
