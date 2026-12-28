@@ -180,6 +180,58 @@ public sealed partial class AuthoritySession : IDisposable
         };
     }
 
+    // Freeze shared skill inputs at the authority boundary. Order levels are resolved later
+    // than kernel profile compilation, so retaining caller-owned lists would allow drift.
+    private static AuthoritySetup FreezeSkillInputs(AuthoritySetup setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup.Skills);
+        var skills = setup.Skills.ToDictionary(
+            pair => pair.Key,
+            pair => FreezeSkillDefinition(pair.Value),
+            StringComparer.Ordinal);
+        var inventory = setup.SkillInventory is null
+            ? null
+            : new SkillLibrary(setup.SkillInventory.Instances.Select(FreezeSkillInstance));
+
+        return setup with
+        {
+            Skills = new System.Collections.ObjectModel.ReadOnlyDictionary<string, SkillDefinition>(skills),
+            SkillInventory = inventory,
+        };
+    }
+
+    private static SkillDefinition FreezeSkillDefinition(SkillDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var tiers = definition.PowerTiers?.Select(tier => tier is null
+            ? null!
+            : tier with
+            {
+                Effects = tier.Effects is null ? null : Array.AsReadOnly(tier.Effects.ToArray()),
+                SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints is null
+                    ? null
+                    : Array.AsReadOnly(tier.SegmentMultipliersBasisPoints.ToArray()),
+            }).ToArray();
+
+        return definition with
+        {
+            PowerTiers = tiers is null ? null : Array.AsReadOnly(tiers),
+            ExclusiveRoleIds = definition.ExclusiveRoleIds is null
+                ? null
+                : Array.AsReadOnly(definition.ExclusiveRoleIds.ToArray()),
+        };
+    }
+
+    private static SkillInstance FreezeSkillInstance(SkillInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        var orders = instance.Orders.Select(order => order with
+        {
+            Requirements = Array.AsReadOnly(order.Requirements.ToArray()),
+        }).ToArray();
+        return instance with { Orders = Array.AsReadOnly(orders) };
+    }
+
     private static IReadOnlyDictionary<SkillInstanceId, SkillInstance> BuildSkillInstances(AuthoritySetup setup)
     {
         var instances = new Dictionary<SkillInstanceId, SkillInstance>();
@@ -302,7 +354,7 @@ public sealed partial class AuthoritySession : IDisposable
             ArgumentNullException.ThrowIfNull(unit.BackendFactory);
         }
 
-        return new AuthoritySession(setup);
+        return new AuthoritySession(FreezeSkillInputs(setup));
     }
 
     /// <summary>公开 Revision：仅在外部可观察的权威状态转换时推进。</summary>

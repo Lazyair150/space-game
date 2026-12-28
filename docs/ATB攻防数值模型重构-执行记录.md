@@ -710,3 +710,18 @@
 - 已完成 KernelMatch 输入冻结路径静态审查，并扩展 Kernel 回归测试。
 - 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
 - 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
+
+## 第四十五轮：冻结 Authority 技能等级定义与订单库存输入
+
+- 从 Kernel Profile 创建快照继续追踪 Authority 的延迟解析路径。Kernel 在会话构造时编译技能基础 Profile，但订单交付时 AuthoritySkillCatalog 仍根据保存在 Authority 中的 SkillDefinition.PowerTiers 和 SkillInstance 订单需求重新解析等级。
+- 发现真实的可变引用漏洞：AuthoritySetup.Skills 的 PowerTiers、等级内 Effects / 段倍率 / 专属角色列表，以及 SkillLibrary 中订单 Requirements / Orders 都可能由调用方持有可变 List。会话创建后若修改这些集合，Kernel 已编译的技能配置与稍后解析出的订单等级可能发生漂移。
+- 在 AuthoritySession.Create 的创建边界增加 FreezeSkillInputs：复制技能定义字典；冻结每个技能的等级集合、等级效果与段倍率、专属角色集合；并重建技能库存，冻结每个技能个体的订单列表和订单资源需求。Authority 后续的 Kernel 编译、预览与订单交付解析统一读取冻结后的 _setup / _skillInventory。
+- 新增 Authority_freezes_skill_tiers_and_order_requirements_at_creation：对局创建后分别修改调用方持有的 Lv.2 阈值/效果值列表和订单 JAR 需求列表，验证交付候选仍按创建时的 Lv.2 阈值与效果值解析。
+- 本轮没有改变等级阈值规则、JAR 汇总语义、技能效果面板、订单模块身份、武器/技能目标选择或伤害结算。未引入 S/A/B/C/D/E 的平衡系数。
+- 同步审查武器编译入口：WeaponCompiler.ToKernelProfile 将已解析的武器定义字段物化为 WeaponProfile，而武器类别默认连招继承发生在内容定义规范化阶段；本轮未发现证据表明类别默认值在会话创建后仍参与动态重解析，因此不在此切片扩张改动范围。
+
+### 验证状态
+
+- 已完成 Authority 创建边界与订单等级延迟解析链路静态审查，并新增 Authority 集成回归测试。
+- 当前环境未提供可用 .NET SDK；未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI；不宣称测试通过。
+- 本轮唯一提交；提交后 HEAD 以分支当前值为准。

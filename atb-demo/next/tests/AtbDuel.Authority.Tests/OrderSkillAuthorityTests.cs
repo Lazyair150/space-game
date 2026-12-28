@@ -15,22 +15,30 @@ public sealed class OrderSkillAuthorityTests
 {
     private static readonly ShapeId Wood = new("wood");
 
-    private static SkillDefinition Definition(string id, SkillKind kind) => new(
+    private static SkillDefinition Definition(
+        string id,
+        SkillKind kind,
+        IReadOnlyList<SkillPowerTierDefinition>? tiers = null) => new(
         id, id + "-name", "test", kind, null,
+        tiers ??
         [
             new SkillPowerTierDefinition(1, 1, 2, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
             new SkillPowerTierDefinition(2, 2, 4, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
             new SkillPowerTierDefinition(3, 3, 6, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
         ]);
 
-    private static AuthoritySession CreateSession(ulong seed = 71, bool includeReserveSkill = true)
+    private static AuthoritySession CreateSession(
+        ulong seed = 71,
+        bool includeReserveSkill = true,
+        List<SkillPowerTierDefinition>? mutableWeaponTiers = null,
+        List<OrderRequirement>? mutableCapTwoRequirements = null)
     {
         var charSkill = new SkillInstance(new SkillInstanceId("seat:p0/skill:char"), "sk-char", SkillKind.Character,
             [new SkillOrderInstance("cap-char", [new OrderRequirement(Wood, LiquidKind.Yin, 2)])]);
         var weaponSkill = new SkillInstance(new SkillInstanceId("seat:p0/skill:wpn"), "sk-wpn", SkillKind.Weapon,
             [
                 new SkillOrderInstance("cap-one", [new OrderRequirement(Wood, LiquidKind.Yin, 1)]),
-                new SkillOrderInstance("cap-two", [new OrderRequirement(Wood, LiquidKind.Yin, 2)]),
+                new SkillOrderInstance("cap-two", mutableCapTwoRequirements ?? [new OrderRequirement(Wood, LiquidKind.Yin, 2)]),
                 new SkillOrderInstance("cap-three", [new OrderRequirement(Wood, LiquidKind.Yin, 3)]),
             ]);
         var duplicateWeaponSkill = new SkillInstance(new SkillInstanceId("seat:p0/skill:wpn-copy"), "sk-wpn", SkillKind.Weapon,
@@ -53,7 +61,7 @@ public sealed class OrderSkillAuthorityTests
             Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
             {
                 ["sk-char"] = Definition("sk-char", SkillKind.Character),
-                ["sk-wpn"] = Definition("sk-wpn", SkillKind.Weapon),
+                ["sk-wpn"] = Definition("sk-wpn", SkillKind.Weapon, mutableWeaponTiers),
             },
             SkillInventory = inventory,
         });
@@ -157,6 +165,33 @@ public sealed class OrderSkillAuthorityTests
         Assert.Equal(weaponBefore, session.GetView(ViewerScope.Player0).OwnUnits!.Single().CurrentWeaponId);
         Assert.Contains(session.GetEventsAfter(ViewerScope.Spectator, 0), item =>
             item.Kind == ProjectedEventKind.OrderActionResolved && item.Outcome == "Delivered");
+    }
+
+    [Fact]
+    public void Authority_freezes_skill_tiers_and_order_requirements_at_creation()
+    {
+        var tiers = new List<SkillPowerTierDefinition>
+        {
+            new(1, 1, 2, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+            new(2, 2, 4, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+            new(3, 3, 6, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+        };
+        var requirements = new List<OrderRequirement>
+        {
+            new(Wood, LiquidKind.Yin, 2),
+        };
+
+        using var session = CreateSession(
+            mutableWeaponTiers: tiers,
+            mutableCapTwoRequirements: requirements);
+
+        // Mutate caller-owned inputs after kernel compilation and inventory registration.
+        tiers[1] = tiers[1] with { MinimumTotalJars = 200, Value = 40 };
+        requirements[0] = new OrderRequirement(Wood, LiquidKind.Yin, 3);
+
+        var candidate = ReachCandidate(session, "seat:p0/skill:wpn", "cap-two");
+        Assert.Equal(2, candidate.Skill!.Level);
+        Assert.Equal(4, candidate.Skill.Value);
     }
 
     [Fact]
