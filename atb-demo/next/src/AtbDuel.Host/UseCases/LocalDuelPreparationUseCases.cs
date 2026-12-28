@@ -104,45 +104,50 @@ internal static class LocalDuelPreparationUseCases
                 if (revision != preparation.Revision)
                     return reject(operation, PreparationRejectCode.StaleRevision);
 
-                var selection = request.Selection;
-                PlayerOwnedCharacterProfile ownedCharacter;
-                if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
-                {
-                    ownedCharacter = characterCollection.Create(seat, selection.RoleId, null);
-                    selection = selection with { CharacterInstanceId = ownedCharacter.CharacterInstanceId };
-                    preparation.RegisterCharacterProfile(seat, ownedCharacter.CharacterInstanceId, ownedCharacter.RoleId, ownedCharacter.Profile!);
-                }
-                else if (!characterCollection.TryGet(seat, selection.CharacterInstanceId, out ownedCharacter))
-                {
-                    return reject(operation, PreparationRejectCode.UnknownCharacter);
-                }
-
-                if (!string.Equals(ownedCharacter.RoleId, selection.RoleId, StringComparison.Ordinal))
-                    return reject(operation, PreparationRejectCode.CharacterRoleMismatch);
-
-                // Armor normalization may create inventory individuals. Keep it staged in memory
-                // until Authority accepts SetSlot; rejected candidates must leave no inventory
-                // records or stale Authority profile registrations behind.
+                // Capture before creating/registering any candidate. LocalDuelService holds
+                // the aggregate lock through this checkpoint, archive write and rollback.
+                var authorityCheckpoint = preparation.CaptureCheckpoint();
                 var previousArmorInventory = characterCollection.GetArmorInventory(seat);
-                selection = characterCollection.PrepareLoadout(seat, selection, persist: false);
-                var createdArmorIds = (selection.ArmorInstanceIds ?? [])
-                    .Where(id => !previousArmorInventory.Contains(new ArmorInstanceId(id)))
-                    .ToArray();
-                var authorityAccepted = false;
-                var candidateRolledBack = false;
+                string? createdCharacterId = null;
+                var rolledBack = false;
 
-                void RollbackArmorCandidate()
+                void RollbackCandidate()
                 {
-                    if (candidateRolledBack)
+                    if (rolledBack)
                         return;
-                    foreach (var armorId in createdArmorIds)
-                        preparation.UnregisterArmorProfile(seat, armorId);
+                    preparation.RestoreCheckpoint(authorityCheckpoint);
                     characterCollection.RestoreArmorInventory(seat, previousArmorInventory);
-                    candidateRolledBack = true;
+                    if (createdCharacterId is not null)
+                        characterCollection.RemoveUncommittedCharacter(createdCharacterId);
+                    rolledBack = true;
                 }
 
                 try
                 {
+                    var selection = request.Selection;
+                    PlayerOwnedCharacterProfile ownedCharacter;
+                    if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
+                    {
+                        ownedCharacter = characterCollection.Create(seat, selection.RoleId, null, persist: false);
+                        createdCharacterId = ownedCharacter.CharacterInstanceId;
+                        selection = selection with { CharacterInstanceId = createdCharacterId };
+                        preparation.RegisterCharacterProfile(seat, createdCharacterId, ownedCharacter.RoleId, ownedCharacter.Profile!);
+                    }
+                    else if (!characterCollection.TryGet(seat, selection.CharacterInstanceId, out ownedCharacter))
+                    {
+                        RollbackCandidate();
+                        return reject(operation, PreparationRejectCode.UnknownCharacter);
+                    }
+
+                    if (!string.Equals(ownedCharacter.RoleId, selection.RoleId, StringComparison.Ordinal))
+                    {
+                        RollbackCandidate();
+                        return reject(operation, PreparationRejectCode.CharacterRoleMismatch);
+                    }
+
+                    // Armor individuals remain staged in memory until the one archive
+                    // replacement commits the accepted Authority composition and inventories.
+                    selection = characterCollection.PrepareLoadout(seat, selection, persist: false);
                     foreach (var armorInstanceId in selection.ArmorInstanceIds ?? [])
                     {
                         if (!characterCollection.GetArmorInventory(seat).TryGet(new ArmorInstanceId(armorInstanceId), out var armor))
@@ -151,7 +156,6 @@ internal static class LocalDuelPreparationUseCases
                     }
 
                     result = preparation.SetSlot(seat, revision, setSlot, selection);
-                    authorityAccepted = result.Accepted;
                     if (result.Accepted)
                     {
                         characterCollection.SaveLoadout(
@@ -161,13 +165,12 @@ internal static class LocalDuelPreparationUseCases
                     }
                     else
                     {
-                        RollbackArmorCandidate();
+                        RollbackCandidate();
                     }
                 }
                 catch
                 {
-                    if (!authorityAccepted)
-                        RollbackArmorCandidate();
+                    RollbackCandidate();
                     throw;
                 }
                 break;
@@ -186,9 +189,20 @@ internal static class LocalDuelPreparationUseCases
                     clearedCharacterId = null;
                 }
 
+                var clearCheckpoint = preparation.CaptureCheckpoint();
                 result = preparation.ClearSlot(seat, revision, clearSlot);
                 if (result.Accepted && !string.IsNullOrWhiteSpace(clearedCharacterId))
-                    characterCollection.ClearLoadout(seat, clearedCharacterId);
+                {
+                    try
+                    {
+                        characterCollection.ClearLoadout(seat, clearedCharacterId);
+                    }
+                    catch
+                    {
+                        preparation.RestoreCheckpoint(clearCheckpoint);
+                        throw;
+                    }
+                }
                 break;
 
             case HostPreparationOperation.SetPosition:
@@ -200,9 +214,20 @@ internal static class LocalDuelPreparationUseCases
             case HostPreparationOperation.ConfigureSkillOrders:
                 if (string.IsNullOrWhiteSpace(request.SkillInstanceId) || request.SkillOrders is null)
                     throw new ArgumentException("ConfigureSkillOrders requires a skill instance id and order list.", nameof(request));
+                var skillCheckpoint = preparation.CaptureCheckpoint();
                 result = preparation.ConfigureSkillOrders(seat, revision, request.SkillInstanceId, request.SkillOrders);
                 if (result.Accepted)
-                    characterCollection.SaveSkillInventory(seat, preparation.GetSkillInventory(seat));
+                {
+                    try
+                    {
+                        characterCollection.SaveSkillInventory(seat, preparation.GetSkillInventory(seat));
+                    }
+                    catch
+                    {
+                        preparation.RestoreCheckpoint(skillCheckpoint);
+                        throw;
+                    }
+                }
                 break;
 
             case HostPreparationOperation.Lock:

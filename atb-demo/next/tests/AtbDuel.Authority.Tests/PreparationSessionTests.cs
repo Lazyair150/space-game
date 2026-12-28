@@ -27,6 +27,57 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Preparation_checkpoint_restores_composition_profiles_inventory_and_revision()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 99119UL);
+        var selection = ChooseRoster(pack, PlayerSide.Player0)[0];
+        var skill = session.GetSkillInventory(PlayerSide.Player0).Instances
+            .First(instance => instance.Kind == SkillKind.Character);
+        selection = selection with { CharacterSkillInstanceIds = [skill.Id.Value] };
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, selection.Cell).Accepted);
+
+        var revisionBefore = session.Revision;
+        var savedBefore = session.GetSelection(PlayerSide.Player0, 0);
+        var inventoryBefore = session.GetSkillInventory(PlayerSide.Player0).Instances
+            .Select(instance => instance.Id.Value).ToArray();
+        var checkpoint = session.CaptureCheckpoint();
+
+        Assert.True(session.ClearSlot(PlayerSide.Player0, session.Revision, 0).Accepted);
+        var candidateArmor = pack.ArmorLibrary[0];
+        session.RegisterArmorProfile(
+            PlayerSide.Player0,
+            "armor:uncommitted-candidate",
+            candidateArmor,
+            ArmorInstanceProfile.FromDefinition(candidateArmor));
+        Assert.True(session.Revision > revisionBefore);
+
+        session.RestoreCheckpoint(checkpoint);
+
+        Assert.Equal(revisionBefore, session.Revision);
+        var restored = session.GetSelection(PlayerSide.Player0, 0);
+        Assert.Equal(savedBefore.CharacterInstanceId, restored.CharacterInstanceId);
+        Assert.Equal(savedBefore.CharacterSkillInstanceIds, restored.CharacterSkillInstanceIds);
+        Assert.Equal(savedBefore.CurrentWeaponInstanceId, restored.CurrentWeaponInstanceId);
+        Assert.Equal(savedBefore.Cell, session.GetCurrentView().DraftSlots[0].Cell);
+        Assert.Null(session.GetCurrentView().DraftSlots[1].RoleId);
+        Assert.Equal(inventoryBefore, session.GetSkillInventory(PlayerSide.Player0).Instances
+            .Select(instance => instance.Id.Value).ToArray());
+
+        var rejectedCandidate = session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            1,
+            ChooseRoster(pack, PlayerSide.Player0)[1] with
+            {
+                ArmorIds = [candidateArmor.Id],
+                ArmorInstanceIds = ["armor:uncommitted-candidate"],
+            });
+        Assert.Equal(PreparationRejectCode.UnknownArmor, rejectedCandidate.Reject);
+    }
+
+    [Fact]
     public void Preparation_view_projector_preserves_the_view_contract_without_recomputing_policy()
     {
         var view = PreparationSession.Create(Pack.Value, 99118UL).GetCurrentView();

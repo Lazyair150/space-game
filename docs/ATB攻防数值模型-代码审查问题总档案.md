@@ -456,3 +456,15 @@
 - **剩余边界：** 本轮保证角色集合档案内各库存/装配数据以单次原子文件替换提交，并在写入失败时回滚 Store 内存数据；Authority PreparationSession 已接受的草稿状态在磁盘提交失败时如何回滚仍需独立处理。当前 Host 错误响应不会自动撤销 Authority 已接受的 SetSlot，本轮不宣称已解决这一跨层事务边界。
 - **验证状态：** 已静态检查 SaveLoadout 的快照、暂存、单次写入和失败回滚路径，并新增 Host 重启回归测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮技能库存、集合 Store、Host 用例、回归测试和两份文档合并为一个提交。
+
+
+### 第六十二轮：准备会话与 Host 归档提交失败时恢复同一前状态
+
+- 发现 SetSlot 在 Host 写盘前已修改 Authority 的角色组合、部署槽、Revision；若 SaveLoadout 失败，Host Store 自身虽恢复库存和组合快照，Authority 却保留已接受的新状态。此前候选防具注册、自动创建角色 Profile 也发生在该提交边界之前。
+- 新增 PreparationSession.Checkpoint：捕获并可恢复两个席位的角色组合（包括各嵌套安装列表）、部署与阵位、技能库存引用、角色/武器/防具 Profile 注册、锁定状态、协议节点和 Revision。Checkpoint 绑定创建它的会话；RestoreCheckpoint 拒绝跨会话使用。
+- Host SetSlot 在创建角色、注册 Profile 和规范化防具之前捕获 Authority checkpoint。新建角色改为暂存创建（不提前写盘），仅由 SaveLoadout 的单次归档替换一起持久化；拒绝或异常时恢复 Authority、候选防具库存并移除未提交角色。
+- 同步修复 ClearSlot 与 ConfigureSkillOrders：它们此前也会先修改 Authority，再调用持久化操作；若写盘失败，现分别恢复 Authority checkpoint。
+- LocalDuelService.ApplyPreparation 在 _gate 锁内调用 use case；因此 checkpoint capture、Authority 变更、归档写入和恢复期间没有其他 Host 命令能观察到临时 Revision。Checkpoint API 的文档明确要求调用方维持聚合锁。
+- 新增 Preparation_checkpoint_restores_composition_profiles_inventory_and_revision，覆盖清槽后的部署/阵位/技能装配/Revision 恢复，以及候选防具注册回滚。
+- 本轮未建立可控的 Host 文件写入故障注入；跨层持久化异常路径通过源码控制流审查，Authority checkpoint 有新增回归测试但尚未运行。后续仍需补充 Host 级 Save 失败测试，并继续审查其他会改变 Authority 再持久化的库存操作。
+- 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。

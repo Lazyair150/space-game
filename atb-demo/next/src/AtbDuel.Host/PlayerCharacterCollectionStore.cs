@@ -435,7 +435,7 @@ internal sealed partial class PlayerCharacterCollectionStore
         }
     }
 
-    public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name)
+    public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name, bool persist = true)
     {
         if (!_roles.TryGetValue(roleId, out var role))
             throw new ArgumentException($"Unknown role template '{roleId}'.", nameof(roleId));
@@ -450,8 +450,17 @@ internal sealed partial class PlayerCharacterCollectionStore
             id, owner, role.Id, displayName, null, CharacterInstanceProfile.FromDefinition(role));
         _ = character.Instance;
         _characterInventory.Add(character);
-        Save();
+        if (persist)
+            Save();
         return WithComposition(character);
+    }
+
+    /// <summary>Removes a character created as part of an uncommitted loadout candidate.</summary>
+    public void RemoveUncommittedCharacter(string characterInstanceId)
+    {
+        if (_characterCompositions.TryGet(characterInstanceId, out _))
+            throw new InvalidOperationException("An uncommitted character unexpectedly acquired a composition.");
+        _characterInventory.Remove(characterInstanceId);
     }
 
     /// <summary>角色从阵容槽位清除后，删除其独立装配记录。</summary>

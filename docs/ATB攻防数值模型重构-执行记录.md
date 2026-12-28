@@ -912,3 +912,14 @@
 - 保留待办：磁盘提交失败时 Authority PreparationSession 已接受的草稿状态尚未回滚，需要独立的跨层事务机制。
 - 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
 - 本轮代码、回归测试和两份文档合并为一个提交。
+
+## 第六十二轮：准备会话与 Host 归档提交失败时恢复同一前状态
+
+- 起点 HEAD：c56417ab79d32872ff66001b7178d190028e63b3。
+- Authority 新增 PreparationSession.Checkpoint，完整捕获两个席位的组合、部署、阵位、技能库存、角色/武器/防具 Profile 注册、锁定状态、协议节点和 Revision；只允许原会话恢复自己的 checkpoint。
+- Host SetSlot 将 checkpoint 前移到候选角色创建与 Profile 注册之前；新角色使用不立即写盘的暂存创建，最终由 SaveLoadout 单次归档替换提交。Authority 拒绝或持久化异常时恢复 Authority 和防具库存，并移除本次未提交角色。
+- ClearSlot 与 ConfigureSkillOrders 同样增加 Authority checkpoint，修复其持久化失败时 Authority 内存状态未回滚的问题。
+- 核对 LocalDuelService.ApplyPreparation：实际调用处位于 lock (_gate) 内，checkpoint 到提交/恢复期间不会有并发 Host 命令观察临时状态。
+- 新增 Preparation_checkpoint_restores_composition_profiles_inventory_and_revision，覆盖角色技能装配、阵位、部署、Revision 和候选防具 Profile 注册恢复。
+- 未增加 Host 文件写入故障注入测试；Authority 测试已编写但未运行。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+- 本轮代码、测试、问题总档案与执行记录合并为一个提交。
