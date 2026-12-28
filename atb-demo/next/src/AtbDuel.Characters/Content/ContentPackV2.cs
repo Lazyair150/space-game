@@ -388,6 +388,15 @@ public static class ContentPackV2Codec
                 writer.WriteNumber("baseTick", role.BaseTick);
                 writer.WriteNumber("physicalAttack", role.PhysicalAttack);
                 writer.WriteNumber("magicAttack", role.MagicAttack);
+                if (role.PhysicalArmor != 0) writer.WriteNumber("physicalArmor", role.PhysicalArmor);
+                if (role.MagicArmor != 0) writer.WriteNumber("magicArmor", role.MagicArmor);
+                if (role.ChannelResistanceBasisPoints is { } roleResistance)
+                {
+                    writer.WritePropertyName("channelResistanceBasisPoints");
+                    writer.WriteStartArray();
+                    foreach (var value in roleResistance) writer.WriteNumberValue(value);
+                    writer.WriteEndArray();
+                }
                 writer.WritePropertyName("weaponCategories");
                 writer.WriteStartArray();
                 foreach (var category in role.WeaponCategories)
@@ -1091,6 +1100,15 @@ public static class ContentPackV2Codec
             var magicAttack = item.TryGetProperty("magicAttack", out _)
                 ? ReadInt(item, "magicAttack", path, errors)
                 : 0;
+            var physicalArmor = item.TryGetProperty("physicalArmor", out _)
+                ? ReadInt(item, "physicalArmor", path, errors)
+                : 0;
+            var magicArmor = item.TryGetProperty("magicArmor", out _)
+                ? ReadInt(item, "magicArmor", path, errors)
+                : 0;
+            var channelResistance = item.TryGetProperty("channelResistanceBasisPoints", out _)
+                ? ReadIntArray(item, "channelResistanceBasisPoints", path, errors)
+                : null;
             var categories = ReadStringArray(item, "weaponCategories", path, errors);
             var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
                 ? ReadInt(item, "skillSlotCapacity", path, errors)
@@ -1136,7 +1154,9 @@ public static class ContentPackV2Codec
                 ? ReadStringArray(defs, "armorIds", defsPath, errors)
                 : null;
             if (producerIds is null || workbenchId is null || currentWeapon is null || reserveWeapon is null
-                || physicalAttack is null || magicAttack is null)
+                || physicalAttack is null || magicAttack is null
+                || physicalArmor is null || magicArmor is null
+                || (item.TryGetProperty("channelResistanceBasisPoints", out _) && channelResistance is null))
             {
                 index++;
                 continue;
@@ -1173,7 +1193,10 @@ public static class ContentPackV2Codec
                 construct = new RoleWorldConstructDefinition(new ShapeId(shape!), liquidValue, capacity!.Value, producer, normalizedWorkbench);
             }
             var defaults = new RoleConstructDefaults(producerIds, workbenchId, currentWeapon, reserveWeapon, armorIds);
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, skillSlotCapacity.Value, physicalAttack.Value, magicAttack.Value));
+            result.Add(new RoleCoreDefinition(
+                id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults,
+                skillSlotCapacity.Value, physicalAttack.Value, magicAttack.Value,
+                physicalArmor.Value, magicArmor.Value, channelResistance));
             index++;
         }
         return result;
@@ -1278,6 +1301,15 @@ public static class ContentPackV2Codec
             var magicAttack = item.TryGetProperty("magicAttack", out _)
                 ? ReadInt(item, "magicAttack", path, errors)
                 : 0;
+            var physicalArmor = item.TryGetProperty("physicalArmor", out _)
+                ? ReadInt(item, "physicalArmor", path, errors)
+                : 0;
+            var magicArmor = item.TryGetProperty("magicArmor", out _)
+                ? ReadInt(item, "magicArmor", path, errors)
+                : 0;
+            var channelResistance = item.TryGetProperty("channelResistanceBasisPoints", out _)
+                ? ReadIntArray(item, "channelResistanceBasisPoints", path, errors)
+                : null;
             var categories = ReadStringArray(item, "weaponCategories", path, errors);
             var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
                 ? ReadInt(item, "skillSlotCapacity", path, errors)
@@ -1285,13 +1317,22 @@ public static class ContentPackV2Codec
             var world = ReadRoleWorld(item, path, errors);
             if (id is null || name is null || persona is null || maxHp is null || baseTick is null || categories is null
                 || skillSlotCapacity is null || skillSlotCapacity < 0
-                || physicalAttack is null || magicAttack is null)
+                || physicalAttack is null || magicAttack is null
+                || physicalArmor is null || magicArmor is null
+                || (item.TryGetProperty("channelResistanceBasisPoints", out _) && channelResistance is null))
             {
                 index++;
                 continue;
             }
 
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, SkillSlotCapacity: skillSlotCapacity.Value, PhysicalAttack: physicalAttack.Value, MagicAttack: magicAttack.Value));
+            result.Add(new RoleCoreDefinition(
+                id, name, maxHp.Value, baseTick.Value, categories, world, persona,
+                SkillSlotCapacity: skillSlotCapacity.Value,
+                PhysicalAttack: physicalAttack.Value,
+                MagicAttack: magicAttack.Value,
+                PhysicalArmor: physicalArmor.Value,
+                MagicArmor: magicArmor.Value,
+                ChannelResistanceBasisPoints: channelResistance));
             index++;
         }
 
@@ -1756,6 +1797,7 @@ public static class ContentPackV2Codec
                         ProducerIds = Freeze(role.Defaults.ProducerIds ?? []),
                         ArmorIds = FreezeOptional(role.Defaults.ArmorIds),
                     },
+                ChannelResistanceBasisPoints = FreezeOptional(role.ChannelResistanceBasisPoints),
             })
             .ToArray();
 

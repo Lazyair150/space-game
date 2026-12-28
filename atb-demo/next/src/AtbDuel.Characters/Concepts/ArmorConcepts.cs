@@ -123,11 +123,31 @@ public sealed record ArmorDefenseTotals(
 public static class ArmorComposition
 {
     public static ArmorDefenseTotals Evaluate(IReadOnlyList<ArmorEquipment>? equipped)
+        => Evaluate(equipped, basePhysicalArmor: 0, baseMagicArmor: 0, baseChannelResistanceBasisPoints: null);
+
+    /// <summary>
+    /// Recomputes effective defense from character-owned base values and the current
+    /// equipment composition. Base channel values are absolute resistance multipliers;
+    /// armor entries add their bonuses to those values.
+    /// </summary>
+    public static ArmorDefenseTotals Evaluate(
+        IReadOnlyList<ArmorEquipment>? equipped,
+        int basePhysicalArmor,
+        int baseMagicArmor,
+        IReadOnlyList<int>? baseChannelResistanceBasisPoints)
     {
-        var physical = 0;
-        var magic = 0;
-        var resistances = new int[DamageChannelRules.MaxChannelCount];
-        Array.Fill(resistances, DamageChannelRules.BaselineResistance);
+        if (basePhysicalArmor < 0)
+            throw new ArgumentOutOfRangeException(nameof(basePhysicalArmor), "Character physical armor cannot be negative.");
+        if (baseMagicArmor < 0)
+            throw new ArgumentOutOfRangeException(nameof(baseMagicArmor), "Character magic armor cannot be negative.");
+
+        var resistances = baseChannelResistanceBasisPoints?.ToArray()
+            ?? Enumerable.Repeat(DamageChannelRules.BaselineResistance, DamageChannelRules.MaxChannelCount).ToArray();
+        if (resistances.Length != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0))
+            throw new ArgumentException("Base channel resistance must contain one positive value for every damage channel.", nameof(baseChannelResistanceBasisPoints));
+
+        var physical = basePhysicalArmor;
+        var magic = baseMagicArmor;
 
         if (equipped is not null)
         {

@@ -74,4 +74,59 @@ public sealed class CharacterResourceProfileTests
         };
         Assert.Throws<ArgumentException>(() => overflow.Validate(role, DomainFixtures.Shapes, ["blade"]));
     }
+
+    [Fact]
+    public void Character_profile_owns_and_applies_base_defense_values()
+    {
+        var baseline = Enumerable.Repeat(10000, 7).ToArray();
+        baseline[(int)DamageChannel.Strike] = 12500;
+        var role = DomainFixtures.Role() with
+        {
+            PhysicalArmor = 4,
+            MagicArmor = 2,
+            ChannelResistanceBasisPoints = baseline,
+        };
+        var individualResistance = (int[])baseline.Clone();
+        individualResistance[(int)DamageChannel.Fire] = 15000;
+        var profile = CharacterInstanceProfile.FromDefinition(role) with
+        {
+            PhysicalArmor = 9,
+            MagicArmor = 3,
+            ChannelResistanceBasisPoints = individualResistance,
+        };
+
+        var validated = profile.Validate(role, DomainFixtures.Shapes, ["blade"]);
+        var effectiveRole = validated.ApplyTo(role);
+
+        Assert.Equal(9, effectiveRole.PhysicalArmor);
+        Assert.Equal(3, effectiveRole.MagicArmor);
+        Assert.Equal(12500, effectiveRole.ChannelResistanceBasisPoints![(int)DamageChannel.Strike]);
+        Assert.Equal(15000, effectiveRole.ChannelResistanceBasisPoints[(int)DamageChannel.Fire]);
+        Assert.Equal(12500, role.ChannelResistanceBasisPoints![(int)DamageChannel.Strike]);
+    }
+
+    [Fact]
+    public void Armor_composition_recomputes_base_defense_plus_current_equipment()
+    {
+        var baseResistance = Enumerable.Repeat(10000, 7).ToArray();
+        baseResistance[(int)DamageChannel.Strike] = 12000;
+        var empty = ArmorComposition.Evaluate([], 4, 2, baseResistance);
+        Assert.Equal(4, empty.PhysicalArmor);
+        Assert.Equal(2, empty.MagicArmor);
+        Assert.Equal(12000, empty.ChannelResistanceBasisPoints[(int)DamageChannel.Strike]);
+
+        var definition = new ArmorDefinition(
+            "armor-on-base", "Armor on base", 5, 0,
+            [new ChannelResistance(DamageChannel.Strike, 1000)]);
+        var armor = new ArmorInstance(new ArmorInstanceId("armor:on-base"), definition);
+        var equipped = ArmorComposition.Evaluate(
+            [new ArmorEquipment("armor-slot:1", armor)],
+            4, 2, baseResistance);
+        Assert.Equal(9, equipped.PhysicalArmor);
+        Assert.Equal(2, equipped.MagicArmor);
+        Assert.Equal(13000, equipped.ChannelResistanceBasisPoints[(int)DamageChannel.Strike]);
+        Assert.Equal(12000, baseResistance[(int)DamageChannel.Strike]);
+    }
+
+
 }

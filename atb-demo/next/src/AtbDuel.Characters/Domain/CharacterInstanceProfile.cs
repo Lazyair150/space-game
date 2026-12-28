@@ -13,7 +13,10 @@ public sealed record CharacterInstanceProfile(
     int SkillSlotCapacity,
     int PhysicalAttack,
     int MagicAttack,
-    CharacterResourceProfile? ResourceWorld)
+    CharacterResourceProfile? ResourceWorld,
+    int PhysicalArmor = 0,
+    int MagicArmor = 0,
+    IReadOnlyList<int>? ChannelResistanceBasisPoints = null)
 {
     public static CharacterInstanceProfile FromDefinition(RoleCoreDefinition definition)
     {
@@ -30,7 +33,10 @@ public sealed record CharacterInstanceProfile(
                 : new CharacterResourceProfile(
                     definition.World.Shape.Value,
                     definition.World.Liquid,
-                    definition.World.ResourceZoneInitialCapacity));
+                    definition.World.ResourceZoneInitialCapacity),
+            definition.PhysicalArmor,
+            definition.MagicArmor,
+            definition.ChannelResistanceBasisPoints?.ToArray());
     }
 
     public CharacterInstanceProfile Validate(
@@ -41,8 +47,12 @@ public sealed record CharacterInstanceProfile(
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(shapes);
         ArgumentNullException.ThrowIfNull(weaponCategoryIds);
-        if (MaxHp <= 0 || BaseTick <= 0 || PhysicalAttack < 0 || MagicAttack < 0 || SkillSlotCapacity < 0)
+        if (MaxHp <= 0 || BaseTick <= 0 || PhysicalAttack < 0 || MagicAttack < 0
+            || PhysicalArmor < 0 || MagicArmor < 0 || SkillSlotCapacity < 0)
             throw new ArgumentException("Character instance attributes contain an invalid combat value.");
+        if (ChannelResistanceBasisPoints is { } resistances
+            && (resistances.Count != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0)))
+            throw new ArgumentException("Character channel resistance values must contain one positive value for every damage channel.");
         if (WeaponCategories is null)
             throw new ArgumentException("Character instance weapon categories are required.");
         var categories = WeaponCategories
@@ -89,6 +99,7 @@ public sealed record CharacterInstanceProfile(
         return this with
         {
             WeaponCategories = Array.AsReadOnly(categories),
+            ChannelResistanceBasisPoints = ChannelResistanceBasisPoints?.ToArray(),
             ResourceWorld = ResourceWorld is null || ResourceWorld.JarStocks is null
                 ? ResourceWorld
                 : ResourceWorld with { JarStocks = Array.AsReadOnly(ResourceWorld.JarStocks.ToArray()) },
@@ -118,6 +129,9 @@ public sealed record CharacterInstanceProfile(
             SkillSlotCapacity = SkillSlotCapacity,
             PhysicalAttack = PhysicalAttack,
             MagicAttack = MagicAttack,
+            PhysicalArmor = PhysicalArmor,
+            MagicArmor = MagicArmor,
+            ChannelResistanceBasisPoints = ChannelResistanceBasisPoints?.ToArray(),
             World = world,
         };
     }

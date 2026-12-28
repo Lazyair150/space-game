@@ -378,7 +378,10 @@ public sealed record RoleCoreDefinition(
     RoleConstructDefaults? Defaults = null,
     int SkillSlotCapacity = 1,
     int PhysicalAttack = 0,
-    int MagicAttack = 0) : IConceptTemplate
+    int MagicAttack = 0,
+    int PhysicalArmor = 0,
+    int MagicArmor = 0,
+    IReadOnlyList<int>? ChannelResistanceBasisPoints = null) : IConceptTemplate
 {
     public ConceptKind Kind => ConceptKind.Character;
 

@@ -53,6 +53,15 @@ public static class ContentValidation
         if (role.SkillSlotCapacity < 0) errors.Add(new("role.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Role skill slot capacity cannot be negative."));
         if (role.PhysicalAttack < 0) errors.Add(new("role.physicalAttack.invalid", path + ".physicalAttack", "Physical attack baseline cannot be negative."));
         if (role.MagicAttack < 0) errors.Add(new("role.magicAttack.invalid", path + ".magicAttack", "Magic attack baseline cannot be negative."));
+        if (role.PhysicalArmor < 0) errors.Add(new("role.physicalArmor.invalid", path + ".physicalArmor", "Physical armor baseline cannot be negative."));
+        if (role.MagicArmor < 0) errors.Add(new("role.magicArmor.invalid", path + ".magicArmor", "Magic armor baseline cannot be negative."));
+        if (role.ChannelResistanceBasisPoints is { } channelResistance)
+        {
+            if (channelResistance.Count != DamageChannelRules.MaxChannelCount)
+                errors.Add(new("role.channelResistance.count", path + ".channelResistanceBasisPoints", "Role channel resistance must provide one value for every damage channel."));
+            if (channelResistance.Any(value => value <= 0))
+                errors.Add(new("role.channelResistance.invalid", path + ".channelResistanceBasisPoints", "Role channel resistance values must be positive."));
+        }
 
         if (role.WeaponCategories is null || role.WeaponCategories.Count == 0)
         {

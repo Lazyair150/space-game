@@ -187,7 +187,11 @@ public sealed partial class PreparationSession
             }
         }
 
-        var defense = ArmorComposition.Evaluate(equipped);
+        var defense = ArmorComposition.Evaluate(
+            equipped,
+            effectiveRole.PhysicalArmor,
+            effectiveRole.MagicArmor,
+            effectiveRole.ChannelResistanceBasisPoints);
         var channelSources = DamageChannelRules.All.Select(channel =>
         {
             var sources = equipped

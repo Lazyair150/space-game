@@ -30,8 +30,12 @@ public sealed record CharacterInstance(
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 48)
             throw new ArgumentException("Character name must contain 1 to 48 characters.", nameof(Name));
         if (Profile is { MaxHp: <= 0 } or { BaseTick: <= 0 } or { SkillSlotCapacity: < 0 }
-            or { PhysicalAttack: < 0 } or { MagicAttack: < 0 })
+            or { PhysicalAttack: < 0 } or { MagicAttack: < 0 }
+            or { PhysicalArmor: < 0 } or { MagicArmor: < 0 })
             throw new ArgumentException("Character instance profile contains invalid intrinsic values.", nameof(Profile));
+        if (Profile?.ChannelResistanceBasisPoints is { } resistances
+            && (resistances.Count != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0)))
+            throw new ArgumentException("Character instance channel resistance profile is invalid.", nameof(Profile));
         return this;
     }
 }

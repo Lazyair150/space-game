@@ -96,7 +96,11 @@ public sealed partial class AuthoritySession : IDisposable
 
             var id = new UnitId(unit.UnitId);
             var kernelSide = (KernelSide)(int)unit.Side;
-            var defense = ArmorComposition.Evaluate(unit.EquippedArmors);
+            var defense = ArmorComposition.Evaluate(
+                unit.EquippedArmors,
+                role.PhysicalArmor,
+                role.MagicArmor,
+                role.ChannelResistanceBasisPoints);
             _sides[id] = kernelSide;
             _weapons[id] = unit.Weapons;
             // 没有资源域属于合法单位形态：不会创建资源域，也不会生成
