@@ -51,11 +51,15 @@ internal sealed class BattlefieldLayout
                 throw new ArgumentException($"Unknown battlefield side '{position.Side}'.", nameof(positions));
             if (position.AdjacentPositionIds is null)
                 throw new ArgumentException($"Position '{position.Id}' must declare its adjacency list.", nameof(positions));
-            if (!_byId.TryAdd(position.Id, position))
-                throw new ArgumentException($"Duplicate battlefield position id '{position.Id}'.", nameof(positions));
-            if (!_byCell.TryAdd(position.Cell, position))
-                throw new ArgumentException($"Duplicate battlefield cell '{position.Cell}'.", nameof(positions));
-            copied.Add(position with { AdjacentPositionIds = Array.AsReadOnly(position.AdjacentPositionIds.ToArray()) });
+            var frozenPosition = position with
+            {
+                AdjacentPositionIds = Array.AsReadOnly(position.AdjacentPositionIds.ToArray()),
+            };
+            if (!_byId.TryAdd(frozenPosition.Id, frozenPosition))
+                throw new ArgumentException($"Duplicate battlefield position id '{frozenPosition.Id}'.", nameof(positions));
+            if (!_byCell.TryAdd(frozenPosition.Cell, frozenPosition))
+                throw new ArgumentException($"Duplicate battlefield cell '{frozenPosition.Cell}'.", nameof(positions));
+            copied.Add(frozenPosition);
         }
 
         foreach (var position in copied)
@@ -139,7 +143,11 @@ internal sealed class BattlefieldLayout
     public bool IsHomeCell(KernelSide side, int cell) => _homeByCell[side].ContainsKey(cell);
 
     public bool AreAdjacent(BattlefieldPosition from, BattlefieldPosition to)
-        => from.AdjacentPositionIds.Contains(to.Id, StringComparer.Ordinal);
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        return AreAdjacent(from.Id, to.Id);
+    }
 
     public bool AreAdjacent(string fromPositionId, string toPositionId)
     {
@@ -148,7 +156,13 @@ internal sealed class BattlefieldLayout
         return from.AdjacentPositionIds.Contains(toPositionId, StringComparer.Ordinal);
     }
 
-    public bool HasAdjacentPositions(BattlefieldPosition position) => position.AdjacentPositionIds.Count > 0;
+    public bool HasAdjacentPositions(BattlefieldPosition position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        var canonical = FindPosition(position.Id)
+            ?? throw new ArgumentException($"Unknown battlefield position '{position.Id}'.", nameof(position));
+        return canonical.AdjacentPositionIds.Count > 0;
+    }
 
     public int Distance(BattlefieldPosition from, BattlefieldPosition to) => _distances[(from.Id, to.Id)];
 

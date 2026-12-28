@@ -252,6 +252,37 @@ public sealed class EnvironmentBattlefieldTests
         Assert.True(front.Accepted);
     }
     [Fact]
+    public void Layout_indexes_and_position_queries_share_the_frozen_position_nodes()
+    {
+        var leftAdjacency = new List<string> { "R" };
+        var rightAdjacency = new List<string> { "L" };
+        var left = new BattlefieldPosition("L", KernelSide.Player0, 1, 10, leftAdjacency);
+        var right = new BattlefieldPosition("R", KernelSide.Player1, 1, 20, rightAdjacency);
+        var layout = new BattlefieldLayout(
+            "frozen-position-indexes",
+            [left, right],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["L"],
+                [KernelSide.Player1] = ["R"],
+            });
+
+        leftAdjacency.Clear();
+        rightAdjacency.Clear();
+
+        var indexedLeft = layout.FindPosition("L")!;
+        var indexedRight = layout.FindByCell(20)!;
+        Assert.Same(layout.Positions[0], indexedLeft);
+        Assert.Same(layout.Positions[1], indexedRight);
+        Assert.Same(indexedLeft, layout.HomePositions(KernelSide.Player0)[0]);
+        Assert.Same(indexedRight, layout.HomePositions(KernelSide.Player1)[0]);
+        Assert.True(layout.AreAdjacent("L", "R"));
+        Assert.True(layout.AreAdjacent(left, right));
+        Assert.True(layout.HasAdjacentPositions(left));
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)indexedLeft.AdjacentPositionIds)[0] = "missing");
+    }
+
+    [Fact]
     public void Distance_operator_is_frozen_and_signature_covers_every_direction()
     {
         var currentDistance = 10;
@@ -274,7 +305,8 @@ public sealed class EnvironmentBattlefieldTests
                 [KernelSide.Player0] = ["L"],
                 [KernelSide.Player1] = ["R"],
             },
-            (from, to) => from.Id == "L" && to.Id == "R" ? 3 : 7);
+            (from, to) => from.Id == "L" && to.Id == "R" ? 3 :
+                          from.Id == "R" && to.Id == "L" ? 7 : 0);
         var reverseChanged = new BattlefieldLayout(
             "directional-signature",
             [
@@ -286,7 +318,8 @@ public sealed class EnvironmentBattlefieldTests
                 [KernelSide.Player0] = ["L"],
                 [KernelSide.Player1] = ["R"],
             },
-            (from, to) => from.Id == "L" && to.Id == "R" ? 3 : 8);
+            (from, to) => from.Id == "L" && to.Id == "R" ? 3 :
+                          from.Id == "R" && to.Id == "L" ? 8 : 0);
 
         Assert.Equal(3, forward.Distance("L", "R"));
         Assert.Equal(7, forward.Distance("R", "L"));

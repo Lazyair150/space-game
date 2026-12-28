@@ -777,3 +777,19 @@
 - BattlefieldDefinition 与 BattlefieldLayout 均改为构造时物化全部有序位置对（包含自身）的距离矩阵。概念查询、Kernel Distance、TraceLine 和 Signature 统一读取矩阵。Kernel 签名现在记录全部有序距离；保留既有方向性，不额外强制距离对称或非负。
 - 新增 Battlefield_definition_materializes_distance_operator_results_at_creation、Battlefield_definition_preserves_directional_distance_values、Distance_operator_is_frozen_and_signature_covers_every_direction 三项回归测试。
 - 测试尚未实际运行；当前环境没有 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+
+
+## 第五十一轮：统一 Kernel 战场位置索引与冻结节点身份
+
+- 重新 fetch 分支 ref，确认审查起点 HEAD 为 248bd0af02ae324b07f8e510df66fb5b380a2381。
+- 检查 Kernel BattlefieldLayout 的 Positions、ID/Cell 索引、Home 索引及邻接查询，发现构造时索引仍保存调用方原始位置 record，而公开 Positions 才使用冻结副本；来源邻接列表被修改后，FindPosition/FindByCell/HomePositions 可能返回可变节点，与 Positions 视图分离。
+- 修复为先冻结每个位置节点，再将同一实例写入 ID、Cell、Positions；Home 索引从规范 ID 索引构建。接收外部 BattlefieldPosition 的邻接查询也改为按 ID 回查规范节点。
+- 新增 Layout_indexes_and_position_queries_share_the_frozen_position_nodes，覆盖来源邻接列表修改、ID/Cell/Home/Positions 节点身份一致、邻接查询稳定和公开集合只读。
+- 校正 Distance_operator_is_frozen_and_signature_covers_every_direction 中两组距离委托：现在仅反向距离从 7 变为 8，正向距离保持 3，同位置距离保持 0。
+- 概念层 BattlefieldDefinition 已先冻结位置再构建全部索引；Authority 编译器消费其冻结距离，不需要改动。未发现 Kernel 其他位置索引或 Home 顺序的独立别名问题。
+
+### 验证状态
+
+- 已完成生产代码、回归测试与跨层构造链路的静态检查。
+- 当前环境没有可用 .NET SDK；未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
+- 本轮唯一提交；提交后 HEAD 以分支当前值为准。

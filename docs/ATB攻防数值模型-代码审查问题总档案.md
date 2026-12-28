@@ -298,3 +298,15 @@
 - **验证状态：** 已静态检查概念构造、Authority 编译适配、Kernel 距离查询、TraceLine 和 BuildSignature 全部改为读取冻结矩阵；当前环境无 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮代码、测试和档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
 - **遗留风险：** 距离委托只在创建时执行一次，但其本身若依赖非确定性外部输入，构造结果仍可能因创建时环境而异；该差异现在会被 Kernel 完整距离签名捕获。距离矩阵占用 O(n²) 内存，适用于当前小规模战场位置模型；若未来战场规模显著扩大，应另行评估稀疏距离模型，但不能恢复运行时可变委托。
+
+
+### 第五十一轮：统一 Kernel 战场位置索引与冻结节点身份
+
+- **审查范围：** Kernel BattlefieldLayout 构造、Positions、_byId / _byCell、Home 索引、邻接查询；并复核概念层 BattlefieldDefinition 的规范节点构造方式。
+- **发现：** Kernel 构造函数先把调用方传入的原始 BattlefieldPosition 放入 _byId 与 _byCell，随后才创建带只读邻接集合的副本并放入 Positions。因此 FindPosition、FindByCell、HomePositions 返回的并非公开 Positions 中的冻结节点；调用方保留原始邻接 List 并在创建后修改时，索引查询和按 ID 查询的邻接行为可能漂移，而 Positions 视图保持旧值。另有两个接收 BattlefieldPosition 的邻接方法直接读取调用方传入对象的邻接集合，绕开布局自身的规范节点。
+- **根因：** Kernel 复制了位置节点，却没有把内部索引迁移到复制后的节点；部分查询 API 信任外部传入的 record，而不是以位置 ID 回到布局所有的规范节点。
+- **修复：** 构造每个位置时先复制并只读化邻接列表，再将同一个冻结节点写入 _byId、_byCell 和 Positions 的构造集合。Home 索引继续从 _byId 取值，因此现在也共享同一节点身份。AreAdjacent(BattlefieldPosition, BattlefieldPosition) 与 HasAdjacentPositions(BattlefieldPosition) 改为按 ID 查询布局内规范节点，避免外部对象绕过冻结拓扑。
+- **回归测试：** Layout_indexes_and_position_queries_share_the_frozen_position_nodes（EnvironmentBattlefieldTests.cs）在布局创建后清空来源邻接 List，验证 ID/Cell/Home/Positions 返回同一节点实例、邻接关系仍稳定、外部节点参数不会绕过冻结拓扑，且公开邻接集合不可写。同步校正 Distance_operator_is_frozen_and_signature_covers_every_direction 的距离委托，使两个布局仅在反向距离值上不同，避免同位置距离也变化造成测试描述不精确。
+- **验证状态：** 已静态核对构造、索引、Home、邻接查询与新增测试；当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
+- **提交：** 本轮代码、测试与档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
+- **遗留风险：** Kernel 与概念层距离矩阵仍为 O(n²)；目前战场位置规模较小，暂不扩展稀疏模型。除本轮发现的索引节点别名外，本轮所审查的 Authority 编译适配继续使用概念层冻结距离值，未发现额外集合别名。
