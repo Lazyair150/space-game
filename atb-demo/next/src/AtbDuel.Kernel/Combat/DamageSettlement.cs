@@ -121,7 +121,7 @@ internal static class DamagePacketComposer
         var baseDamage = 0;
         foreach (var component in panel)
         {
-            baseDamage += component.Amount;
+            baseDamage = checked(baseDamage + component.Amount);
         }
 
         if (baseDamage <= 0 || segmentMultiplierBasisPoints <= 0)
@@ -132,7 +132,9 @@ internal static class DamagePacketComposer
         var stat = profile.AttackKind == CombatWeaponKind.Magic
             ? attack.MagicAttack
             : attack.PhysicalAttack;
-        var totalFixed = baseDamage * Scale + (long)profile.AttributeCoefficientBasisPoints * stat;
+        var totalFixed = checked(
+            checked((long)baseDamage * Scale)
+            + checked((long)profile.AttributeCoefficientBasisPoints * stat));
         if (totalFixed < 0)
         {
             totalFixed = 0;
@@ -147,8 +149,8 @@ internal static class DamagePacketComposer
             }
 
             // T = B + k*P/M; distribute T by panel ratio, then apply this segment's multiplier.
-            var raw = FixedRound.Div(totalFixed * component.Amount, baseDamage);
-            raw = FixedRound.Div(raw * segmentMultiplierBasisPoints, Scale);
+            var raw = FixedRound.Div(checked(totalFixed * component.Amount), baseDamage);
+            raw = FixedRound.Div(checked(raw * segmentMultiplierBasisPoints), Scale);
             components.Add(new DamagePacketComponent(component.Channel, raw));
         }
 
@@ -169,7 +171,7 @@ internal static class DamagePacketComposer
         foreach (var effect in effects)
         {
             var scaledFixed = FixedRound.Div(
-                (long)Math.Abs(effect.Amount) * Scale * segmentMultiplierBasisPoints,
+                checked(checked(Math.Abs((long)effect.Amount) * Scale) * segmentMultiplierBasisPoints),
                 Scale);
             if (effect.Amount < 0)
             {
@@ -254,12 +256,21 @@ internal static class FixedRound
             throw new ArgumentOutOfRangeException(nameof(denominator), "Denominator must be positive.");
         }
 
-        if (numerator >= 0)
+        // Divide before rounding so intermediate addition/negation cannot overflow.
+        var quotient = numerator / denominator;
+        var remainder = numerator % denominator;
+        if (remainder == 0)
         {
-            return (numerator + denominator / 2) / denominator;
+            return quotient;
         }
 
-        return -((-numerator + denominator / 2) / denominator);
+        var threshold = denominator / 2 + denominator % 2;
+        if (Math.Abs(remainder) < threshold)
+        {
+            return quotient;
+        }
+
+        return remainder > 0 ? checked(quotient + 1) : checked(quotient - 1);
     }
 
     public static int ToInt(long fixedValue) => checked((int)Div(fixedValue, CombatChannelRules.Scale));
@@ -297,7 +308,7 @@ internal static class DamageSettlement
             if (component.Channel is null)
             {
                 // Direct true damage: no armor, no k_c, always counts as broke.
-                hpLoss += rawFixed;
+                hpLoss = checked(hpLoss + rawFixed);
                 outcomes.Add(new ChannelSettlementOutcome(
                     null, null, rawFixed, rawFixed, 0, rawFixed, true, true));
                 continue;
@@ -306,23 +317,23 @@ internal static class DamageSettlement
             var channel = component.Channel.Value;
             var layer = CombatChannelRules.LayerOf(channel);
             var factorBasisPoints = ResistanceAt(defense, channel);
-            var consumeFixed = FixedRound.Div(rawFixed * Scale, factorBasisPoints);
+            var consumeFixed = FixedRound.Div(checked(rawFixed * Scale), factorBasisPoints);
             long spent;
             if (layer == ArmorLayerKind.Physical)
             {
                 spent = Math.Min(consumeFixed, physicalRemaining);
                 physicalRemaining -= spent;
-                physicalSpent += spent;
+                physicalSpent = checked(physicalSpent + spent);
             }
             else
             {
                 spent = Math.Min(consumeFixed, magicRemaining);
                 magicRemaining -= spent;
-                magicSpent += spent;
+                magicSpent = checked(magicSpent + spent);
             }
 
-            var overflow = consumeFixed - spent;
-            hpLoss += overflow;
+            var overflow = checked(consumeFixed - spent);
+            hpLoss = checked(hpLoss + overflow);
             outcomes.Add(new ChannelSettlementOutcome(
                 channel, layer, rawFixed, consumeFixed, spent, overflow, overflow > 0, false));
         }
@@ -350,7 +361,7 @@ internal static class DamageSettlement
             var layer = component.Channel is CombatChannel channel
                 ? CombatChannelRules.LayerOf(channel)
                 : (ArmorLayerKind?)null;
-            hpLoss += component.RawDamageFixed;
+            hpLoss = checked(hpLoss + component.RawDamageFixed);
             outcomes.Add(new ChannelSettlementOutcome(
                 component.Channel,
                 layer,

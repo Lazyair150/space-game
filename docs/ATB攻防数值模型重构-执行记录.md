@@ -357,3 +357,18 @@
 
 - 已完成源码静态追踪与测试用例编写；没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
 - 未等待 GitHub Actions / CI；本轮不宣称测试通过。
+
+
+## 第二十一轮：固定点伤害运算的溢出安全
+
+- 检查 `DamagePacketComposer` 与 `DamageSettlement`，发现多处 `long` 乘法/累加未使用 checked：属性系数缩放、面板比例分配、段倍率、抗性换算、HP 溢出汇总、护甲消耗汇总。超出范围时默认 unchecked 回绕可能制造负数或错误结算。
+- 修复为显式 checked 运算；超出 `long` 表示范围时明确抛出 `OverflowException`，不允许静默回绕成错误伤害。面板基础值累加也改为 checked，避免 int 溢出。
+- `ComposeEffects` 原先对 `int.MinValue` 调用 `Math.Abs(int)` 会直接溢出；改为先提升至 long 再取绝对值，并对后续固定点乘法执行 checked。
+- `FixedRound.Div` 原先通过加半分母和对负数取反实现对称舍入，遇到 long 边界会在中间步骤溢出。改为商/余数舍入，避免中间加法或取负。
+- 新增边界测试：FixedRound 极值、超大原始伤害的标准/直扣 HP 结算、int.MinValue 治疗输入、面板累加溢出。
+- 本轮选择显式失败而非静默饱和或截断；内容上限策略仍应在内容验证层进一步收敛。正常范围内的伤害公式和舍入规则不变。
+
+### 验证状态
+
+- 完成源码静态审查、运算保护和回归测试编写；当前环境没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
+- 未等待 CI；不宣称测试通过。

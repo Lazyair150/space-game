@@ -8,6 +8,36 @@ public sealed class DamageSettlementTests
         Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray();
 
     [Fact]
+    public void Fixed_round_div_handles_long_boundaries_without_intermediate_overflow()
+    {
+        Assert.Equal(long.MinValue, FixedRound.Div(long.MinValue, 1));
+        Assert.Equal(-4611686018427387904L, FixedRound.Div(long.MinValue, 2));
+        Assert.Equal(1L, FixedRound.Div(long.MaxValue, long.MaxValue));
+        Assert.Equal(-1L, FixedRound.Div(long.MinValue, long.MaxValue));
+        Assert.Equal(2L, FixedRound.Div(3, 2));
+        Assert.Equal(-2L, FixedRound.Div(-3, 2));
+    }
+
+    [Fact]
+    public void Damage_composition_and_settlement_fail_explicitly_on_fixed_point_overflow()
+    {
+        var hugePacket = new DamagePacket(
+            [new DamagePacketComponent(CombatChannel.Strike, long.MaxValue)], healing: 0);
+        Assert.Throws<OverflowException>(() => DamageSettlement.Resolve(hugePacket, Defense(0, 0)));
+        var directOverflowPacket = new DamagePacket(
+            [new DamagePacketComponent(null, long.MaxValue), new DamagePacketComponent(null, 1)], healing: 0);
+        Assert.Throws<OverflowException>(() => DamageSettlement.ResolveDirectHp(directOverflowPacket));
+        Assert.Throws<OverflowException>(() => DamagePacketComposer.ComposeEffects(
+            [new SkillEffectSpec(null, int.MinValue)]));
+        var overflowPanel = new AttackDamageProfile(
+            [new WeaponPanelComponent(CombatChannel.Strike, int.MaxValue),
+             new WeaponPanelComponent(CombatChannel.Slash, int.MaxValue)],
+            CombatWeaponKind.Physical, 0);
+        Assert.Throws<OverflowException>(() => DamagePacketComposer.ComposeAttack(
+            overflowPanel, new CombatantAttack(0, 0)));
+    }
+
+    [Fact]
     public void Legacy_damage_detail_is_not_an_aggregate_and_structured_outcomes_keep_exact_fixed_point_values()
     {
         var packet = new DamagePacket(
