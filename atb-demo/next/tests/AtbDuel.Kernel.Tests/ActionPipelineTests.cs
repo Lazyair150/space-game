@@ -503,6 +503,33 @@ public sealed class ActionPipelineTests
     }
 
     [Fact]
+    public void Multi_hit_weapon_captures_fresh_defense_after_each_segment_submission()
+    {
+        var twoHit = new WeaponProfile("two-hit", "blade", 0, TargetMode.Single, 2, 5, 1);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, currentWeapon: twoHit),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20, physicalArmor: 7),
+        ]);
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack, Id(2)));
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        Assert.Equal(2, Assert.Single(preview.Steps).Effects.Count);
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        var target = match.State.Battle.Find(Id(2))!;
+        Assert.Equal(0, target.PhysicalArmor);
+        Assert.Equal(17, target.Hp);
+
+        var damages = match.Events.Select(entry => entry.Event).OfType<DamageDealt>().ToArray();
+        Assert.Equal(2, damages.Length);
+        Assert.Equal([0, 3], damages.Select(damage => damage.Amount).ToArray());
+        Assert.Equal([20, 20], damages.Select(damage => damage.BeforeHp).ToArray());
+        Assert.Equal([20, 17], damages.Select(damage => damage.AfterHp).ToArray());
+    }
+
+    [Fact]
     public void Multi_hit_random_attack_repeats_living_target_then_reassigns_after_death()
     {
         var randomMulti = new WeaponProfile(
