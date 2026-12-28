@@ -281,8 +281,13 @@ internal sealed class ActionContext
     private void CommitDamageSettlement(UnitState source, UnitState target, DamageSettlementResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        var physicalSpent = Math.Min(result.PhysicalArmorSpentRounded, target.PhysicalArmor);
-        var magicSpent = Math.Min(result.MagicArmorSpentRounded, target.MagicArmor);
+        var physicalSpent = result.PhysicalArmorSpentRounded;
+        var magicSpent = result.MagicArmorSpentRounded;
+        if (physicalSpent > target.PhysicalArmor || magicSpent > target.MagicArmor)
+        {
+            throw new InvalidOperationException("Damage settlement attempted to spend more armor than the captured target defense contains.");
+        }
+
         var hpLoss = Math.Min(result.HpLossRounded, target.Hp);
         var hadDamageChannel = result.Outcomes.Count > 0;
 

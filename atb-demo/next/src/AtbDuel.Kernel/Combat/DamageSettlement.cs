@@ -67,9 +67,23 @@ internal sealed record TargetDefenseState
     public TargetDefenseState(int physicalArmor, int magicArmor, IEnumerable<int> resistanceBasisPoints)
     {
         ArgumentNullException.ThrowIfNull(resistanceBasisPoints);
+        if (physicalArmor is < 0 or > 1_000_000)
+            throw new ArgumentOutOfRangeException(nameof(physicalArmor), "Physical armor must be within 0..1,000,000.");
+        if (magicArmor is < 0 or > 1_000_000)
+            throw new ArgumentOutOfRangeException(nameof(magicArmor), "Magic armor must be within 0..1,000,000.");
+
+        var resistances = resistanceBasisPoints.ToArray();
+        if (resistances.Length != CombatChannelRules.ChannelCount
+            || resistances.Any(value => value is < 1 or > 1_000_000))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(resistanceBasisPoints),
+                $"Exactly {CombatChannelRules.ChannelCount} resistance values in 1..1,000,000 are required.");
+        }
+
         PhysicalArmor = physicalArmor;
         MagicArmor = magicArmor;
-        ResistanceBasisPoints = Array.AsReadOnly(resistanceBasisPoints.ToArray());
+        ResistanceBasisPoints = Array.AsReadOnly(resistances);
     }
 
     public int PhysicalArmor { get; }
@@ -93,7 +107,19 @@ internal sealed record DamagePacket
     public DamagePacket(IEnumerable<DamagePacketComponent> components, int healing)
     {
         ArgumentNullException.ThrowIfNull(components);
-        Components = Array.AsReadOnly(components.ToArray());
+        if (healing < 0)
+            throw new ArgumentOutOfRangeException(nameof(healing), "Healing cannot be negative.");
+
+        var copied = components.ToArray();
+        if (copied.Any(component => component is null
+            || component.RawDamageFixed < 0
+            || (component.Channel is CombatChannel channel
+                && !Enum.IsDefined(typeof(CombatChannel), channel))))
+        {
+            throw new ArgumentOutOfRangeException(nameof(components), "Damage packet components must use a valid channel and non-negative fixed-point damage.");
+        }
+
+        Components = Array.AsReadOnly(copied);
         Healing = healing;
     }
 
@@ -211,11 +237,84 @@ internal sealed record DamageSettlementResult
         int healing)
     {
         ArgumentNullException.ThrowIfNull(outcomes);
-        Outcomes = Array.AsReadOnly(outcomes.ToArray());
+        var copied = outcomes.ToArray();
+        Validate(copied, physicalArmorSpentFixed, magicArmorSpentFixed, hpLossFixed, healing);
+        Outcomes = Array.AsReadOnly(copied);
         PhysicalArmorSpentFixed = physicalArmorSpentFixed;
         MagicArmorSpentFixed = magicArmorSpentFixed;
         HpLossFixed = hpLossFixed;
         Healing = healing;
+    }
+
+    private static void Validate(
+        IReadOnlyList<ChannelSettlementOutcome> outcomes,
+        long physicalArmorSpentFixed,
+        long magicArmorSpentFixed,
+        long hpLossFixed,
+        int healing)
+    {
+        if (physicalArmorSpentFixed < 0 || magicArmorSpentFixed < 0 || hpLossFixed < 0 || healing < 0)
+            throw new ArgumentOutOfRangeException(nameof(outcomes), "Settlement totals cannot be negative.");
+
+        long physicalTotal = 0;
+        long magicTotal = 0;
+        long hpTotal = 0;
+        foreach (var outcome in outcomes)
+        {
+            if (outcome is null
+                || outcome.RawDamageFixed < 0
+                || outcome.ConsumeFixed < 0
+                || outcome.ArmorSpentFixed < 0
+                || outcome.OverflowFixed < 0)
+                throw new ArgumentOutOfRangeException(nameof(outcomes), "Channel settlement values cannot be negative.");
+
+            if (outcome.Channel is null)
+            {
+                if (outcome.Layer is not null
+                    || !outcome.BypassedArmor
+                    || !outcome.BrokeArmor
+                    || outcome.ConsumeFixed != outcome.RawDamageFixed
+                    || outcome.ArmorSpentFixed != 0
+                    || outcome.OverflowFixed != outcome.RawDamageFixed)
+                    throw new ArgumentException("Direct damage outcomes must bypass armor and send all raw damage to HP.", nameof(outcomes));
+            }
+            else
+            {
+                if (!Enum.IsDefined(typeof(CombatChannel), outcome.Channel.Value)
+                    || outcome.Layer != CombatChannelRules.LayerOf(outcome.Channel.Value))
+                    throw new ArgumentException("Damage outcome channel and armor layer do not match.", nameof(outcomes));
+
+                if (outcome.BypassedArmor)
+                {
+                    if (!outcome.BrokeArmor
+                        || outcome.ConsumeFixed != outcome.RawDamageFixed
+                        || outcome.ArmorSpentFixed != 0
+                        || outcome.OverflowFixed != outcome.RawDamageFixed)
+                        throw new ArgumentException("Bypassed outcomes must send all raw damage to HP without spending armor.", nameof(outcomes));
+                }
+                else
+                {
+                    if (checked(outcome.ArmorSpentFixed + outcome.OverflowFixed) != outcome.ConsumeFixed
+                        || outcome.BrokeArmor != (outcome.OverflowFixed > 0))
+                        throw new ArgumentException("Armor spend, overflow, and break marker are inconsistent.", nameof(outcomes));
+                }
+
+                if (!outcome.BypassedArmor)
+                {
+                    if (outcome.Layer == ArmorLayerKind.Physical)
+                        physicalTotal = checked(physicalTotal + outcome.ArmorSpentFixed);
+                    else
+                        magicTotal = checked(magicTotal + outcome.ArmorSpentFixed);
+                }
+            }
+
+            hpTotal = checked(hpTotal + outcome.OverflowFixed);
+        }
+
+        if (physicalTotal != physicalArmorSpentFixed
+            || magicTotal != magicArmorSpentFixed
+            || hpTotal != hpLossFixed)
+            throw new ArgumentException("Settlement totals must equal the sum of their channel outcomes.", nameof(outcomes));
     }
 
     public IReadOnlyList<ChannelSettlementOutcome> Outcomes { get; }

@@ -427,3 +427,19 @@
 
 - 已完成静态调用链审查、边界修复与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+
+## 第二十六轮：防御快照与自定义结算结果的边界校验
+
+- 检查可注入的 IDamageSettlementPolicy 与 ActionContext 提交边界后发现：TargetDefenseState 只做集合复制，没有验证甲池、抗性数组长度和值域；DamagePacket 也允许负固定点伤害或负治疗。更重要的是，DamageSettlementResult 的构造函数允许通道结果与总计不一致，提交阶段再用 Math.Min 静默截断自定义策略给出的超额甲池消耗，可能造成状态写入与 DamageDealt 结构化快照不一致。
+- TargetDefenseState 现在要求物理/法术甲池位于 0..1,000,000，抗性必须恰好7项且每项位于1..1,000,000；仍然执行防御性复制。
+- DamagePacket 拒绝负固定点伤害、非法通道和负治疗，避免非法数据进入策略。
+- DamageSettlementResult 构造时校验每个通道的非负数值、通道与甲层映射、真伤/绕甲语义、甲池消耗与溢出关系、破甲标记，以及物理甲/法术甲/HP 固定点总计必须分别等于逐通道结果汇总。
+- CommitDamageSettlement 不再静默 Math.Min 截断甲池消耗；若策略结果要求消耗超过目标当前甲池，明确抛出 InvalidOperationException，避免状态与结构化事件快照表达不同事实。HP 溢出仍允许超过剩余 HP，因为其语义是理论溢出，实际扣血按当前 HP 截断。
+- 新增 DamageSettlementTests，覆盖非法伤害包/防御快照、结果总计不一致、甲层错误、通道内部数值关系错误，以及合法结果仍可构造。
+- 不改变默认 ArmorAbsorption 与 DirectHp 策略的正常计算公式、固定点舍入、HP 截断、事件格式或 Replay digest。
+
+### 验证状态
+
+- 已完成源码静态审查、输入/结果边界校验和回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。

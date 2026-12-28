@@ -111,6 +111,62 @@ public sealed class DamageSettlementTests
         Assert.Same(damage.Outcomes, damage.Describe().Public.DamageOutcomes);
     }
 
+    [Fact]
+    public void Damage_packet_and_defense_snapshot_reject_invalid_numeric_inputs()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DamagePacket(
+            [new DamagePacketComponent(CombatChannel.Strike, -1)], healing: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DamagePacket([], healing: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TargetDefenseState(-1, 0, BaselineResistance));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TargetDefenseState(0, 1_000_001, BaselineResistance));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TargetDefenseState(0, 0, [10000]));
+        var invalidResistance = (int[])BaselineResistance.Clone();
+        invalidResistance[(int)CombatChannel.Fire] = 0;
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TargetDefenseState(0, 0, invalidResistance));
+    }
+
+    [Fact]
+    public void Settlement_result_rejects_inconsistent_channel_totals_and_outcomes()
+    {
+        var outcome = new ChannelSettlementOutcome(
+            CombatChannel.Strike,
+            ArmorLayerKind.Physical,
+            RawDamageFixed: 5L * CombatChannelRules.Scale,
+            ConsumeFixed: 5L * CombatChannelRules.Scale,
+            ArmorSpentFixed: 2L * CombatChannelRules.Scale,
+            OverflowFixed: 3L * CombatChannelRules.Scale,
+            BrokeArmor: true,
+            BypassedArmor: false);
+
+        Assert.Throws<ArgumentException>(() => new DamageSettlementResult(
+            [outcome],
+            physicalArmorSpentFixed: 0,
+            magicArmorSpentFixed: 0,
+            hpLossFixed: 3L * CombatChannelRules.Scale,
+            healing: 0));
+        Assert.Throws<ArgumentException>(() => new DamageSettlementResult(
+            [outcome with { Layer = ArmorLayerKind.Magic }],
+            physicalArmorSpentFixed: 2L * CombatChannelRules.Scale,
+            magicArmorSpentFixed: 0,
+            hpLossFixed: 3L * CombatChannelRules.Scale,
+            healing: 0));
+        Assert.Throws<ArgumentException>(() => new DamageSettlementResult(
+            [outcome with { ArmorSpentFixed = 6L * CombatChannelRules.Scale }],
+            physicalArmorSpentFixed: 6L * CombatChannelRules.Scale,
+            magicArmorSpentFixed: 0,
+            hpLossFixed: 3L * CombatChannelRules.Scale,
+            healing: 0));
+
+        var valid = new DamageSettlementResult(
+            [outcome],
+            physicalArmorSpentFixed: 2L * CombatChannelRules.Scale,
+            magicArmorSpentFixed: 0,
+            hpLossFixed: 3L * CombatChannelRules.Scale,
+            healing: 0);
+        Assert.Equal(2, valid.PhysicalArmorSpentRounded);
+        Assert.Equal(3, valid.HpLossRounded);
+    }
+
     private static TargetDefenseState Defense(int physical, int magic, params (CombatChannel Channel, int BasisPoints)[] resistances)
     {
         var values = (int[])BaselineResistance.Clone();
