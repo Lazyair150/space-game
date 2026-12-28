@@ -76,6 +76,47 @@ public sealed class CharacterResourceProfileTests
     }
 
     [Fact]
+    public void Character_instance_validation_freezes_all_nested_profile_collections()
+    {
+        var role = DomainFixtures.Role(capacity: 8);
+        var weaponCategories = new List<string> { "blade" };
+        var resistances = Enumerable.Repeat(10000, DamageChannelRules.MaxChannelCount).ToList();
+        var jarStocks = new List<CharacterJarStock>
+        {
+            new("wood", LiquidKind.Yin, 2),
+        };
+        var character = new CharacterInstance(
+            new CharacterInstanceId("character:snapshot"),
+            role.Id,
+            "Snapshot",
+            CharacterInstanceProfile.FromDefinition(role) with
+            {
+                WeaponCategories = weaponCategories,
+                ChannelResistanceBasisPoints = resistances,
+                ResourceWorld = new CharacterResourceProfile("wood", LiquidKind.Yin, 8, jarStocks),
+            });
+
+        var validated = character.Validate();
+
+        weaponCategories[0] = "changed";
+        weaponCategories.Add("blade");
+        resistances[0] = 25000;
+        jarStocks[0] = new CharacterJarStock("fire", LiquidKind.Yang, 7);
+        jarStocks.Add(new CharacterJarStock("water", LiquidKind.Empty, 1));
+
+        Assert.Equal(["blade"], validated.Profile!.WeaponCategories);
+        Assert.Equal(10000, validated.Profile.ChannelResistanceBasisPoints![0]);
+        Assert.Equal([new CharacterJarStock("wood", LiquidKind.Yin, 2)], validated.Profile.ResourceWorld!.JarStocks);
+        Assert.NotSame(character, validated);
+        Assert.NotSame(character.Profile, validated.Profile);
+        Assert.True(((IList<string>)validated.Profile.WeaponCategories).IsReadOnly);
+        Assert.True(((IList<int>)validated.Profile.ChannelResistanceBasisPoints).IsReadOnly);
+        Assert.True(((IList<CharacterJarStock>)validated.Profile.ResourceWorld.JarStocks!).IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)validated.Profile.WeaponCategories)[0] = "changed");
+        Assert.Throws<NotSupportedException>(() => ((IList<CharacterJarStock>)validated.Profile.ResourceWorld.JarStocks!)[0] = new("fire", LiquidKind.Yang, 1));
+    }
+
+    [Fact]
     public void Character_profile_owns_and_applies_base_defense_values()
     {
         var baseline = Enumerable.Repeat(10000, 7).ToArray();

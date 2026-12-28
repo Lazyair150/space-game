@@ -29,13 +29,34 @@ public sealed record CharacterInstance(
             throw new ArgumentException("Character role definition identity is required.", nameof(RoleDefinitionId));
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 48)
             throw new ArgumentException("Character name must contain 1 to 48 characters.", nameof(Name));
-        if (Profile is { MaxHp: <= 0 } or { BaseTick: <= 0 } or { SkillSlotCapacity: < 0 }
-            or { PhysicalAttack: < 0 } or { MagicAttack: < 0 }
-            or { PhysicalArmor: < 0 } or { MagicArmor: < 0 })
+        if (Profile is not { } profile)
+            return this;
+
+        if (profile.MaxHp <= 0 || profile.BaseTick <= 0 || profile.SkillSlotCapacity < 0
+            || profile.PhysicalAttack < 0 || profile.MagicAttack < 0
+            || profile.PhysicalArmor < 0 || profile.MagicArmor < 0)
             throw new ArgumentException("Character instance profile contains invalid intrinsic values.", nameof(Profile));
-        if (Profile?.ChannelResistanceBasisPoints is { } resistances
+        if (profile.WeaponCategories is null)
+            throw new ArgumentException("Character instance weapon categories are required.", nameof(Profile));
+        if (profile.ChannelResistanceBasisPoints is { } resistances
             && (resistances.Count != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0)))
             throw new ArgumentException("Character instance channel resistance profile is invalid.", nameof(Profile));
-        return this;
+
+        // CharacterInstance is a persistence/domain boundary in its own right.
+        // Do not assume callers have passed through the context-aware profile validator.
+        var frozenProfile = profile with
+        {
+            WeaponCategories = Array.AsReadOnly(profile.WeaponCategories.ToArray()),
+            ChannelResistanceBasisPoints = profile.ChannelResistanceBasisPoints is null
+                ? null
+                : Array.AsReadOnly(profile.ChannelResistanceBasisPoints.ToArray()),
+            ResourceWorld = profile.ResourceWorld is null || profile.ResourceWorld.JarStocks is null
+                ? profile.ResourceWorld
+                : profile.ResourceWorld with
+                {
+                    JarStocks = Array.AsReadOnly(profile.ResourceWorld.JarStocks.ToArray()),
+                },
+        };
+        return this with { Profile = frozenProfile };
     }
 }

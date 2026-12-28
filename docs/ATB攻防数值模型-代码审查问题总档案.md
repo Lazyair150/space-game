@@ -357,3 +357,14 @@
 - **验证状态：** 已静态检查创建、校验、模块持有、安装/执行读取和 CloneModule 的引用路径。当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮代码、测试与两份文档合并为一个提交；以分支最新 HEAD 为准。
 - **遗留风险：** 本轮不扩张到 Host/Authority 的 SkillInstance 订单配置生命周期，也不冻结可编辑的运行时装备关系；这些拥有不同的所有权和编辑契约，后续独立审查。
+
+
+### 第五十五轮：冻结 CharacterInstance.Validate 的嵌套 Profile
+
+- **审查范围：** `CharacterInstance` 独立创建/验证边界，`CharacterInstanceProfile` 的武器类别、通道抗性、资源域初始 JAR 库存，以及 Host 持久化记录到公开 CharacterInstance 的投影。
+- **发现：** `CharacterInstanceProfile.Validate` 会复制并只读化其集合，但 `CharacterInstance.Validate` 只做部分标量检查并直接返回原对象。直接构造 CharacterInstance 的调用方可以传入普通 List；验证后修改来源集合仍会改变返回实例中的 Profile。该入口不能依赖 Host 的 UpdateProfile/Load 路径总是先调用上下文验证器，因为 CharacterInstance 本身是公开领域模型，PlayerOwnedCharacterProfile.Instance 也以它作为投影边界。
+- **根因：** 将上下文相关的 Profile 验证与角色个体本身的基础验证混为一谈，导致 CharacterInstance 的 Validate 没有履行自身的输入快照职责。
+- **修复：** CharacterInstance.Validate 在基础标量/集合结构检查后返回新的记录实例，并防御性复制、只读化 WeaponCategories、ChannelResistanceBasisPoints 和 ResourceWorld.JarStocks。保留资源域库存可空的旧版兼容语义；不在缺少 RoleCoreDefinition/ShapeCatalog 上下文时重复执行上下文规则验证。
+- **回归测试：** `Character_instance_validation_freezes_all_nested_profile_collections` 覆盖三类来源集合在验证后被修改、验证结果保持原始内容、返回对象/Profile 为快照，以及 IList 写保护。
+- **验证状态：** 已静态检查 CharacterInstance.Validate、PlayerOwnedCharacterProfile.Instance、Create/UpdateProfile/Load 的调用路径。当前环境未提供可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+- **边界说明：** 本轮只冻结角色个体 Profile 快照；不改变 Profile 的上下文校验规则、持久化 Schema、角色装备关系、武器/防具个体编辑语义或战斗编译行为。
