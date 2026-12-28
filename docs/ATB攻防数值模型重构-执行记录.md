@@ -306,3 +306,14 @@
 ### 验证状态
 
 - 尚未运行 dotnet build / dotnet test；当前执行环境无可用 .NET SDK。
+
+
+## 第十七轮：封闭结算结果的可变集合出口
+
+- 延续伤害包与防御快照的不可变约束，将 DamageSettlementResult 的逐通道 Outcomes 改为构造时防御性复制，并以只读集合公开。
+- 结算结果现在与输入伤害包、防御快照一样，不会因为调用方持有原始 List 或将只读接口强转为 IList 而被修改。
+- 扩展不可变性测试，覆盖结算结果的 Outcomes 集合不可清空。
+
+### 验证状态
+
+- 尚未运行 dotnet build / dotnet test；当前执行环境无可用 .NET SDK。

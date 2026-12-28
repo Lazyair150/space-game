@@ -82,6 +82,11 @@ public sealed class DamageSettlementTests
         Assert.Equal((int)CombatChannelRules.Scale, defense.ResistanceBasisPoints[(int)CombatChannel.Strike]);
         var defenseView = Assert.IsAssignableFrom<IList<int>>(defense.ResistanceBasisPoints);
         Assert.Throws<NotSupportedException>(() => defenseView[(int)CombatChannel.Strike] = 20000);
+
+        var result = DamageSettlement.Resolve(packet, defense);
+        Assert.Single(result.Outcomes);
+        var outcomeView = Assert.IsAssignableFrom<IList<ChannelSettlementOutcome>>(result.Outcomes);
+        Assert.Throws<NotSupportedException>(() => outcomeView.Clear());
     }
 
     [Fact]

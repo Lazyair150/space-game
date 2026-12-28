@@ -199,13 +199,29 @@ internal sealed record ChannelSettlementOutcome(
 /// Pure damage settlement result. All totals are fixed-point with scale 10000; callers round
 /// once when applying to integer state. No state, RNG, or events live in this module.
 /// </summary>
-internal sealed record DamageSettlementResult(
-    IReadOnlyList<ChannelSettlementOutcome> Outcomes,
-    long PhysicalArmorSpentFixed,
-    long MagicArmorSpentFixed,
-    long HpLossFixed,
-    int Healing)
+internal sealed record DamageSettlementResult
 {
+    public DamageSettlementResult(
+        IEnumerable<ChannelSettlementOutcome> outcomes,
+        long physicalArmorSpentFixed,
+        long magicArmorSpentFixed,
+        long hpLossFixed,
+        int healing)
+    {
+        ArgumentNullException.ThrowIfNull(outcomes);
+        Outcomes = Array.AsReadOnly(outcomes.ToArray());
+        PhysicalArmorSpentFixed = physicalArmorSpentFixed;
+        MagicArmorSpentFixed = magicArmorSpentFixed;
+        HpLossFixed = hpLossFixed;
+        Healing = healing;
+    }
+
+    public IReadOnlyList<ChannelSettlementOutcome> Outcomes { get; }
+    public long PhysicalArmorSpentFixed { get; }
+    public long MagicArmorSpentFixed { get; }
+    public long HpLossFixed { get; }
+    public int Healing { get; }
+
     public bool BrokeArmor => Outcomes.Any(outcome => outcome.BrokeArmor);
 
     public int PhysicalArmorSpentRounded => FixedRound.ToInt(PhysicalArmorSpentFixed);
