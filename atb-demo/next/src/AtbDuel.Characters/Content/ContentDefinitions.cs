@@ -53,13 +53,6 @@ public enum WeaponAttackKind
     Magic = 1,
 }
 
-/// <summary>How a weapon's attack travels through the battlefield, independent of target selection.</summary>
-public enum WeaponAttackPattern
-{
-    Direct = 0,
-    ChargeFirstEnemy = 1,
-}
-
 public static class DamageChannelRules
 {
     /// <summary>抗性使用定点基点表示；10000 = 1.00（基线 k_c = 1）。</summary>
@@ -166,6 +159,8 @@ public sealed record ArmorDefinition(
 /// <see cref="HitCount"/> 是一次普攻产生的独立攻击段数。
 /// Random 与 HitCount 组合时构成多段随机分配：每段重新建立候选集合，
 /// 允许重复命中仍存活的目标；目标死亡后不再进入后续候选集合。
+/// CanSelectTargetsBehindUnits=false 时，目标阵营中前方第一个仍可选取的角色
+/// 会遮挡其后的角色；true 时不应用该站位遮挡规则。
 /// 每段伤害来自 <see cref="DamagePanel"/>：各通道分量之和构成基础伤害 B，
 /// 并按 r_c = amount_c / B 的比例分配，再乘以持有者对应的物理或法术攻击
 /// 及相应基点系数进行缩放。
@@ -186,9 +181,9 @@ public sealed record WeaponDefinition(
     string? Note = null,
     int SkillSlotCapacity = 1,
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
-    WeaponAttackPattern AttackPattern = WeaponAttackPattern.Direct,
     bool HitCountInheritedFromCategory = false,
-    bool SegmentMultipliersInheritedFromCategory = false) : IConceptTemplate
+    bool SegmentMultipliersInheritedFromCategory = false,
+    bool CanSelectTargetsBehindUnits = true) : IConceptTemplate
 {
     public ConceptKind Kind => ConceptKind.Weapon;
 
@@ -259,7 +254,8 @@ public sealed record SkillPowerTierDefinition(
     SkillAttackKind? AttackKind = null,
     int AttributeCoefficientBasisPoints = 0,
     int HitCount = 1,
-    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null)
+    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
+    bool CanSelectTargetsBehindUnits = true)
 {
     /// <summary>
     /// 当前等级的规范效果列表。新内容应填写 <see cref="Effects"/>；旧版

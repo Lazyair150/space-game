@@ -203,8 +203,8 @@ public static class ContentPackV2Codec
                     writer.WriteNumber("hitCount", weapon.HitCount);
                 writer.WriteNumber("range", weapon.Range);
                 writer.WriteString("targetMode", weapon.TargetMode.ToString());
-                if (weapon.AttackPattern != WeaponAttackPattern.Direct)
-                    writer.WriteString("attackPattern", weapon.AttackPattern.ToString());
+                if (!weapon.CanSelectTargetsBehindUnits)
+                    writer.WriteBoolean("canSelectTargetsBehindUnits", false);
                 writer.WriteNumber("tickModifier", weapon.TickModifier);
                 writer.WriteString("attackKind", weapon.AttackKind.ToString());
                 writer.WriteNumber("physicalCoefficientBasisPoints", weapon.PhysicalCoefficientBasisPoints);
@@ -270,6 +270,8 @@ public static class ContentPackV2Codec
                         writer.WriteString("targetSide", tier.TargetSide.ToString());
                         writer.WriteString("targetMode", tier.TargetMode.ToString());
                         writer.WriteBoolean("allowSelf", tier.AllowSelf);
+                        if (!tier.CanSelectTargetsBehindUnits)
+                            writer.WriteBoolean("canSelectTargetsBehindUnits", false);
                         if (tier.AttackKind is SkillAttackKind attackKind)
                             writer.WriteString("attackKind", attackKind.ToString());
                         if (tier.AttributeCoefficientBasisPoints != 0)
@@ -812,10 +814,9 @@ public static class ContentPackV2Codec
                 : ReadInt(item, "hitCount", path, errors);
             var range = ReadInt(item, "range", path, errors);
             var targetModeText = ReadString(item, "targetMode", path, errors);
-            var attackPatternText = ReadNullableString(item, "attackPattern", path, errors);
-            var attackPattern = attackPatternText is null
-                ? WeaponAttackPattern.Direct
-                : ParseEnum<WeaponAttackPattern>(attackPatternText, "weapon.attackPattern.invalid", path + ".attackPattern", errors);
+            var canSelectTargetsBehindUnits = item.TryGetProperty("canSelectTargetsBehindUnits", out _)
+                ? ReadBool(item, "canSelectTargetsBehindUnits", path, errors)
+                : true;
             var tickModifier = ReadInt(item, "tickModifier", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
             var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
@@ -859,7 +860,7 @@ public static class ContentPackV2Codec
                 || range is null || tickModifier is null || skillSlotCapacity is null
                 || skillSlotCapacity < 0 || physicalCoefficient is null || magicCoefficient is null
                 || (targetModeText is not null && targetMode is null)
-                || (attackPatternText is not null && attackPattern is null)
+                || canSelectTargetsBehindUnits is null
                 || (attackKindText is not null && attackKind is null)
                 || (item.TryGetProperty("segmentMultipliersBasisPoints", out _) && segmentMultipliers is null))
             {
@@ -882,9 +883,9 @@ public static class ContentPackV2Codec
                 note,
                 skillSlotCapacity.Value,
                 segmentMultipliers,
-                attackPattern ?? WeaponAttackPattern.Direct,
                 hitCountInherited,
-                segmentMultipliersInherited));
+                segmentMultipliersInherited,
+                canSelectTargetsBehindUnits.Value));
             index++;
         }
 
@@ -962,6 +963,9 @@ public static class ContentPackV2Codec
             var sideText = ReadString(item, "targetSide", tierPath, errors);
             var targetModeText = ReadString(item, "targetMode", tierPath, errors);
             var allowSelf = ReadBool(item, "allowSelf", tierPath, errors);
+            var canSelectTargetsBehindUnits = item.TryGetProperty("canSelectTargetsBehindUnits", out _)
+                ? ReadBool(item, "canSelectTargetsBehindUnits", tierPath, errors)
+                : true;
             var attackKindText = ReadNullableString(item, "attackKind", tierPath, errors);
             var attackKind = attackKindText is null
                 ? (SkillAttackKind?)null
@@ -980,7 +984,8 @@ public static class ContentPackV2Codec
             var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", tierPath + ".targetSide", errors);
             var targetMode = ParseEnum<WeaponTargetMode>(targetModeText, "skill.targetMode.invalid", tierPath + ".targetMode", errors);
             if (level is int l && value is int v && maxTargets is int m && range is int r && jars is int j
-                && allowSelf is bool allow && effect is SkillEffect e && side is SkillTargetSide ts
+                && allowSelf is bool allow && canSelectTargetsBehindUnits is bool canSelectBehind
+                && effect is SkillEffect e && side is SkillTargetSide ts
                 && targetMode is WeaponTargetMode mode && attributeCoefficient is int coefficient
                 && hitCount is int hits
                 && (attackKindText is null || attackKind is not null)
@@ -988,7 +993,7 @@ public static class ContentPackV2Codec
             {
                 result.Add(new SkillPowerTierDefinition(
                     l, j, v, m, r, e, ts, mode, allow, effects,
-                    attackKind, coefficient, hits, segmentMultipliers));
+                    attackKind, coefficient, hits, segmentMultipliers, canSelectBehind));
             }
             index++;
         }

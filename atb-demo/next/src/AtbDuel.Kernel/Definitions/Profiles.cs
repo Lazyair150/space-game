@@ -19,13 +19,6 @@ internal enum EffectKind
     Heal = 1,
 }
 
-/// <summary>Immutable weapon definition (content-level in the full system; R1.4 kernel fixture).</summary>
-internal enum AttackPatternKind
-{
-    Direct = 0,
-    ChargeFirstEnemy = 1,
-}
-
 internal sealed record WeaponProfile(
     string Id,
     string CategoryId,
@@ -40,7 +33,7 @@ internal sealed record WeaponProfile(
     int PhysicalCoefficientBasisPoints = 0,
     int MagicCoefficientBasisPoints = 0,
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
-    AttackPatternKind AttackPattern = AttackPatternKind.Direct)
+    bool CanSelectTargetsBehindUnits = true)
 {
     public int SegmentMultiplier(int segmentIndex)
         => SegmentMultipliersBasisPoints is { Count: > 0 } list && segmentIndex >= 0 && segmentIndex < list.Count
@@ -88,6 +81,7 @@ internal sealed record SkillProfile(
     public AttackDamageProfile? AttackDamageProfile { get; init; }
     public int HitCount { get; init; } = 1;
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
+    public bool CanSelectTargetsBehindUnits { get; init; } = true;
 
     public int SegmentMultiplier(int segmentIndex)
         => SegmentMultipliersBasisPoints is { Count: > 0 } values

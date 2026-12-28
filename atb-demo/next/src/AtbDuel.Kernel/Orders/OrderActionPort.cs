@@ -61,6 +61,7 @@ internal sealed record OrderSkillSpec(
     public AttackDamageProfile? AttackDamageProfile { get; init; }
     public int HitCount { get; init; } = 1;
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
+    public bool CanSelectTargetsBehindUnits { get; init; } = true;
 }
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)

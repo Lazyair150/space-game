@@ -160,7 +160,9 @@ internal sealed class CombatAttackAction : IActionDefinition
 
         if (profile.AttackMode == TargetMode.Single)
         {
-            return ActionTargeting.ValidateSingleTarget(ctx, actor, step.TargetUnitId, TargetSide.Enemy, profile.Range, allowSelf: false);
+            return ActionTargeting.ValidateSingleTarget(
+                ctx, actor, step.TargetUnitId, TargetSide.Enemy, profile.Range, allowSelf: false,
+                profile.CanSelectTargetsBehindUnits);
         }
 
         if (step.TargetUnitId is not null)
@@ -171,7 +173,9 @@ internal sealed class CombatAttackAction : IActionDefinition
         // Group/Random attacks pick their own targets, so their legality depends on the SAME
         // branch state as target selection: range and live enemies after every earlier step.
         // An empty target set is an illegal action, never a legal no-op that silently skips.
-        return ActionTargeting.LegalTargets(ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false).Count == 0
+        return ActionTargeting.LegalTargets(
+            ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false,
+            profile.CanSelectTargetsBehindUnits).Count == 0
             ? ActionRejectCode.NoLegalTarget
             : null;
     }
@@ -201,15 +205,10 @@ internal sealed class CombatAttackAction : IActionDefinition
     private static void ResolveSingle(ActionContext ctx, UnitState actor, UnitId? targetId, WeaponProfile profile)
     {
         var target = targetId is UnitId id ? ctx.Find(id) : null;
-        if (target is null || ctx.IsDead(target.Id) || target.Side == actor.Side
-            || ctx.DistanceBetween(target.Id, actor.Id) > profile.Range)
+        if (target is null || !ActionTargeting.IsLegalTarget(
+                ctx, actor, target, TargetSide.Enemy, profile.Range, allowSelf: false,
+                profile.CanSelectTargetsBehindUnits))
             return;
-
-        if (profile.AttackPattern == AttackPatternKind.ChargeFirstEnemy)
-        {
-            ResolveChargeFirstEnemy(ctx, actor, target, profile);
-            return;
-        }
 
         for (var hit = 0; hit < profile.HitCount; hit++)
         {
@@ -219,39 +218,13 @@ internal sealed class CombatAttackAction : IActionDefinition
         }
     }
 
-    private static void ResolveChargeFirstEnemy(ActionContext ctx, UnitState actor, UnitState selectedTarget, WeaponProfile profile)
-    {
-        var origin = ctx.Battle.PositionFor(actor.Id);
-        var destination = ctx.Battle.PositionFor(selectedTarget.Id);
-        if (origin is null || destination is null)
-            return;
-
-        var path = ctx.Battle.Battlefield.TraceLine(origin.Id, destination.Id, profile.Range);
-        foreach (var position in path)
-        {
-            var firstEnemy = ctx.Battle.Units
-                .Where(unit => ctx.Battle.PositionFor(unit.Id)?.Id == position.Id)
-                .Where(unit => unit.Side != actor.Side && !ctx.IsDead(unit.Id) && !ctx.IsFrozen(unit.Id))
-                .OrderBy(unit => unit.Id)
-                .FirstOrDefault();
-            if (firstEnemy is null)
-                continue;
-
-            for (var hit = 0; hit < profile.HitCount; hit++)
-            {
-                if (ctx.IsDead(firstEnemy.Id))
-                    break;
-                ctx.ApplyWeaponAttack(actor, firstEnemy, profile, profile.SegmentMultiplier(hit));
-            }
-            return;
-        }
-    }
-
     private static void ResolveGroup(ActionContext ctx, UnitState actor, WeaponProfile profile)
     {
         for (var hit = 0; hit < profile.HitCount; hit++)
         {
-            var targets = ActionTargeting.LegalTargets(ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false);
+            var targets = ActionTargeting.LegalTargets(
+                ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false,
+                profile.CanSelectTargetsBehindUnits);
             if (targets.Count == 0)
             {
                 break;
@@ -271,7 +244,9 @@ internal sealed class CombatAttackAction : IActionDefinition
         // living targets, so a target may be picked repeatedly (sampling with replacement).
         for (var hit = 0; hit < profile.HitCount; hit++)
         {
-            var targets = ActionTargeting.LegalTargets(ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false);
+            var targets = ActionTargeting.LegalTargets(
+                ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false,
+                profile.CanSelectTargetsBehindUnits);
             if (targets.Count == 0)
             {
                 break;
@@ -300,7 +275,9 @@ internal static class SkillEffectResolver
 {
     internal static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
     {
-        var candidates = ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf);
+        var candidates = ActionTargeting.LegalTargets(
+            ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
+            skill.CanSelectTargetsBehindUnits);
         if (candidates.Count == 0) return;
 
         if (ctx.IsPreview)
@@ -413,7 +390,8 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
         if (skill.TargetMode == TargetMode.Single)
         {
             return ActionTargeting.ValidateSingleTarget(
-                ctx, actor, step.TargetUnitId, skill.TargetSide, skill.Range, skill.AllowSelf);
+                ctx, actor, step.TargetUnitId, skill.TargetSide, skill.Range, skill.AllowSelf,
+                skill.CanSelectTargetsBehindUnits);
         }
 
         if (step.TargetUnitId is not null)
@@ -421,7 +399,9 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             return ActionRejectCode.TargetNotAllowed;
         }
 
-        return ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf).Count == 0
+        return ActionTargeting.LegalTargets(
+            ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
+            skill.CanSelectTargetsBehindUnits).Count == 0
             ? ActionRejectCode.NoLegalTarget
             : null;
     }
@@ -488,6 +468,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
            && left.Value == right.Value
            && left.MaxTargets == right.MaxTargets
            && left.AllowSelf == right.AllowSelf
+           && left.CanSelectTargetsBehindUnits == right.CanSelectTargetsBehindUnits
            && string.Equals(left.SkillInstanceId, right.SkillInstanceId, StringComparison.Ordinal)
            && string.Equals(left.SkillOrderInstanceId, right.SkillOrderInstanceId, StringComparison.Ordinal)
            && string.Equals(left.DisplayName, right.DisplayName, StringComparison.Ordinal)
@@ -523,6 +504,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             AttackDamageProfile = spec.AttackDamageProfile,
             HitCount = spec.HitCount,
             SegmentMultipliersBasisPoints = spec.SegmentMultipliersBasisPoints,
+            CanSelectTargetsBehindUnits = spec.CanSelectTargetsBehindUnits,
         };
         switch (skill.TargetMode)
         {
@@ -530,7 +512,9 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
                 SkillEffectResolver.ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
                 break;
             case TargetMode.Group:
-                foreach (var each in ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf))
+                foreach (var each in ActionTargeting.LegalTargets(
+                    ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
+                    skill.CanSelectTargetsBehindUnits))
                 {
                     SkillEffectResolver.ApplyEffect(ctx, actor, each, skill);
                 }

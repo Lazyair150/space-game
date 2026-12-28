@@ -387,7 +387,9 @@ internal sealed class ActionContext
 
 internal static class ActionTargeting
 {
-    public static bool IsLegalTarget(ActionContext ctx, UnitState actor, UnitState target, TargetSide side, int range, bool allowSelf)
+    public static bool IsLegalTarget(
+        ActionContext ctx, UnitState actor, UnitState target, TargetSide side, int range, bool allowSelf,
+        bool canSelectTargetsBehindUnits = true)
     {
         if (ctx.IsDead(target.Id) || ctx.IsFrozen(target.Id))
         {
@@ -414,14 +416,49 @@ internal static class ActionTargeting
             }
         }
 
-        return ctx.DistanceBetween(actor.Id, target.Id) <= range;
+        if (ctx.DistanceBetween(actor.Id, target.Id) > range)
+            return false;
+
+        return canSelectTargetsBehindUnits || !HasEligibleTargetBetween(ctx, actor, target, side, range);
     }
 
-    public static List<UnitState> LegalTargets(ActionContext ctx, UnitState actor, TargetSide side, int range, bool allowSelf)
+    public static List<UnitState> LegalTargets(
+        ActionContext ctx, UnitState actor, TargetSide side, int range, bool allowSelf,
+        bool canSelectTargetsBehindUnits = true)
         => ctx.Battle.Units
-            .Where(u => IsLegalTarget(ctx, actor, u, side, range, allowSelf))
+            .Where(u => IsLegalTarget(ctx, actor, u, side, range, allowSelf, canSelectTargetsBehindUnits))
             .OrderBy(u => u.Id)
             .ToList();
+
+    private static bool HasEligibleTargetBetween(
+        ActionContext ctx, UnitState actor, UnitState target, TargetSide side, int range)
+    {
+        var origin = ctx.Battle.PositionFor(actor.Id);
+        var destination = ctx.Battle.PositionFor(target.Id);
+        if (origin is null || destination is null)
+            return true;
+
+        foreach (var position in ctx.Battle.Battlefield.TraceLine(origin.Id, destination.Id, range))
+        {
+            if (string.Equals(position.Id, destination.Id, StringComparison.Ordinal))
+                break;
+
+            var occupantId = ctx.FindPosition(position.Id)?.OccupantUnitId;
+            if (occupantId is not UnitId blockerId || blockerId == actor.Id || ctx.IsDead(blockerId))
+                continue;
+            var blocker = ctx.Find(blockerId);
+            if (blocker is null || ctx.IsFrozen(blockerId))
+                continue;
+
+            var sameTargetSide = side == TargetSide.Enemy
+                ? blocker.Side != actor.Side
+                : blocker.Side == actor.Side;
+            if (sameTargetSide)
+                return true;
+        }
+
+        return false;
+    }
 
     public static ActionRejectCode? ValidateSingleTarget(
         ActionContext ctx,
@@ -429,7 +466,8 @@ internal static class ActionTargeting
         UnitId? targetId,
         TargetSide side,
         int range,
-        bool allowSelf)
+        bool allowSelf,
+        bool canSelectTargetsBehindUnits = true)
     {
         if (targetId is not UnitId id)
         {
@@ -475,6 +513,10 @@ internal static class ActionTargeting
         if (ctx.DistanceBetween(actor.Id, target.Id) > range)
         {
             return ActionRejectCode.TargetOutOfRange;
+        }
+        if (!canSelectTargetsBehindUnits && HasEligibleTargetBetween(ctx, actor, target, side, range))
+        {
+            return ActionRejectCode.TargetNotAllowed;
         }
 
         return null;
