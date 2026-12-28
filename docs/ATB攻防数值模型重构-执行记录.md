@@ -793,3 +793,18 @@
 - 已完成生产代码、回归测试与跨层构造链路的静态检查。
 - 当前环境没有可用 .NET SDK；未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
 - 本轮唯一提交；提交后 HEAD 以分支当前值为准。
+
+
+## 第五十二轮：Authority → Kernel 配置编译链路生命周期审查
+
+- 重新 fetch 分支并确认审查起点 HEAD 为 aa19602ae0cd628ce8cee8eb0d11b87f47dd121e。
+- 审查 AuthoritySetup 的环境配置与五个编译器：BattlefieldCompiler、PhaseGraphCompiler、TempoCompiler、VisibilityCompiler、RuleCompiler。
+- BattlefieldCompiler 的距离闭包读取概念层已冻结矩阵；Kernel BattlefieldLayout 构造时物化距离矩阵，不保留闭包。阶段图编译为标量 record 并由 Kernel 再复制集合；时序与可见性配置编译为标量策略；规则编译器创建无调用方集合别名的策略对象。
+- 复核 KernelMatch.Create：UnitSeed 的武器 Profile、角色技能 ID、通道抗性均防御性复制；技能 Profile 集合也冻结；Replay 初始配置从同一冻结 UnitSeed/Profile 快照导出。Authority 的 WeaponComposition 延迟投影只读取武器定义 ID 标量，战斗参数已经在创建时编译并冻结。
+- 本轮未发现需要修复的 Authority → Kernel 配置别名，因此没有生产代码或测试修改；没有为了形式统一而增加快照包装。审查结论范围不延伸到 CharacterDomainSetup / 后端资源域生命周期，下一轮转向这些对象的嵌套集合与延迟读取。
+ 
+### 验证状态
+
+- 已静态检查 Authority 编译器转换、KernelMatch.Create 快照和 Replay 初始配置来源。
+- 本轮没有新增测试；现有相关测试未实际运行。当前环境没有可用 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+- 本轮唯一提交仅更新两份审查文档，提交后 HEAD 以分支当前值为准。

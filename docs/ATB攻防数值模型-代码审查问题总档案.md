@@ -310,3 +310,21 @@
 - **验证状态：** 已静态核对构造、索引、Home、邻接查询与新增测试；当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
 - **提交：** 本轮代码、测试与档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
 - **遗留风险：** Kernel 与概念层距离矩阵仍为 O(n²)；目前战场位置规模较小，暂不扩展稀疏模型。除本轮发现的索引节点别名外，本轮所审查的 Authority 编译适配继续使用概念层冻结距离值，未发现额外集合别名。
+
+
+### 第五十二轮：Authority → Kernel 配置编译链路生命周期审查（未发现需修复的别名）
+
+- **审查范围：** AuthoritySetup 的战场/阶段图/时序/可见性/规则配置；BattlefieldCompiler、PhaseGraphCompiler、TempoCompiler、VisibilityCompiler、RuleCompiler；KernelMatch.Create 的 UnitSeed、WeaponProfile、SkillProfile 快照及 Replay 初始配置持有方式。
+- **审查结论：** 本轮未发现需要代码修复的 Authority → Kernel 配置集合别名。此结论仅覆盖本轮实际检查的编译路径，不代表所有 AuthoritySetup 子对象或资源域配置都已完成生命周期审查。
+- **逐项证据：**
+  - BattlefieldDefinition 在前轮已冻结位置、邻接、Home 顺序及有向距离矩阵。BattlefieldCompiler 将位置与 Home ID 顺序重新物化为 Kernel 输入；其距离委托仅在 BattlefieldLayout 构造期间读取概念层冻结距离，Kernel 随即物化全部有序距离，不保留该委托作为运行时策略。
+  - PhaseGraphCompiler 将阶段节点与转换逐项转换为仅含标量的 Kernel record；PhaseGraphLayout 再复制外层集合并建立内部索引。节点/转换 record 不含可变集合。
+  - TempoCompiler 将标量配置转换为新的 TempoTickProgressPolicy 与 TempoReadySelectionPolicy；两者只保存构造时的 int/bool/enum 值。VisibilityCompiler 将可见性配置转换为四个 bool 与 ID；没有保留 Authority 概念对象引用。
+  - RuleCompiler 根据规则枚举创建新的内核策略对象。当前 Authority 编译路径生成的胜利、伤害结算、阵位压缩策略均无调用方可变集合；BasicStrike 的 Unarmed WeaponProfile 只含标量字段。
+  - AuthoritySession.Create 先冻结延迟用于订单等级解析的 Skills / SkillInventory。KernelMatch.Create 对 UnitSeed 的 CurrentWeapon、ReserveWeapon、CharacterSkillIds、ChannelResistanceBasisPoints 以及注册的 SkillProfile 集合进行防御性快照；同一冻结 UnitSeed 集合被私有持有并用于 Replay 初始配置导出。
+  - Authority 的武器投影索引持有 WeaponComposition，但该组合通过私有槽位固定两个 WeaponEquipment 引用与当前槽序；投影延迟读取的仅是 WeaponDefinition.Id 标量。武器战斗参数已在创建时编译为 WeaponProfile，并在 KernelMatch.Create 冻结，不会从 WeaponComposition 的模板集合动态重算。
+- **边界说明：** KernelMatch.Create 仍允许内核内部调用方注入自定义 TimingPolicySet、ActionRegistry、CapabilityRegistry、ModuleKindRegistry、IOrderActionPort 与 ITickEndObserver。这些属于显式策略/运行时端口扩展点，不是 Authority 编译器传入的配置集合；本轮 Authority 组合根使用新建的标量策略对象和默认空 Hooks，没有发现外部集合别名。自定义策略对象自身的可变内部状态属于策略实现契约，不能通过复制配置 DTO 自动冻结，也不在本轮无差别包装。
+- **代码改动：** 无。没有为形式统一而增加多余快照或包装器。
+- **测试：** 本轮为跨层源码审查，没有新增回归测试；现有相关冻结测试仍未实际运行。
+- **验证状态：** 已静态检查编译器转换、KernelMatch.Create 的快照步骤及 Replay 初始配置来源。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+- **后续审查方向：** 转向 AuthorityUnitSetup 中角色模板、CharacterDomainSetup、RoleInstance、ArmorEquipment 及后端工厂接收配置的生命周期；重点确认资源域创建后哪些嵌套集合会被延迟读取，而非把本轮“Authority → Kernel 编译链路无别名”扩大到资源域。
