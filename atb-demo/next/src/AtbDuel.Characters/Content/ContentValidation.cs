@@ -657,6 +657,14 @@ public static class ContentValidation
                 if (!gradeCoefficients.TryAdd(mapping.Grade, mapping.AttributeCoefficientBasisPoints))
                     errors.Add(new("pack.attackAttributeGrade.duplicate", $"attackAttributeGrades[{i}].grade", "Attack attribute grade must be unique."));
             }
+
+            var previousCoefficient = int.MaxValue;
+            foreach (var mapping in pack.AttackAttributeGrades.Where(item => item is not null).OrderBy(item => item.Grade))
+            {
+                if (mapping.AttributeCoefficientBasisPoints > previousCoefficient)
+                    errors.Add(new("pack.attackAttributeGrade.order", "attackAttributeGrades", "Grade coefficients must not increase from S toward E."));
+                previousCoefficient = mapping.AttributeCoefficientBasisPoints;
+            }
         }
 
         var categoryIds = new HashSet<string>(StringComparer.Ordinal);

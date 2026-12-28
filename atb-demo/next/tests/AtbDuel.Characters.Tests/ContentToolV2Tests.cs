@@ -186,6 +186,21 @@ public sealed class ContentToolV2Tests
         Assert.All(parsed.Document.Skills.Single(item => item.Id == originalSkill.Id).PowerTiers,
             tier => Assert.Equal(syntheticCoefficient, tier.AttributeCoefficientBasisPoints));
         Assert.Equal(AttackAttributeGrade.S, parsed.Document.Weapons.Single(item => item.Id == originalWeapon.Id).AttributeGrade);
+
+        var invalidOrder = modified with
+        {
+            Pack = modified.Pack with
+            {
+                AttackAttributeGrades =
+                [
+                    new AttackAttributeGradeDefinition(AttackAttributeGrade.S, 1000),
+                    new AttackAttributeGradeDefinition(AttackAttributeGrade.A, 2000),
+                ],
+            },
+        };
+        var invalidParsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(invalidOrder));
+        Assert.False(invalidParsed.Ok);
+        Assert.Contains(invalidParsed.Errors, error => error.Code == "pack.attackAttributeGrade.order");
     }
 
     [Fact]
