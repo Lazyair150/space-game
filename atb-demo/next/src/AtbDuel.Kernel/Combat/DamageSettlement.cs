@@ -47,10 +47,38 @@ internal sealed record WeaponPanelComponent(CombatChannel Channel, int Amount);
 /// Reusable attack recipe. It contains attacker-side panel/scaling rules, but no target data.
 /// The action layer turns it into a concrete packet at the moment each segment is composed.
 /// </summary>
-internal sealed record AttackDamageProfile(
-    IReadOnlyList<WeaponPanelComponent> Panel,
-    CombatWeaponKind AttackKind,
-    int AttributeCoefficientBasisPoints);
+internal sealed record AttackDamageProfile
+{
+    public AttackDamageProfile(
+        IReadOnlyList<WeaponPanelComponent> panel,
+        CombatWeaponKind attackKind,
+        int attributeCoefficientBasisPoints)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (!Enum.IsDefined(typeof(CombatWeaponKind), attackKind))
+            throw new ArgumentOutOfRangeException(nameof(attackKind), "Attack kind must be a defined weapon kind.");
+        if (attributeCoefficientBasisPoints < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(attributeCoefficientBasisPoints), "Attribute coefficient cannot be negative.");
+
+        var copied = panel.ToArray();
+        if (copied.Any(component => component is null
+            || component.Amount < 0
+            || !Enum.IsDefined(typeof(CombatChannel), component.Channel)))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(panel), "Attack panel components must use a valid channel and non-negative amount.");
+        }
+
+        Panel = Array.AsReadOnly(copied);
+        AttackKind = attackKind;
+        AttributeCoefficientBasisPoints = attributeCoefficientBasisPoints;
+    }
+
+    public IReadOnlyList<WeaponPanelComponent> Panel { get; }
+    public CombatWeaponKind AttackKind { get; }
+    public int AttributeCoefficientBasisPoints { get; }
+}
 
 /// <summary>Signed skill effect authored by content: positive is damage, negative is healing.</summary>
 internal sealed record SkillEffectSpec(CombatChannel? Channel, int Amount);

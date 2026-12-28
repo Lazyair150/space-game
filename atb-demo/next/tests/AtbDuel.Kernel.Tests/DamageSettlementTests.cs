@@ -19,6 +19,38 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Attack_damage_profile_defensively_copies_and_validates_its_panel()
+    {
+        var source = new List<WeaponPanelComponent>
+        {
+            new(CombatChannel.Strike, 10),
+            new(CombatChannel.Fire, 5),
+        };
+        var profile = new AttackDamageProfile(source, CombatWeaponKind.Physical, 2500);
+
+        source.Clear();
+
+        Assert.Equal(2, profile.Panel.Count);
+        Assert.Equal(CombatChannel.Strike, profile.Panel[0].Channel);
+        Assert.Equal(10, profile.Panel[0].Amount);
+        var view = Assert.IsAssignableFrom<IList<WeaponPanelComponent>>(profile.Panel);
+        Assert.Throws<NotSupportedException>(() => view.Clear());
+
+        Assert.Throws<ArgumentNullException>(() =>
+            new AttackDamageProfile(null!, CombatWeaponKind.Physical, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AttackDamageProfile([new WeaponPanelComponent((CombatChannel)99, 1)], CombatWeaponKind.Physical, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AttackDamageProfile([new WeaponPanelComponent(CombatChannel.Strike, -1)], CombatWeaponKind.Physical, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AttackDamageProfile([null!], CombatWeaponKind.Physical, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AttackDamageProfile([], (CombatWeaponKind)99, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AttackDamageProfile([], CombatWeaponKind.Physical, -1));
+    }
+
+    [Fact]
     public void Damage_composition_and_settlement_fail_explicitly_on_fixed_point_overflow()
     {
         var hugePacket = new DamagePacket(

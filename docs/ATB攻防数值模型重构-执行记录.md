@@ -471,3 +471,16 @@
 
 - 已完成源码静态审查、策略边界校验与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+
+## 第二十九轮：冻结并校验攻击伤害配方
+
+- 审查发现 AttackDamageProfile 以位置 record 直接保存外部 IReadOnlyList。调用方仍可保留原始 List 并在攻击段之间修改面板，导致同一可复用攻击配方在后续段构成出不同伤害包；同时无效通道、负面板值、非法攻击类型和负属性系数可以绕过内容验证直接进入 Kernel。
+- 将 AttackDamageProfile 改为显式构造的不可变 record：构造时复制面板并通过只读集合公开；拒绝 null 面板/分量、非法 CombatChannel、负面板值、非法 CombatWeaponKind 和负属性系数。
+- 保留原有合法面板及超大输入的 checked 溢出保护路径；本轮不擅自把内容层的 1,000,000 数值包络重复硬编码到 Kernel 配方类型，也不改变攻击属性公式、通道分配、倍率或伤害包格式。
+- 新增 DamageSettlementTests，覆盖原始 List 后续清空不影响配方、公开集合不可修改，以及各类非法构造输入被拒绝。
+ 
+### 验证状态
+
+- 已完成源码静态审查、不可变输入边界修复与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
