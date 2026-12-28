@@ -451,7 +451,11 @@ function buildCharacterCollectionPanel(prep) {
     if (busySlot.value || !roleSelect.value) return;
     try {
       busySlot.value = true;
-      const result = await writeCommand(API.createCharacter, { roleId: roleSelect.value, name: nameInput.value.trim() || null });
+      const result = await writeCommand(API.createCharacter, {
+        revision: prep.view.revision,
+        roleId: roleSelect.value,
+        name: nameInput.value.trim() || null,
+      });
       prepNoticeSlot.value = result.accepted === false
         ? "创建角色个体未接受：" + writeRejectText(result.reject)
         : "新的角色个体已保存到当前玩家的持久角色库。";

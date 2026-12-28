@@ -19,6 +19,8 @@ internal static class LocalDuelCharacterUseCases
     {
         if (preparation is null || preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
             throw new InvalidOperationException("Characters can only be added to the active player's collection during preparation.");
+        if (request.Revision is not { } revision || revision != preparation.Revision)
+            throw new InvalidOperationException("Preparation revision is stale.");
 
         var owner = activeSeat();
         var checkpoint = preparation.CaptureCheckpoint();

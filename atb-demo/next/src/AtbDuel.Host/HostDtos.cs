@@ -148,6 +148,7 @@ public sealed record HostTranscriptOperation(
 
 public sealed class HostCharacterCreateRequest
 {
+    public long? Revision { get; init; }
     public string RoleId { get; init; } = "";
     public string? Name { get; init; }
 }

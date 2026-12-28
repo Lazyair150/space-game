@@ -133,8 +133,8 @@ internal static class HostApiEndpoints
 
         app.MapPost("/api/collection/create", (HostCharacterCreateRequest request, LocalDuelLoop host) =>
         {
-            if (request is null || string.IsNullOrWhiteSpace(request.RoleId))
-                return Results.BadRequest(new { error = "A role template ID is required to create a character." });
+            if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.RoleId))
+                return Results.BadRequest(new { error = "Revision and role template ID are required to create a character." });
 
             try
             {

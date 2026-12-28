@@ -512,6 +512,7 @@
 - **验证状态：** 已添加可执行的 Host 级测试，但当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
 
 
+
 ### 第六十六轮：角色个体创建与 Authority Profile 的单次归档提交
 
 - **审查范围：** `LocalDuelCharacterUseCases.CreateCharacter`、`PlayerCharacterCollectionStore.Create/RemoveUncommittedCharacter/SavePendingChanges`、`PreparationSession` checkpoint 与角色库存归档。
@@ -520,4 +521,13 @@
 - **回归测试：** 新增 `CharacterCreationArchiveFailureTests.Character_creation_archive_failure_restores_inventory_authority_and_archive`，注入唯一归档写入点异常，验证一次写入尝试、候选库存个体撤销、Authority Profile 不残留、Revision 不推进且旧归档字节不变。
 - **验证状态：** 已静态核对创建、暂存、提交和异常回滚顺序；测试代码已添加但未实际运行。当前执行环境未提供可用 .NET SDK，未执行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮生产代码、Host 回归测试与两份审查文档合并为一个提交。
-- **遗留风险：** 角色创建请求目前没有 Revision 字段，不能像装备创建一样拒绝基于旧状态发起的请求；本轮只修复跨层归档原子性，不改变 HTTP 请求契约。后续需单独决定角色创建是否纳入准备 Revision 与命令幂等协议。
+- **遗留风险：** 角色创建 Revision 保护已在第六十七轮补齐；响应丢失后的持久化命令幂等仍待独立设计。
+
+
+### 第六十七轮：角色创建纳入 Preparation Revision 保护
+
+- **审查发现：** 角色创建是当前角色/装备库存写命令中唯一未携带 Preparation Revision 的入口。旧页面或并发客户端可在会话已推进后继续创建角色，且服务端没有办法识别该命令基于过期状态。
+- **修复：** `HostCharacterCreateRequest` 增加可空 Revision 契约；HTTP 入口要求提供 Revision；UseCase 在任何库存/Authority 修改前核对当前 Revision，不匹配返回 HTTP 409。浏览器创建角色请求携带当前准备 Revision。
+- **回归：** Host HTTP 测试先提交过期 Revision 的角色创建请求，断言 HTTP 409，再以当前 Revision 创建；其他角色创建测试同步提供 Revision。
+- **命令幂等审查结论：** 这项 Revision 检查只能拒绝过期命令，不能解决“命令已提交但响应丢失”的重试问题。当前 API 没有 CommandId，HostTranscript 仅在进程内记录操作且不包含角色创建事件，也没有将命令收据与库存归档一起持久化。因此本轮不把 Revision 冒充幂等键，也不引入易在重启后失效的内存去重缓存。可靠幂等仍需持久化命令收据、结果快照和归档事务边界的整体设计。
+- **验证状态：** 已静态核对 DTO、HTTP 校验、UseCase、浏览器请求及现有 Host 测试调用点；新增/调整测试尚未实际运行，当前环境没有可用 .NET SDK，未执行 `dotnet build` / `dotnet test`。未等待 CI。

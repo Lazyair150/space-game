@@ -967,3 +967,10 @@
 - 新增 `CharacterCreationArchiveFailureTests`，通过内部归档写入器注入 IOException，验证写入只尝试一次、候选个体不残留、Authority Profile 不残留、Revision 不推进、磁盘档案字节不变。
 - 测试代码已添加但未实际运行；当前环境没有可用 .NET SDK，未执行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - 本轮生产代码、Host 测试和两份审查文档作为一个提交。
+
+## 第六十七轮：角色创建纳入 Preparation Revision 保护
+
+- 角色创建请求新增 Revision，HTTP 层要求携带；UseCase 在创建库存个体或注册 Authority Profile 前检查 Revision，过期请求返回冲突。
+- 浏览器角色创建按钮发送当前 `prep.view.revision`；Host HTTP 测试加入过期 Revision 拒绝断言，并更新其他角色创建调用。
+- 审查确认 Revision 不等于 CommandId：当前 HostTranscript 是进程内记录，缺少角色创建操作，也没有持久化请求收据与原响应快照。因此本轮只封闭陈旧状态写入，不声称解决响应丢失后的幂等重试。
+- 测试代码已调整但未实际运行；无 .NET SDK，未执行 dotnet build/test。

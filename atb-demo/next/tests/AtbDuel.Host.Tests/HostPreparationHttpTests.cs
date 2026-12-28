@@ -48,7 +48,7 @@ public sealed class HostPreparationHttpTests
 
                 using var createSibling = await host.Client.PostAsJsonAsync(
                     "/api/collection/create",
-                    new HostCharacterCreateRequest { RoleId = character.RoleId, Name = "Profile sibling" },
+                    new HostCharacterCreateRequest { Revision = initial.Preparation!.View.Revision, RoleId = character.RoleId, Name = "Profile sibling" },
                     JsonOptions,
                     TestContext.Current.CancellationToken);
                 createSibling.EnsureSuccessStatusCode();
@@ -223,8 +223,19 @@ public sealed class HostPreparationHttpTests
         Assert.Null(incomplete.State.View);
 
         var preferredRoleId = ChooseRoster(state, seatIndex: 0, reverseRoles: false)[0].RoleId;
+        var staleCreate = await client.PostAsJsonAsync("/api/collection/create", new
+        {
+            revision = preparation.View.Revision - 1,
+            roleId = preferredRoleId,
+            name = "must not be created",
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleCreate.StatusCode);
+        var afterStaleCreate = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Equal(initialCollection.Characters.Count, afterStaleCreate.CharacterCollection!.Characters.Count);
+        Assert.Equal(preparation.View.Revision, afterStaleCreate.Preparation!.View.Revision);
         state = await PostAsync<HostStateDto>(client, "/api/collection/create", new
         {
+            revision = preparation.View.Revision,
             roleId = preferredRoleId,
             name = "00 persistent individual",
         });
@@ -1200,6 +1211,7 @@ public sealed class HostPreparationHttpTests
         var transferRole = catalog.Roles.Last(role => role.World is not null && role.WeaponCategories.Count >= 2);
         var created = await PostAsync<HostStateDto>(client, "/api/collection/create", new
         {
+            revision = initial.Preparation!.View.Revision,
             roleId = transferRole.Id,
             name = "跨席位同一角色个体",
         });

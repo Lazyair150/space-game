@@ -40,7 +40,7 @@ public sealed class CharacterCreationArchiveFailureTests
                 });
             var session = PreparationSession.Create(content, seed: 6601);
             var revision = session.Revision;
-            var request = new HostCharacterCreateRequest { RoleId = content.Roles[0].Id, Name = "Archive failure candidate" };
+            var request = new HostCharacterCreateRequest { Revision = revision, RoleId = content.Roles[0].Id, Name = "Archive failure candidate" };
 
             Assert.Throws<IOException>(() => LocalDuelCharacterUseCases.CreateCharacter(
                 request,
