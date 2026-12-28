@@ -725,3 +725,16 @@
 - 已完成 Authority 创建边界与订单等级延迟解析链路静态审查，并新增 Authority 集成回归测试。
 - 当前环境未提供可用 .NET SDK；未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI；不宣称测试通过。
 - 本轮唯一提交；提交后 HEAD 以分支当前值为准。
+## 第四十六轮：冻结并只读化武器个体 Profile 集合
+
+- 继续检查武器类别默认连招与武器编译路径。ContentPackV2 的 FreezeSnapshot 已分别冻结类别默认倍率列表和解析后武器的面板/段倍率列表；类别继承值会被写入武器定义的有效段数与倍率。WeaponInstanceProfile.FromDefinition 也会复制这些有效值，因此没有发现类别默认倍率在编译后被动态重解析的缺陷。
+- 发现 WeaponInstanceProfile 的防御性复制仍不完整：FromDefinition 和 Validate 虽然复制 DamagePanel 与 SegmentMultipliersBasisPoints，但返回普通数组并以 IReadOnlyList 暴露。调用方可将属性强制转换回数组或 IList 后改写武器个体 Profile 的内部值。
+- 修复 FromDefinition 与 Validate：两组集合均复制后使用 Array.AsReadOnly 包装。Profile 不再暴露可写数组，同时仍与来源 WeaponDefinition/Profile 输入集合隔离。
+- 新增 Weapon_instance_profile_collections_are_frozen_and_read_only：构造 WeaponInstance 时修改外部输入列表，确认 Profile 值不变；再尝试通过数组转换与 IList 写入修改 Profile，验证集合不是数组且写入抛出 NotSupportedException。
+- 本轮不改变武器类别默认 HitCount/倍率继承规则、类别与单件武器覆盖优先级、伤害面板、连招结算或 Kernel WeaponProfile 行为。
+
+### 验证状态
+
+- 已完成 ContentPackV2 类别默认值冻结、WeaponCompiler 物化及 WeaponInstanceProfile 输入/输出集合路径静态审查，并新增 Authority 测试项目中的武器个体 Profile 回归测试。
+- 当前环境未提供可用 .NET SDK；未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI；不宣称测试通过。
+- 本轮唯一提交；提交后 HEAD 以分支当前值为准。

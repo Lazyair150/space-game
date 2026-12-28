@@ -116,6 +116,39 @@ public sealed class WeaponCompositionAuthorityTests
     }
 
     [Fact]
+    public void Weapon_instance_profile_collections_are_frozen_and_read_only()
+    {
+        var template = Blade("w-frozen-profile", 4);
+        var panel = new List<WeaponDamageComponent>
+        {
+            new(DamageChannel.Strike, 4),
+        };
+        var multipliers = new List<int> { 8_000 };
+        var supplied = new WeaponInstanceProfile(
+            "Frozen profile", 1, 2, WeaponTargetMode.Single, 0, panel,
+            WeaponAttackKind.Physical, 500, 0, multipliers);
+        var weapon = new WeaponInstance(
+            new WeaponInstanceId("weapon:frozen-profile"),
+            template,
+            new SkillInstallationRegistry(),
+            supplied);
+
+        // The source collections are detached at validation time.
+        panel[0] = new WeaponDamageComponent(DamageChannel.Strike, 99);
+        multipliers[0] = 99_000;
+        Assert.Equal(4, Assert.Single(weapon.Profile.DamagePanel).Amount);
+        Assert.Equal(8_000, Assert.Single(weapon.Profile.SegmentMultipliersBasisPoints!));
+
+        // The detached collections are also read-only when exposed by the profile.
+        Assert.IsNotType<WeaponDamageComponent[]>(weapon.Profile.DamagePanel);
+        Assert.IsNotType<int[]>(weapon.Profile.SegmentMultipliersBasisPoints);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<WeaponDamageComponent>)weapon.Profile.DamagePanel)[0] = new(DamageChannel.Strike, 7));
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<int>)weapon.Profile.SegmentMultipliersBasisPoints!)[0] = 7_000);
+    }
+
+    [Fact]
     public void Empty_weapon_composition_compiles_to_unarmed_and_survives_draft_rebuild()
     {
         using var session = AuthoritySession.Create(Setup(WeaponComposition.Empty));

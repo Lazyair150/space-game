@@ -21,9 +21,11 @@ public sealed record WeaponInstanceProfile(
         ArgumentNullException.ThrowIfNull(definition);
         return new WeaponInstanceProfile(
             definition.Name, definition.HitCount, definition.Range, definition.TargetMode,
-            definition.TickModifier, definition.Panel.ToArray(), definition.AttackKind,
+            definition.TickModifier, Array.AsReadOnly(definition.Panel.ToArray()), definition.AttackKind,
             definition.PhysicalCoefficientBasisPoints, definition.MagicCoefficientBasisPoints,
-            definition.SegmentMultipliersBasisPoints?.ToArray());
+            definition.SegmentMultipliersBasisPoints is null
+                ? null
+                : Array.AsReadOnly(definition.SegmentMultipliersBasisPoints.ToArray()));
     }
 
     public WeaponInstanceProfile Validate(WeaponDefinition template)
@@ -39,8 +41,10 @@ public sealed record WeaponInstanceProfile(
         return this with
         {
             Name = Name.Trim(),
-            DamagePanel = DamagePanel.ToArray(),
-            SegmentMultipliersBasisPoints = SegmentMultipliersBasisPoints?.ToArray(),
+            DamagePanel = Array.AsReadOnly(DamagePanel.ToArray()),
+            SegmentMultipliersBasisPoints = SegmentMultipliersBasisPoints is null
+                ? null
+                : Array.AsReadOnly(SegmentMultipliersBasisPoints.ToArray()),
         };
     }
 
