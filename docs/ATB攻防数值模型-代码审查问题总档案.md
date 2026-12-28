@@ -481,3 +481,18 @@
 - 新增两项 Authority 测试：武器 Profile 注销后可复用个体 ID；仍装配的武器 Profile 不可注销。Host 现有技能新增/删除 HTTP happy-path 测试继续覆盖正常路径。
 - 尚未实现 Host 归档写入故障注入测试；本轮异常恢复依赖 Store 已有的本地快照回滚实现和 Authority checkpoint，测试未实际运行。武器/防具新建仍是“先保存个体、再注册 Authority Profile”的补偿式两步流程，进程在两步之间突然终止仍可能留下未注册个体；这是下一轮待解决的原子提交边界。
 - 当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI，不宣称测试通过。
+
+
+### 第六十四轮：武器/防具创建与 Authority Profile 的单次归档提交
+
+- **审查范围：** 武器/防具库存创建、武器技能安装 Registry 重建、Authority Profile 注册、Host 创建用例、JSON 原子替换及失败恢复。
+- **发现问题：** 第63轮虽已在武器/防具创建后注册 Authority Profile，但库存 Create 会立即 Save；两步之间进程异常终止时，磁盘可能留下尚未注册到 Authority 的个体。先保存再补偿删除不能消除该崩溃窗口。
+- **修复：**
+  - PlayerArmorInventory.Create 和 PlayerCharacterCollectionStore.CreateArmorInstance 增加可选延迟持久化。
+  - 武器创建增加可选延迟持久化；暂存重建武器库时同时重建其技能安装 Registry，保留既有武器技能槽映射。
+  - RemoveWeaponInstance / RemoveArmorInstance 增加不写盘的回滚模式；武器回滚通过重建库存与 Registry 恢复一致性。
+  - Store 增加 SavePendingChanges，只在 Authority Profile 注册成功后执行一次档案原子替换。
+  - Host 创建用例先捕获 Authority checkpoint，再暂存库存个体、注册 Profile、单次 Save；任何注册或写盘异常都在内存中撤销候选个体并恢复 Authority checkpoint。Revision 仅在归档提交成功后推进。
+- **持久化语义：** PlayerCharacterCollectionFileAdapter.WriteAtomic 先写同目录临时文件，再用 File.Move(..., overwrite: true) 替换目标档案。创建流程在唯一一次替换前不写入新个体；替换失败时 Store 回滚内存库存，旧档案保持不变。成功替换后个体与 Profile 注册已在同一 Host 命令的临界区内完成。
+- **剩余边界：** 本轮没有引入可注入的文件写入器，尚无 Host 级“强制 Save 失败”测试；异常路径已按 Store 原子替换及库存回滚控制流静态审查。进程在原子替换成功后、HTTP 响应/转录记录前崩溃仍属于命令确认与转录持久化的一致性问题，需单独审查。
+- **验证状态：** 复核现有武器/防具创建 HTTP happy-path 覆盖；未实际运行 dotnet build / dotnet test，当前环境没有可用 .NET SDK。未触发或等待 GitHub Actions / CI。

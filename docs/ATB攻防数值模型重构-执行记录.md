@@ -935,3 +935,13 @@
 - 新增两项 Authority 测试，覆盖武器 Profile 身份复用及仍装配时禁止注销。Host 现有技能创建/删除 happy-path 测试已核对。
 - 本轮未建立 Host 文件写入故障注入；Authority 测试已编写但未运行。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
 - 已知边界：武器/防具创建仍有先持久化库存、后注册 Authority Profile 的短暂非原子窗口；下轮应统一改为暂存候选并在一次 archive replace 中提交。
+
+
+## 第六十四轮：武器/防具创建与 Authority Profile 的单次归档提交
+
+- 起点 HEAD：e040f3471e876ee5a9054d0037148b75937bb546。
+- 将武器和防具创建从“库存立即写盘，再注册 Authority Profile”调整为暂存式提交：先在内存创建库存个体并注册 Authority Profile，最后只调用一次 SavePendingChanges。
+- 防具库存 Create 新增 save 开关；武器创建新增 persist 开关。武器暂存仍通过 RebuildWeaponInventory 重建库存与 SkillInstallationRegistry，并从旧武器实例恢复技能槽引用。
+- 武器/防具删除补充 persist:false 回滚模式；异常时移除未提交候选，不触发第二次写盘。Authority checkpoint 在创建前捕获，注册或归档写入失败时恢复 Authority 状态与 Revision。
+- 原子文件适配器使用同目录临时文件写入并通过覆盖移动替换目标文件；创建命令的唯一写盘点位于 Profile 注册成功之后。未增加文件系统故障注入抽象，Host 级强制写盘失败测试仍待补。
+- 现有防具 CRUD HTTP 测试覆盖成功创建/更新/删除；本轮未新增额外 happy-path 测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。

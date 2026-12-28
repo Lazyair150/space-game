@@ -31,7 +31,8 @@ internal sealed class PlayerArmorInventory
         string definitionId,
         string? instanceId,
         bool archivePreserved,
-        Action persist)
+        Action persist,
+        bool save = true)
     {
         EnsureEditable(archivePreserved);
         if (!_definitions.TryGetValue(definitionId, out var definition))
@@ -44,7 +45,7 @@ internal sealed class PlayerArmorInventory
 
         var previous = Get(owner);
         Inventories[owner] = previous.Add(new ArmorInstance(id, definition));
-        try { persist(); }
+        try { if (save) persist(); }
         catch { Inventories[owner] = previous; throw; }
         Get(owner).TryGet(id, out var created);
         return created;

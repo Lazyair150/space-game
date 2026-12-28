@@ -225,20 +225,20 @@ internal sealed partial class PlayerCharacterCollectionStore
     public IReadOnlyList<HostOwnedArmorDto> GetArmorsFor(PlayerSide owner)
         => _armorInventory.GetFor(owner);
 
-    public ArmorInstance CreateArmorInstance(PlayerSide owner, string definitionId, string? instanceId = null)
-        => _armorInventory.Create(owner, definitionId, instanceId, _archivePreserved, Save);
+    public ArmorInstance CreateArmorInstance(PlayerSide owner, string definitionId, string? instanceId = null, bool persist = true)
+        => _armorInventory.Create(owner, definitionId, instanceId, _archivePreserved, Save, persist);
 
     public ArmorInstance UpdateArmorProfile(PlayerSide owner, ArmorInstanceId id, ArmorInstanceProfile profile)
         => _armorInventory.UpdateProfile(owner, id, profile, _archivePreserved, Save);
 
-    public void RemoveArmorInstance(PlayerSide owner, ArmorInstanceId id)
+    public void RemoveArmorInstance(PlayerSide owner, ArmorInstanceId id, bool persist = true)
         => _armorInventory.Remove(
             owner,
             id,
             _archivePreserved,
             installed: candidate => _characterCompositions.Selections.Values.Any(selection =>
                 (selection.ArmorInstanceIds ?? []).Contains(candidate.Value, StringComparer.Ordinal)),
-            persist: Save);
+            persist: persist ? Save : static () => { });
 
     public PreparationSlotSelection PrepareLoadout(
         PlayerSide owner,
@@ -287,7 +287,8 @@ internal sealed partial class PlayerCharacterCollectionStore
         PlayerSide owner,
         string definitionId,
         string? instanceId = null,
-        IReadOnlyList<string?>? skillSlotInstanceIds = null)
+        IReadOnlyList<string?>? skillSlotInstanceIds = null,
+        bool persist = true)
     {
         if (_archivePreserved)
             throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
@@ -309,7 +310,7 @@ internal sealed partial class PlayerCharacterCollectionStore
         try
         {
             RebuildWeaponInventory(owner, seeds);
-            Save();
+            if (persist) Save();
         }
         catch
         {
@@ -321,7 +322,7 @@ internal sealed partial class PlayerCharacterCollectionStore
         return created;
     }
 
-    public void RemoveWeaponInstance(PlayerSide owner, WeaponInstanceId id)
+    public void RemoveWeaponInstance(PlayerSide owner, WeaponInstanceId id, bool persist = true)
     {
         if (_archivePreserved)
             throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
@@ -338,7 +339,7 @@ internal sealed partial class PlayerCharacterCollectionStore
         try
         {
             RebuildWeaponInventory(owner, seeds);
-            Save();
+            if (persist) Save();
         }
         catch
         {
@@ -347,6 +348,9 @@ internal sealed partial class PlayerCharacterCollectionStore
             throw;
         }
     }
+
+    /// <summary>Persists already-staged inventory changes as one archive replacement.</summary>
+    public void SavePendingChanges() => Save();
 
     // 兼容旧版 Host 路由：角色 ID 仅用于定位所属席位，
     // 不表示技能库存由该角色拥有或按角色拆分。

@@ -30,15 +30,16 @@ internal static class LocalDuelEquipmentUseCases
         var session = RequirePreparation(preparation, "Weapons");
         RequireRevision(session, request.Revision);
         var owner = activeSeat();
-        var instance = collection.CreateWeaponInstance(owner, request.DefinitionId);
         var checkpoint = session.CaptureCheckpoint();
+        var instance = collection.CreateWeaponInstance(owner, request.DefinitionId, persist: false);
         try
         {
             session.RegisterWeaponProfile(owner, instance.Id.Value, instance.Definition, instance.Profile);
+            collection.SavePendingChanges();
         }
         catch
         {
-            collection.RemoveWeaponInstance(owner, instance.Id);
+            collection.RemoveWeaponInstance(owner, instance.Id, persist: false);
             session.RestoreCheckpoint(checkpoint);
             throw;
         }
@@ -106,15 +107,16 @@ internal static class LocalDuelEquipmentUseCases
         var session = RequirePreparation(preparation, "Armor");
         RequireRevision(session, request.Revision);
         var owner = activeSeat();
-        var instance = collection.CreateArmorInstance(owner, request.DefinitionId);
         var checkpoint = session.CaptureCheckpoint();
+        var instance = collection.CreateArmorInstance(owner, request.DefinitionId, persist: false);
         try
         {
             session.RegisterArmorProfile(owner, instance.Id.Value, instance.Definition, instance.Profile);
+            collection.SavePendingChanges();
         }
         catch
         {
-            collection.RemoveArmorInstance(owner, instance.Id);
+            collection.RemoveArmorInstance(owner, instance.Id, persist: false);
             session.RestoreCheckpoint(checkpoint);
             throw;
         }
