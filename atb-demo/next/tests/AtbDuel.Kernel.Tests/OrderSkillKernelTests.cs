@@ -493,4 +493,55 @@ public sealed class OrderSkillKernelTests
         Assert.Equal(8, randomMatch.State.Battle.Find(Id(2))!.Hp);
         Assert.Equal(10, randomMatch.State.Battle.Find(Id(3))!.Hp);
     }
+    [Fact]
+    public void Multi_hit_group_skill_rebuilds_front_line_candidates_between_segments()
+    {
+        var group = new OrderSkillSpec(
+            "sk-group-multi-hit", EffectKind.Damage, TargetSide.Enemy, TargetMode.Group, 5, 2, 1, false)
+        {
+            HitCount = 2,
+            SegmentMultipliersBasisPoints = [10000, 10000],
+            CanSelectTargetsBehindUnits = false,
+        };
+        var port = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = group },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = group },
+        };
+        var match = StartPending(port, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 1),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 3, maxHp: 10),
+        ]);
+
+        var plan = Plan(OrderStep());
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        var effects = Assert.Single(preview.Steps).Effects
+            .Where(effect => effect.Kind == PreviewEffectKind.Damage)
+            .ToArray();
+        Assert.Collection(
+            effects,
+            effect =>
+            {
+                Assert.Equal(Id(2), effect.Unit);
+                Assert.Equal(1, effect.Value);
+            },
+            effect =>
+            {
+                Assert.Equal(Id(3), effect.Unit);
+                Assert.Equal(2, effect.Value);
+            });
+        Assert.Equal(1, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(10, match.State.Battle.Find(Id(3))!.Hp);
+
+        var submitted = match.SubmitPlan(plan);
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        Assert.Equal(0, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(8, match.State.Battle.Find(Id(3))!.Hp);
+        var damage = match.Events.Select(entry => entry.Event).OfType<DamageDealt>().ToArray();
+        Assert.Equal(2, damage.Length);
+        Assert.Equal([Id(2), Id(3)], damage.Select(item => item.Target).ToArray());
+    }
+
 }

@@ -642,3 +642,20 @@
 - 本轮提交前 HEAD：6c3c94bb1e60bed3a606ed92b2814abdf0e95df6
 - 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
 - 下一步审查范围扩大为攻击构成、武器/技能 profile 编译、目标选择/多段组织与伤害提交之间的跨层一致性；不越界修改 V3/ResourceWorld 内部，不臆造 S/A/B/C/D/E 平衡系数。
+
+
+## 第四十一轮：技能 Group 多段目标刷新与武器执行语义统一
+
+- 扩大检查攻击构成、技能等级 profile 编译、目标选择、多段执行与伤害提交链路。武器 profile 编译保留 DamagePanel、整体 AttackKind/系数、HitCount、段倍率和穿透标记；技能等级经 AuthoritySkillCatalog 分别编译为 Kernel SkillProfile / OrderSkillSpec，正式执行前后由 SameSkillBinding 对效果面板、攻击配方、段数、倍率、目标模式和遮挡属性进行完整绑定比较。未发现武器/技能攻击属性修正被重复计入的证据。
+- 发现真实行为差异：武器 Group 按攻击段优先执行，并在每段重新计算 LegalTargets；技能 Group 原先按目标优先执行，单次取得目标集合后，对每个目标连续执行全部 HitCount 段。这导致前排目标在第一段死亡后，后排目标不会在后续段进入候选集合，与目标遮挡规则及武器 Group 语义不一致。
+- 修正技能 Group：按 HitCount 循环，每段重新计算合法目标集合，再对本段目标逐一调用单段效果结算。将技能效果单段构成/提交抽为 ApplyEffectSegment；Single 与 Random 仍保留每个被选目标执行其完整多段效果的既有语义。
+- 新增 Kernel 回归测试 Multi_hit_group_skill_rebuilds_front_line_candidates_between_segments：前排目标只有 1 HP，后排目标被其遮挡；技能每段造成 2 点伤害。预览与正式执行都应由第一段击杀前排，并在第二段重新选中后排；断言两条 DamageDealt 的目标顺序与最终 HP。
+- 本轮未改变技能等级选择、武器/技能属性来源、通道面板、攻击包公式、护甲快照入口、Random 多目标无放回语义或 Replay/event 格式。
+- 静态检查确认 ApplyEffectSegment 仍经 ActionContext.ApplyDamagePacket 提交，每次提交重新捕获目标当前防御快照；Group 每段刷新候选集，Single/Random 目标内多段仍逐段检查死亡状态。
+ 
+### 验证状态
+
+- 已完成生产代码修正、Kernel 回归测试编写及调用链静态审查。
+- 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
+- 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
+- 下一轮继续审查技能 Random 多目标的候选集合刷新、Preview 与正式执行的可观察一致性，以及多段伤害配方在行动步骤之间的不可变性。

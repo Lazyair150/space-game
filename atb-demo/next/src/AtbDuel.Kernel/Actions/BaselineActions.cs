@@ -331,18 +331,26 @@ internal static class SkillEffectResolver
         {
             if (ctx.IsDead(target.Id))
                 break;
-
-            // Compose the segment without target data. ApplyDamagePacket captures the
-            // target's current defense after the previous segment has been submitted.
-            var multiplier = skill.SegmentMultiplier(hit);
-            var packet = skill.AttackDamageProfile is { } attackProfile
-                ? DamagePacketComposer.ComposeAttack(
-                    attackProfile,
-                    new CombatantAttack(actor.PhysicalAttack, actor.MagicAttack),
-                    multiplier)
-                : DamagePacketComposer.ComposeEffects(skill.EffectiveEffects, multiplier);
-            ctx.ApplyDamagePacket(actor, target, packet);
+            ApplyEffectSegment(ctx, actor, target, skill, hit);
         }
+    }
+
+    internal static void ApplyEffectSegment(
+        ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill, int hit)
+    {
+        if (ctx.IsDead(target.Id))
+            return;
+
+        // Compose the segment without target data. ApplyDamagePacket captures the
+        // target's current defense after the previous segment has been submitted.
+        var multiplier = skill.SegmentMultiplier(hit);
+        var packet = skill.AttackDamageProfile is { } attackProfile
+            ? DamagePacketComposer.ComposeAttack(
+                attackProfile,
+                new CombatantAttack(actor.PhysicalAttack, actor.MagicAttack),
+                multiplier)
+            : DamagePacketComposer.ComposeEffects(skill.EffectiveEffects, multiplier);
+        ctx.ApplyDamagePacket(actor, target, packet);
     }
 }
 
@@ -532,11 +540,23 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
                 SkillEffectResolver.ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
                 break;
             case TargetMode.Group:
-                foreach (var each in ActionTargeting.LegalTargets(
-                    ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
-                    skill.CanSelectTargetsBehindUnits))
+                // Group attacks are segment-major, matching weapon attacks. Rebuild the
+                // legal target set after each segment so a defeated front-line unit can
+                // expose a rear-line target to the next segment.
+                for (var hit = 0; hit < skill.HitCount; hit++)
                 {
-                    SkillEffectResolver.ApplyEffect(ctx, actor, each, skill);
+                    var targets = ActionTargeting.LegalTargets(
+                        ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
+                        skill.CanSelectTargetsBehindUnits);
+                    if (targets.Count == 0)
+                    {
+                        break;
+                    }
+
+                    foreach (var each in targets)
+                    {
+                        SkillEffectResolver.ApplyEffectSegment(ctx, actor, each, skill, hit);
+                    }
                 }
 
                 break;
