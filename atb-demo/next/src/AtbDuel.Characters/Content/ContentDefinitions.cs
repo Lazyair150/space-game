@@ -53,6 +53,26 @@ public enum WeaponAttackKind
     Magic = 1,
 }
 
+/// <summary>武器/技能攻击属性修正等级；各等级的实际基点系数由内容平衡表提供。</summary>
+public enum AttackAttributeGrade
+{
+    S = 0,
+    A = 1,
+    B = 2,
+    C = 3,
+    D = 4,
+    E = 5,
+}
+
+/// <summary>
+/// 一个攻击属性等级到属性修正系数的映射。系数使用基点表示，
+/// 与现有 AttributeCoefficientBasisPoints 使用同一数值尺度。
+/// 具体映射由平衡阶段提供；架构代码不预设等级百分比。
+/// </summary>
+public sealed record AttackAttributeGradeDefinition(
+    AttackAttributeGrade Grade,
+    int AttributeCoefficientBasisPoints);
+
 public static class DamageChannelRules
 {
     /// <summary>抗性使用定点基点表示；10000 = 1.00（基线 k_c = 1）。</summary>
@@ -183,7 +203,8 @@ public sealed record WeaponDefinition(
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
     bool HitCountInheritedFromCategory = false,
     bool SegmentMultipliersInheritedFromCategory = false,
-    bool CanSelectTargetsBehindUnits = true) : IConceptTemplate
+    bool CanSelectTargetsBehindUnits = true,
+    AttackAttributeGrade? AttributeGrade = null) : IConceptTemplate
 {
     public ConceptKind Kind => ConceptKind.Weapon;
 
@@ -255,7 +276,8 @@ public sealed record SkillPowerTierDefinition(
     int AttributeCoefficientBasisPoints = 0,
     int HitCount = 1,
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
-    bool CanSelectTargetsBehindUnits = true)
+    bool CanSelectTargetsBehindUnits = true,
+    AttackAttributeGrade? AttributeGrade = null)
 {
     /// <summary>
     /// 当前等级的规范效果列表。新内容应填写 <see cref="Effects"/>；旧版
@@ -438,4 +460,5 @@ public sealed record CharacterContentPack(
     IReadOnlyList<ProducerModuleDefinition>? ProducerLibrary = null,
     IReadOnlyList<WorkbenchModuleDefinition>? WorkbenchLibrary = null,
     IReadOnlyList<OrderModuleDefinition>? OrderLibrary = null,
-    IReadOnlyList<ArmorDefinition>? ArmorLibrary = null);
+    IReadOnlyList<ArmorDefinition>? ArmorLibrary = null,
+    IReadOnlyList<AttackAttributeGradeDefinition>? AttackAttributeGrades = null);

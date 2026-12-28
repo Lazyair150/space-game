@@ -164,3 +164,11 @@
 
 - 补充修正 Authority 的 SkillPowerTier 直接投影路径，确保技能效果等级在独立投影中也携带 `CanSelectTargetsBehindUnits`；移除一次重复属性初始化。
 - 原始差距纲领中的 T7 描述同步改为目标遮挡/前排保护，不再保留错误的直冲路径需求。
+
+
+## T5 第七轮：S/A/B/C/D/E 等级映射结构
+
+- 新增 `AttackAttributeGrade` 枚举（S/A/B/C/D/E）与独立的 `AttackAttributeGradeDefinition` 内容平衡表，放在 `CharacterContentPack` 中，不塞进只承载结构化规则元数据的 `ContentRuleset`。
+- 武器和技能效果等级可选引用 `AttributeGrade`；JSON 可选 `attackAttributeGrades` 映射表。读取时按武器整体 Physical/Magic 来源或技能 AttackKind，把等级表的基点系数解析到既有数值系数字段，后续仍由同一个伤害内核处理。
+- 内容校验保证等级唯一、系数为正、等级引用存在且解析后的数值与映射一致。旧内容不声明等级，继续使用显式基点系数；无等级映射表的旧内容保持不变。
+- 本轮没有在基础内容中填入任何 S/A/B/C/D/E 百分比。新增测试使用仅存在于测试夹具中的 syntheticCoefficient=2345 验证映射/序列化/解析机制，不代表游戏平衡值。

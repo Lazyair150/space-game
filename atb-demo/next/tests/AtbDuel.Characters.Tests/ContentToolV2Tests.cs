@@ -145,6 +145,50 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
+    public void Attack_attribute_grade_table_resolves_weapon_and_skill_coefficients_without_hardcoding_balance_values()
+    {
+        const int syntheticCoefficient = 2345;
+        var document = LoadPack();
+        var originalWeapon = document.Weapons[0] with
+        {
+            AttributeGrade = AttackAttributeGrade.S,
+            PhysicalCoefficientBasisPoints = syntheticCoefficient,
+        };
+        var originalSkill = document.Skills[0] with
+        {
+            PowerTiers = document.Skills[0].PowerTiers.Select(tier => tier with
+            {
+                Effect = SkillEffect.Damage,
+                TargetSide = SkillTargetSide.Enemy,
+                TargetMode = WeaponTargetMode.Single,
+                MaxTargets = 1,
+                AllowSelf = false,
+                Effects = [new SkillEffectComponent(DamageChannel.Fire, tier.Value)],
+                AttackKind = SkillAttackKind.Magic,
+                AttributeGrade = AttackAttributeGrade.S,
+                AttributeCoefficientBasisPoints = syntheticCoefficient,
+            }).ToArray(),
+        };
+        var modified = document with
+        {
+            Pack = document.Pack with
+            {
+                AttackAttributeGrades = [new AttackAttributeGradeDefinition(AttackAttributeGrade.S, syntheticCoefficient)],
+                Weapons = document.Weapons.Select(item => item.Id == originalWeapon.Id ? originalWeapon : item).ToArray(),
+                Skills = document.Skills.Select(item => item.Id == originalSkill.Id ? originalSkill : item).ToArray(),
+            },
+        };
+
+        var json = ContentPackV2Codec.Serialize(modified);
+        var parsed = ContentPackV2Codec.Parse(json);
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
+        Assert.Equal(syntheticCoefficient, parsed.Document!.Weapons.Single(item => item.Id == originalWeapon.Id).PhysicalCoefficientBasisPoints);
+        Assert.All(parsed.Document.Skills.Single(item => item.Id == originalSkill.Id).PowerTiers,
+            tier => Assert.Equal(syntheticCoefficient, tier.AttributeCoefficientBasisPoints));
+        Assert.Equal(AttackAttributeGrade.S, parsed.Document.Weapons.Single(item => item.Id == originalWeapon.Id).AttributeGrade);
+    }
+
+    [Fact]
     public void Weapon_and_skill_target_occlusion_settings_round_trip_through_content_json()
     {
         var document = LoadPack();

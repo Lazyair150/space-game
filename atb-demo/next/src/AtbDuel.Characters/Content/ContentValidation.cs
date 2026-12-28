@@ -639,6 +639,26 @@ public static class ContentValidation
             return errors;
         }
 
+        var gradeCoefficients = new Dictionary<AttackAttributeGrade, int>();
+        if (pack.AttackAttributeGrades is not null)
+        {
+            for (var i = 0; i < pack.AttackAttributeGrades.Count; i++)
+            {
+                var mapping = pack.AttackAttributeGrades[i];
+                if (mapping is null)
+                {
+                    errors.Add(new("pack.attackAttributeGrade.missing", $"attackAttributeGrades[{i}]", "Attack attribute grade mapping must not be null."));
+                    continue;
+                }
+                if (!Enum.IsDefined(mapping.Grade))
+                    errors.Add(new("pack.attackAttributeGrade.invalid", $"attackAttributeGrades[{i}].grade", "Attack attribute grade is invalid."));
+                if (mapping.AttributeCoefficientBasisPoints <= 0)
+                    errors.Add(new("pack.attackAttributeGrade.coefficient.invalid", $"attackAttributeGrades[{i}].attributeCoefficientBasisPoints", "Grade coefficient must be positive."));
+                if (!gradeCoefficients.TryAdd(mapping.Grade, mapping.AttributeCoefficientBasisPoints))
+                    errors.Add(new("pack.attackAttributeGrade.duplicate", $"attackAttributeGrades[{i}].grade", "Attack attribute grade must be unique."));
+            }
+        }
+
         var categoryIds = new HashSet<string>(StringComparer.Ordinal);
         var hasCategories = pack.WeaponCategories is { Count: > 0 };
         if (!hasCategories)
@@ -692,6 +712,16 @@ public static class ContentValidation
                 if (weapon.SegmentMultipliersInheritedFromCategory
                     && !(weapon.SegmentMultipliersBasisPoints ?? []).SequenceEqual(categoryDefaults?.DefaultSegmentMultipliersBasisPoints ?? []))
                     errors.Add(new("weapon.category.defaultSegmentMultipliers.inheritance", $"weapons[{i}].segmentMultipliersBasisPoints", "Inherited segment multipliers must match the referenced category default."));
+                if (weapon.AttributeGrade is AttackAttributeGrade weaponGrade)
+                {
+                    var actualCoefficient = weapon.AttackKind == WeaponAttackKind.Magic
+                        ? weapon.MagicCoefficientBasisPoints
+                        : weapon.PhysicalCoefficientBasisPoints;
+                    if (!gradeCoefficients.TryGetValue(weaponGrade, out var expectedCoefficient))
+                        errors.Add(new("weapon.attributeGrade.mapping.missing", $"weapons[{i}].attributeGrade", $"No coefficient mapping is declared for grade '{weaponGrade}'."));
+                    else if (actualCoefficient != expectedCoefficient)
+                        errors.Add(new("weapon.attributeGrade.coefficient.mismatch", $"weapons[{i}].attributeGrade", "Weapon coefficient must match the referenced grade mapping."));
+                }
                 if (!string.IsNullOrWhiteSpace(weapon.Id) && !seenWeaponIds.Add(weapon.Id))
                 {
                     errors.Add(new("pack.weapon.duplicate", $"weapons[{i}].id", "Duplicate weapon id in pack."));
@@ -724,6 +754,17 @@ public static class ContentValidation
                 if (!string.IsNullOrWhiteSpace(skill.Id) && !seenSkillIds.Add(skill.Id))
                 {
                     errors.Add(new("pack.skill.duplicate", $"skills[{i}].id", "Duplicate skill id in pack."));
+                }
+                foreach (var tier in skill.PowerTiers ?? [])
+                {
+                    if (tier.AttributeGrade is not AttackAttributeGrade skillGrade)
+                        continue;
+                    if (tier.AttackKind is null)
+                        errors.Add(new("skill.attributeGrade.source.missing", $"skills[{i}].powerTiers[{tier.Level - 1}].attributeGrade", "An attribute grade requires a physical or magic attack source."));
+                    if (!gradeCoefficients.TryGetValue(skillGrade, out var expectedCoefficient))
+                        errors.Add(new("skill.attributeGrade.mapping.missing", $"skills[{i}].powerTiers[{tier.Level - 1}].attributeGrade", $"No coefficient mapping is declared for grade '{skillGrade}'."));
+                    else if (tier.AttributeCoefficientBasisPoints != expectedCoefficient)
+                        errors.Add(new("skill.attributeGrade.coefficient.mismatch", $"skills[{i}].powerTiers[{tier.Level - 1}].attributeGrade", "Skill coefficient must match the referenced grade mapping."));
                 }
             }
         }

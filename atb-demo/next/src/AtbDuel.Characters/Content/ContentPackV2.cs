@@ -49,6 +49,8 @@ public sealed record ContentPackV2(
 
     public IReadOnlyList<ArmorDefinition> ArmorLibrary => Pack.ArmorLibrary ?? [];
 
+    public IReadOnlyList<AttackAttributeGradeDefinition> AttackAttributeGrades => Pack.AttackAttributeGrades ?? [];
+
 }
 
 public sealed record ContentPackV2ParseResult(
@@ -113,9 +115,10 @@ public static class ContentPackV2Codec
 
             var packId = ReadString(root, "packId", "$", errors);
             var packVersion = ReadString(root, "version", "$", errors);
+            var attackGrades = ReadAttackAttributeGrades(root, errors);
             var weaponCategories = ReadWeaponCategories(root, errors);
-            var weapons = ReadWeapons(root, weaponCategories, errors);
-            var skills = ReadSkills(root, errors);
+            var weapons = ReadWeapons(root, weaponCategories, attackGrades, errors);
+            var skills = ReadSkills(root, attackGrades, errors);
             var shapes = ReadShapeCatalog(root, errors);
             var ruleset = ReadRuleset(root, errors);
             var producers = ReadProducerLibrary(root, errors);
@@ -143,7 +146,8 @@ public static class ContentPackV2Codec
                 producers,
                 workbenches,
                 orders,
-                armors);
+                armors,
+                attackGrades);
             var parsed = FreezeSnapshot(new ContentPackV2(contentVersion ?? string.Empty, pack, ruleset));
             var semantic = ContentValidation.Validate(parsed);
             return new ContentPackV2ParseResult(parsed, semantic);
@@ -191,6 +195,20 @@ public static class ContentPackV2Codec
 
             writer.WriteEndArray();
 
+            if (document.AttackAttributeGrades.Count > 0)
+            {
+                writer.WritePropertyName("attackAttributeGrades");
+                writer.WriteStartArray();
+                foreach (var mapping in document.AttackAttributeGrades.OrderBy(item => item.Grade))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("grade", mapping.Grade.ToString());
+                    writer.WriteNumber("attributeCoefficientBasisPoints", mapping.AttributeCoefficientBasisPoints);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
+
             writer.WritePropertyName("weapons");
             writer.WriteStartArray();
             foreach (var weapon in document.Weapons.OrderBy(w => w.Id, StringComparer.Ordinal))
@@ -207,8 +225,13 @@ public static class ContentPackV2Codec
                     writer.WriteBoolean("canSelectTargetsBehindUnits", false);
                 writer.WriteNumber("tickModifier", weapon.TickModifier);
                 writer.WriteString("attackKind", weapon.AttackKind.ToString());
-                writer.WriteNumber("physicalCoefficientBasisPoints", weapon.PhysicalCoefficientBasisPoints);
-                writer.WriteNumber("magicCoefficientBasisPoints", weapon.MagicCoefficientBasisPoints);
+                if (weapon.AttributeGrade is AttackAttributeGrade weaponGrade)
+                    writer.WriteString("attributeGrade", weaponGrade.ToString());
+                else
+                {
+                    writer.WriteNumber("physicalCoefficientBasisPoints", weapon.PhysicalCoefficientBasisPoints);
+                    writer.WriteNumber("magicCoefficientBasisPoints", weapon.MagicCoefficientBasisPoints);
+                }
                 writer.WritePropertyName("damagePanel");
                 writer.WriteStartArray();
                 foreach (var component in weapon.Panel)
@@ -274,7 +297,9 @@ public static class ContentPackV2Codec
                             writer.WriteBoolean("canSelectTargetsBehindUnits", false);
                         if (tier.AttackKind is SkillAttackKind attackKind)
                             writer.WriteString("attackKind", attackKind.ToString());
-                        if (tier.AttributeCoefficientBasisPoints != 0)
+                        if (tier.AttributeGrade is AttackAttributeGrade skillGrade)
+                            writer.WriteString("attributeGrade", skillGrade.ToString());
+                        else if (tier.AttributeCoefficientBasisPoints != 0)
                             writer.WriteNumber("attributeCoefficientBasisPoints", tier.AttributeCoefficientBasisPoints);
                         if (tier.HitCount != 1)
                             writer.WriteNumber("hitCount", tier.HitCount);
@@ -681,6 +706,38 @@ public static class ContentPackV2Codec
         return new ContentRuleset(cellsPerSide.Value, cellsPerSide.Value, weaponsPerUnit.Value, orderSchedulerBudget.Value);
     }
 
+    private static List<AttackAttributeGradeDefinition> ReadAttackAttributeGrades(JsonElement root, List<ContentError> errors)
+    {
+        var result = new List<AttackAttributeGradeDefinition>();
+        if (!root.TryGetProperty("attackAttributeGrades", out var array))
+            return result;
+        if (array.ValueKind != JsonValueKind.Array)
+        {
+            errors.Add(new ContentError("content.field.type", "$.attackAttributeGrades", "Property 'attackAttributeGrades' must be an array."));
+            return result;
+        }
+
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            var path = $"$.attackAttributeGrades[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Attack attribute grade mapping must be an object."));
+                index++;
+                continue;
+            }
+            var gradeText = ReadString(item, "grade", path, errors);
+            var coefficient = ReadInt(item, "attributeCoefficientBasisPoints", path, errors);
+            var grade = ParseEnum<AttackAttributeGrade>(gradeText, "attackGrade.grade.invalid", path + ".grade", errors);
+            if (grade is AttackAttributeGrade parsedGrade && coefficient is int value)
+                result.Add(new AttackAttributeGradeDefinition(parsedGrade, value));
+            index++;
+        }
+
+        return result;
+    }
+
     private static List<WeaponCategoryDefinition> ReadWeaponCategories(JsonElement root, List<ContentError> errors)
     {
         var result = new List<WeaponCategoryDefinition>();
@@ -782,7 +839,11 @@ public static class ContentPackV2Codec
         return result;
     }
 
-    private static List<WeaponDefinition> ReadWeapons(JsonElement root, IReadOnlyList<WeaponCategoryDefinition> categories, List<ContentError> errors)
+    private static List<WeaponDefinition> ReadWeapons(
+        JsonElement root,
+        IReadOnlyList<WeaponCategoryDefinition> categories,
+        IReadOnlyList<AttackAttributeGradeDefinition> attackGrades,
+        List<ContentError> errors)
     {
         var result = new List<WeaponDefinition>();
         var array = ReadArray(root, "weapons", "$", errors);
@@ -826,12 +887,26 @@ public static class ContentPackV2Codec
             var attackKind = attackKindText is null
                 ? WeaponAttackKind.Physical
                 : ParseEnum<WeaponAttackKind>(attackKindText, "weapon.attackKind.invalid", path + ".attackKind", errors);
+            var attributeGradeText = ReadNullableString(item, "attributeGrade", path, errors);
+            var attributeGrade = attributeGradeText is null
+                ? (AttackAttributeGrade?)null
+                : ParseEnum<AttackAttributeGrade>(attributeGradeText, "weapon.attributeGrade.invalid", path + ".attributeGrade", errors);
             var physicalCoefficient = item.TryGetProperty("physicalCoefficientBasisPoints", out _)
                 ? ReadInt(item, "physicalCoefficientBasisPoints", path, errors)
                 : 500;
             var magicCoefficient = item.TryGetProperty("magicCoefficientBasisPoints", out _)
                 ? ReadInt(item, "magicCoefficientBasisPoints", path, errors)
                 : 0;
+            if (attributeGrade is AttackAttributeGrade selectedGrade)
+            {
+                var mapping = attackGrades.FirstOrDefault(entry => entry.Grade == selectedGrade);
+                if (mapping is null)
+                    errors.Add(new ContentError("weapon.attributeGrade.mapping.missing", path + ".attributeGrade", $"No coefficient mapping is declared for grade '{selectedGrade}'."));
+                else if (attackKind == WeaponAttackKind.Magic)
+                    magicCoefficient = mapping.AttributeCoefficientBasisPoints;
+                else
+                    physicalCoefficient = mapping.AttributeCoefficientBasisPoints;
+            }
             var panel = ReadWeaponDamagePanel(item, path, errors);
             IReadOnlyList<int>? segmentMultipliers = null;
             var segmentMultipliersInherited = !item.TryGetProperty("segmentMultipliersBasisPoints", out _)
@@ -862,6 +937,8 @@ public static class ContentPackV2Codec
                 || (targetModeText is not null && targetMode is null)
                 || canSelectTargetsBehindUnits is null
                 || (attackKindText is not null && attackKind is null)
+                || (attributeGradeText is not null && attributeGrade is null)
+                || (attributeGrade is not null && (attackGrades.FirstOrDefault(entry => entry.Grade == attributeGrade.Value) is null))
                 || (item.TryGetProperty("segmentMultipliersBasisPoints", out _) && segmentMultipliers is null))
             {
                 index++;
@@ -885,7 +962,8 @@ public static class ContentPackV2Codec
                 segmentMultipliers,
                 hitCountInherited,
                 segmentMultipliersInherited,
-                canSelectTargetsBehindUnits.Value));
+                canSelectTargetsBehindUnits.Value,
+                attributeGrade));
             index++;
         }
 
@@ -931,7 +1009,7 @@ public static class ContentPackV2Codec
     }
 
     private static IReadOnlyList<SkillPowerTierDefinition>? ReadSkillPowerTiers(
-        JsonElement skill, string path, List<ContentError> errors)
+        JsonElement skill, string path, IReadOnlyList<AttackAttributeGradeDefinition> attackGrades, List<ContentError> errors)
     {
         if (!skill.TryGetProperty("powerTiers", out var array))
         {
@@ -970,9 +1048,21 @@ public static class ContentPackV2Codec
             var attackKind = attackKindText is null
                 ? (SkillAttackKind?)null
                 : ParseEnum<SkillAttackKind>(attackKindText, "skill.attackKind.invalid", tierPath + ".attackKind", errors);
+            var attributeGradeText = ReadNullableString(item, "attributeGrade", tierPath, errors);
+            var attributeGrade = attributeGradeText is null
+                ? (AttackAttributeGrade?)null
+                : ParseEnum<AttackAttributeGrade>(attributeGradeText, "skill.attributeGrade.invalid", tierPath + ".attributeGrade", errors);
             var attributeCoefficient = item.TryGetProperty("attributeCoefficientBasisPoints", out _)
                 ? ReadInt(item, "attributeCoefficientBasisPoints", tierPath, errors)
                 : 0;
+            if (attributeGrade is AttackAttributeGrade selectedGrade)
+            {
+                var mapping = attackGrades.FirstOrDefault(entry => entry.Grade == selectedGrade);
+                if (mapping is null)
+                    errors.Add(new ContentError("skill.attributeGrade.mapping.missing", tierPath + ".attributeGrade", $"No coefficient mapping is declared for grade '{selectedGrade}'."));
+                else
+                    attributeCoefficient = mapping.AttributeCoefficientBasisPoints;
+            }
             var hitCount = item.TryGetProperty("hitCount", out _)
                 ? ReadInt(item, "hitCount", tierPath, errors)
                 : 1;
@@ -989,18 +1079,21 @@ public static class ContentPackV2Codec
                 && targetMode is WeaponTargetMode mode && attributeCoefficient is int coefficient
                 && hitCount is int hits
                 && (attackKindText is null || attackKind is not null)
+                && (attributeGradeText is null || attributeGrade is not null)
+                && (attributeGrade is null || attackGrades.Any(entry => entry.Grade == attributeGrade.Value))
                 && (!item.TryGetProperty("segmentMultipliersBasisPoints", out _) || segmentMultipliers is not null))
             {
                 result.Add(new SkillPowerTierDefinition(
                     l, j, v, m, r, e, ts, mode, allow, effects,
-                    attackKind, coefficient, hits, segmentMultipliers, canSelectBehind));
+                    attackKind, coefficient, hits, segmentMultipliers, canSelectBehind, attributeGrade));
             }
             index++;
         }
         return result;
     }
 
-    private static List<SkillDefinition> ReadSkills(JsonElement root, List<ContentError> errors)
+    private static List<SkillDefinition> ReadSkills(
+        JsonElement root, IReadOnlyList<AttackAttributeGradeDefinition> attackGrades, List<ContentError> errors)
     {
         var result = new List<SkillDefinition>();
         var array = ReadArray(root, "skills", "$", errors);
@@ -1026,7 +1119,7 @@ public static class ContentPackV2Codec
             var kindText = ReadNullableString(item, "kind", path, errors);
             var kind = ParseEnum<SkillKind>(kindText, "skill.kind.invalid", path + ".kind", errors);
             var note = ReadNullableString(item, "note", path, errors);
-            var powerTiers = ReadSkillPowerTiers(item, path, errors);
+            var powerTiers = ReadSkillPowerTiers(item, path, attackGrades, errors);
             var hasExclusive = item.TryGetProperty("exclusiveRoleIds", out _);
             var exclusiveRoleIds = hasExclusive ? ReadStringArray(item, "exclusiveRoleIds", path, errors) : null;
             if (id is null || name is null || category is null || powerTiers is null
@@ -1899,6 +1992,7 @@ public static class ContentPackV2Codec
             WorkbenchLibrary = FreezeOptional(document.WorkbenchLibrary?.Select(FreezeWorkbench).ToArray()),
             OrderLibrary = FreezeOptional(document.OrderLibrary?.Select(FreezeOrder).ToArray()),
             ArmorLibrary = FreezeOptional(document.ArmorLibrary?.Select(FreezeArmor).ToArray()),
+            AttackAttributeGrades = FreezeOptional(document.AttackAttributeGrades),
         };
 
         return document with { Pack = pack };
