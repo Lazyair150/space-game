@@ -342,8 +342,8 @@ public static class ContentValidation
             {
                 if (tier.Effects.Count == 0)
                     errors.Add(new("skill.powerTier.effects.empty", tierPath + ".effects", "Explicit effects must not be empty."));
-                else if (tier.Effects.Count > 3)
-                    errors.Add(new("skill.powerTier.effects.count", tierPath + ".effects", "A skill level may carry at most three effect components."));
+                else if (tier.Effects.Count > DamageChannelRules.MaxChannelCount)
+                    errors.Add(new("skill.powerTier.effects.count", tierPath + ".effects", $"A skill level may carry at most {DamageChannelRules.MaxChannelCount} effect components."));
                 foreach (var component in tier.Effects)
                 {
                     if (component is null)
@@ -363,6 +363,34 @@ public static class ContentValidation
             }
             if (tier.TargetMode == WeaponTargetMode.Single && tier.MaxTargets != 1)
                 errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Single-target levels require maxTargets = 1."));
+            if (tier.HitCount <= 0)
+                errors.Add(new("skill.powerTier.hitCount.invalid", tierPath + ".hitCount", "Skill hitCount must be positive."));
+            if (tier.SegmentMultipliersBasisPoints is { } segmentMultipliers)
+            {
+                if (segmentMultipliers.Count != tier.HitCount)
+                    errors.Add(new("skill.powerTier.segmentMultipliers.count", tierPath + ".segmentMultipliersBasisPoints", "Segment multiplier count must match hitCount."));
+                if (segmentMultipliers.Any(value => value <= 0))
+                    errors.Add(new("skill.powerTier.segmentMultipliers.invalid", tierPath + ".segmentMultipliersBasisPoints", "Segment multipliers must be positive."));
+            }
+            if (tier.AttackKind is null)
+            {
+                if (tier.AttributeCoefficientBasisPoints != 0)
+                    errors.Add(new("skill.powerTier.coefficient.source", tierPath + ".attributeCoefficientBasisPoints", "An attribute coefficient requires an attack attribute source."));
+            }
+            else
+            {
+                if (!Enum.IsDefined(tier.AttackKind.Value))
+                    errors.Add(new("skill.powerTier.attackKind.invalid", tierPath + ".attackKind", "Skill attack kind is invalid."));
+                if (tier.AttributeCoefficientBasisPoints <= 0)
+                    errors.Add(new("skill.powerTier.coefficient.invalid", tierPath + ".attributeCoefficientBasisPoints", "Attribute-scaled skills require a positive coefficient."));
+                if (tier.Effect != SkillEffect.Damage || tier.TargetSide != SkillTargetSide.Enemy || tier.AllowSelf)
+                    errors.Add(new("skill.powerTier.attack.combo", tierPath, "Attribute-scaled skill panels must be enemy damage and cannot allow self."));
+                var panel = tier.EffectiveEffects;
+                if (panel.Count == 0 || panel.Any(component => component.Channel is null || component.Amount <= 0))
+                    errors.Add(new("skill.powerTier.attack.panel", tierPath + ".effects", "Attribute-scaled skill panels require positive damage amounts on explicit damage channels."));
+                else if (panel.Sum(component => component.Amount) != tier.Value)
+                    errors.Add(new("skill.powerTier.attack.panelTotal", tierPath + ".value", "Value must equal the sum of the attribute-scaled skill panel amounts."));
+            }
         }
 
         foreach (var level in new[] { 1, 2, 3 })

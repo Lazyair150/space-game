@@ -65,6 +65,19 @@ internal static class AuthoritySkillCatalog
                 component.Amount))
             .ToArray();
 
+    public static AttackDamageProfile? ToKernelAttackDamageProfile(SkillPowerTierDefinition tier)
+    {
+        if (tier.AttackKind is not SkillAttackKind attackKind)
+            return null;
+        return new AttackDamageProfile(
+            tier.EffectiveEffects.Select(component => new WeaponPanelComponent(
+                ToKernelChannel(component.Channel
+                    ?? throw new InvalidOperationException("An attribute-scaled skill panel requires explicit damage channels.")),
+                component.Amount)).ToArray(),
+            attackKind == WeaponAttackKind.Magic ? CombatWeaponKind.Magic : CombatWeaponKind.Physical,
+            tier.AttributeCoefficientBasisPoints);
+    }
+
     public static IReadOnlyDictionary<SkillInstanceId, SkillProfile> BuildKernelSkills(
         SkillLibrary inventory,
         IReadOnlyDictionary<string, SkillDefinition> skills)
@@ -108,6 +121,9 @@ internal static class AuthoritySkillCatalog
                 SkillInstanceId: instance.Id.Value)
             {
                 Effects = ToKernelEffects(tier),
+                AttackDamageProfile = ToKernelAttackDamageProfile(tier),
+                HitCount = tier.HitCount,
+                SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
             };
 
             if (!byInstance.TryAdd(instance.Id, profile))
@@ -212,6 +228,9 @@ internal static class AuthoritySkillCatalog
             DisplayName = skill.Name,
             Level = tier.Level,
             Effects = ToKernelEffects(tier),
+            AttackDamageProfile = ToKernelAttackDamageProfile(tier),
+            HitCount = tier.HitCount,
+            SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
         };
     }
 
@@ -253,6 +272,10 @@ internal static class AuthoritySkillCatalog
             Effects = spec.Effects?.Select(effect => new ProjectedSkillEffectComponent(
                 effect.Channel is CombatChannel channel ? (ProjectedDamageChannel)(int)channel : null,
                 effect.Amount)).ToArray() ?? [],
+            AttackKind = spec.AttackDamageProfile?.AttackKind.ToString(),
+            AttributeCoefficientBasisPoints = spec.AttackDamageProfile?.AttributeCoefficientBasisPoints ?? 0,
+            HitCount = spec.HitCount,
+            SegmentMultipliersBasisPoints = spec.SegmentMultipliersBasisPoints?.ToArray(),
         };
 
     public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, SkillPowerTierDefinition tier)
@@ -279,6 +302,10 @@ internal static class AuthoritySkillCatalog
             MaxTargets = tier.MaxTargets,
             AllowSelf = tier.AllowSelf,
             Effects = ToProjectedEffects(tier),
+            AttackKind = tier.AttackKind?.ToString(),
+            AttributeCoefficientBasisPoints = tier.AttributeCoefficientBasisPoints,
+            HitCount = tier.HitCount,
+            SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
         };
 
     public static ProjectedOrderSkill? ToProjectedOrderSkill(SkillProfile profile)
@@ -315,6 +342,10 @@ internal static class AuthoritySkillCatalog
             Effects = profile.EffectiveEffects.Select(effect => new ProjectedSkillEffectComponent(
                 effect.Channel is CombatChannel channel ? (ProjectedDamageChannel)(int)channel : null,
                 effect.Amount)).ToArray(),
+            AttackKind = profile.AttackDamageProfile?.AttackKind.ToString(),
+            AttributeCoefficientBasisPoints = profile.AttackDamageProfile?.AttributeCoefficientBasisPoints ?? 0,
+            HitCount = profile.HitCount,
+            SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints?.ToArray(),
         };
     }
 

@@ -50,6 +50,11 @@ internal sealed record WeaponProfile(
         AttackKind ?? (MagicCoefficientBasisPoints > 0 && PhysicalCoefficientBasisPoints == 0
             ? CombatWeaponKind.Magic
             : CombatWeaponKind.Physical);
+
+    public AttackDamageProfile EffectiveAttackDamageProfile => new(
+        EffectivePanel,
+        EffectiveKind,
+        EffectiveKind == CombatWeaponKind.Magic ? MagicCoefficientBasisPoints : PhysicalCoefficientBasisPoints);
 }
 
 /// <summary>Immutable resolved skill-instance profile registered against its concrete owner.</summary>
@@ -72,4 +77,14 @@ internal sealed record SkillProfile(
     public IReadOnlyList<SkillEffectSpec> EffectiveEffects => Effects is { Count: > 0 }
         ? Effects
         : [new SkillEffectSpec(null, EffectKind == EffectKind.Heal ? -Value : Value)];
+
+    public AttackDamageProfile? AttackDamageProfile { get; init; }
+    public int HitCount { get; init; } = 1;
+    public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
+
+    public int SegmentMultiplier(int segmentIndex)
+        => SegmentMultipliersBasisPoints is { Count: > 0 } values
+            && segmentIndex >= 0 && segmentIndex < values.Count
+                ? values[segmentIndex]
+                : 10000;
 }

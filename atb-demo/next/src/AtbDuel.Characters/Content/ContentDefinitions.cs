@@ -208,6 +208,13 @@ public enum SkillEffect
     Heal = 1,
 }
 
+/// <summary>Physical or magic character attribute used to scale a skill's entire damage panel.</summary>
+public enum SkillAttackKind
+{
+    Physical = 0,
+    Magic = 1,
+}
+
 public enum SkillTargetSide
 {
     Enemy = 0,
@@ -229,7 +236,11 @@ public sealed record SkillPowerTierDefinition(
     SkillTargetSide TargetSide,
     WeaponTargetMode TargetMode,
     bool AllowSelf,
-    IReadOnlyList<SkillEffectComponent>? Effects = null)
+    IReadOnlyList<SkillEffectComponent>? Effects = null,
+    SkillAttackKind? AttackKind = null,
+    int AttributeCoefficientBasisPoints = 0,
+    int HitCount = 1,
+    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null)
 {
     /// <summary>
     /// 当前等级的规范效果列表。新内容应填写 <see cref="Effects"/>；旧版
@@ -239,6 +250,12 @@ public sealed record SkillPowerTierDefinition(
     public IReadOnlyList<SkillEffectComponent> EffectiveEffects => Effects is { Count: > 0 }
         ? Effects
         : [new SkillEffectComponent(null, Effect == SkillEffect.Heal ? -Value : Value)];
+
+    public int SegmentMultiplier(int segmentIndex)
+        => SegmentMultipliersBasisPoints is { Count: > 0 } values
+            && segmentIndex >= 0 && segmentIndex < values.Count
+                ? values[segmentIndex]
+                : 10000;
 }
 
 /// <summary>

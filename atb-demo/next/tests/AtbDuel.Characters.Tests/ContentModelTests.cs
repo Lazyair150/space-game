@@ -220,4 +220,38 @@ public sealed class ContentModelTests
         var duplicateSkills = valid with { Skills = [ValidSkill(), ValidSkill()] };
         Assert.Contains("pack.skill.duplicate", ContentValidation.Validate(duplicateSkills).Select(e => e.Code));
     }
+
+    [Fact]
+    public void Attribute_scaled_skill_uses_its_channel_panel_and_supports_independent_segments()
+    {
+        var skill = ValidSkill() with
+        {
+            PowerTiers = ValidSkill().PowerTiers.Select(tier => tier with
+            {
+                Effects =
+                [
+                    new SkillEffectComponent(DamageChannel.Strike, tier.Value - 1),
+                    new SkillEffectComponent(DamageChannel.Fire, 1),
+                ],
+                AttackKind = SkillAttackKind.Physical,
+                AttributeCoefficientBasisPoints = 1000,
+                HitCount = 3,
+                SegmentMultipliersBasisPoints = [6000, 6000, 4000],
+            }).ToArray(),
+        };
+
+        Assert.Empty(ContentValidation.Validate(skill));
+
+        var missingSource = skill with
+        {
+            PowerTiers = skill.PowerTiers.Select(tier => tier with
+            {
+                AttackKind = null,
+                AttributeCoefficientBasisPoints = 1000,
+            }).ToArray(),
+        };
+        Assert.Contains("skill.powerTier.coefficient.source", ContentValidation.Validate(missingSource).Select(error => error.Code));
+    }
+
+
 }

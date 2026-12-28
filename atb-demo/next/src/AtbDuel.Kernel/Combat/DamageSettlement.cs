@@ -44,6 +44,15 @@ internal static class CombatChannelRules
 internal sealed record WeaponPanelComponent(CombatChannel Channel, int Amount);
 
 /// <summary>
+/// Shared numeric input for weapon and attribute-scaled skill damage. Domain objects remain
+/// distinct; only the panel + attack-attribute scaling contract is shared.
+/// </summary>
+internal sealed record AttackDamageProfile(
+    IReadOnlyList<WeaponPanelComponent> Panel,
+    CombatWeaponKind AttackKind,
+    int AttributeCoefficientBasisPoints);
+
+/// <summary>
 /// Unified effect entry: a signed amount (positive damage, negative healing). A null channel
 /// means direct true HP (true damage or healing), bypassing armor and k_c.
 /// </summary>
@@ -136,7 +145,17 @@ internal static class DamageSettlement
         int segmentMultiplierBasisPoints = (int)Scale)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        var panel = profile.EffectivePanel;
+        return ResolveAttackDamage(profile.EffectiveAttackDamageProfile, attack, defense, segmentMultiplierBasisPoints);
+    }
+
+    public static DamageSettlementResult ResolveAttackDamage(
+        AttackDamageProfile profile,
+        CombatantAttack attack,
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints = (int)Scale)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var panel = profile.Panel;
         var baseDamage = 0;
         foreach (var component in panel)
         {
@@ -148,14 +167,10 @@ internal static class DamageSettlement
             return Empty();
         }
 
-        var kind = profile.EffectiveKind;
-        var stat = kind == CombatWeaponKind.Magic
+        var stat = profile.AttackKind == CombatWeaponKind.Magic
             ? attack.MagicAttack
             : attack.PhysicalAttack;
-        var coefficient = kind == CombatWeaponKind.Magic
-            ? profile.MagicCoefficientBasisPoints
-            : profile.PhysicalCoefficientBasisPoints;
-        var totalFixed = baseDamage * Scale + (long)coefficient * stat;
+        var totalFixed = baseDamage * Scale + (long)profile.AttributeCoefficientBasisPoints * stat;
         if (totalFixed < 0)
         {
             totalFixed = 0;
@@ -180,9 +195,10 @@ internal static class DamageSettlement
 
     public static DamageSettlementResult ResolveSkillEffects(
         IReadOnlyList<SkillEffectSpec>? effects,
-        TargetDefenseState defense)
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints = (int)Scale)
     {
-        if (effects is null || effects.Count == 0)
+        if (effects is null || effects.Count == 0 || segmentMultiplierBasisPoints <= 0)
         {
             return Empty();
         }
@@ -191,15 +207,14 @@ internal static class DamageSettlement
         var healing = 0;
         foreach (var effect in effects)
         {
+            var scaledFixed = FixedRound.Div((long)Math.Abs(effect.Amount) * Scale * segmentMultiplierBasisPoints, Scale);
             if (effect.Amount < 0)
             {
-                healing += -effect.Amount;
-                continue;
+                healing = checked(healing + FixedRound.ToInt(scaledFixed));
             }
-
-            if (effect.Amount > 0)
+            else if (effect.Amount > 0)
             {
-                entries.Add((effect.Channel, (long)effect.Amount * Scale));
+                entries.Add((effect.Channel, scaledFixed));
             }
         }
 

@@ -12,9 +12,16 @@ internal interface IDamageSettlementPolicy
         TargetDefenseState defense,
         int segmentMultiplierBasisPoints);
 
+    DamageSettlementResult ResolveAttackDamage(
+        AttackDamageProfile profile,
+        CombatantAttack attack,
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints);
+
     DamageSettlementResult ResolveSkillEffects(
         IReadOnlyList<SkillEffectSpec>? effects,
-        TargetDefenseState defense);
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints = (int)CombatChannelRules.Scale);
 }
 
 internal sealed class ArmorAbsorptionSettlementPolicy : IDamageSettlementPolicy
@@ -26,10 +33,18 @@ internal sealed class ArmorAbsorptionSettlementPolicy : IDamageSettlementPolicy
         int segmentMultiplierBasisPoints)
         => DamageSettlement.ResolveWeaponAttack(profile, attack, defense, segmentMultiplierBasisPoints);
 
+    public DamageSettlementResult ResolveAttackDamage(
+        AttackDamageProfile profile,
+        CombatantAttack attack,
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints)
+        => DamageSettlement.ResolveAttackDamage(profile, attack, defense, segmentMultiplierBasisPoints);
+
     public DamageSettlementResult ResolveSkillEffects(
         IReadOnlyList<SkillEffectSpec>? effects,
-        TargetDefenseState defense)
-        => DamageSettlement.ResolveSkillEffects(effects, defense);
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints = (int)CombatChannelRules.Scale)
+        => DamageSettlement.ResolveSkillEffects(effects, defense, segmentMultiplierBasisPoints);
 }
 
 /// <summary>Settlement strategy that bypasses armor pools and channel resistance entirely.</summary>
@@ -46,10 +61,18 @@ internal sealed class DirectHpSettlementPolicy : IDamageSettlementPolicy
             Unarmored(defense),
             segmentMultiplierBasisPoints);
 
+    public DamageSettlementResult ResolveAttackDamage(
+        AttackDamageProfile profile,
+        CombatantAttack attack,
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints)
+        => DamageSettlement.ResolveAttackDamage(profile, attack, Unarmored(defense), segmentMultiplierBasisPoints);
+
     public DamageSettlementResult ResolveSkillEffects(
         IReadOnlyList<SkillEffectSpec>? effects,
-        TargetDefenseState defense)
-        => DamageSettlement.ResolveSkillEffects(effects, Unarmored(defense));
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints = (int)CombatChannelRules.Scale)
+        => DamageSettlement.ResolveSkillEffects(effects, Unarmored(defense), segmentMultiplierBasisPoints);
 
     private static TargetDefenseState Unarmored(TargetDefenseState defense)
         => new(0, 0, Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray());

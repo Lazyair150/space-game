@@ -58,6 +58,9 @@ internal sealed record OrderSkillSpec(
     public int Level { get; init; }
     /// <summary>Unified signed effect list for this resolved level (null falls back to legacy single value).</summary>
     public IReadOnlyList<SkillEffectSpec>? Effects { get; init; }
+    public AttackDamageProfile? AttackDamageProfile { get; init; }
+    public int HitCount { get; init; } = 1;
+    public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
 }
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)

@@ -63,4 +63,44 @@ public sealed class ContentToolV2Tests
         Assert.Equal(report.ReportDigest, ContentBalanceAnalyzer.Analyze(LoadPack()).ReportDigest);
         Assert.All(report.Orders, order => Assert.True(order.TotalJars >= 1));
     }
+
+    [Fact]
+    public void Skill_attack_source_and_segment_multipliers_round_trip_through_content_json()
+    {
+        var document = LoadPack();
+        var original = document.Skills[0];
+        var updated = original with
+        {
+            PowerTiers = original.PowerTiers.Select(tier => tier with
+            {
+                Effect = SkillEffect.Damage,
+                TargetSide = SkillTargetSide.Enemy,
+                TargetMode = WeaponTargetMode.Single,
+                MaxTargets = 1,
+                AllowSelf = false,
+                Effects = [new SkillEffectComponent(DamageChannel.Fire, tier.Value)],
+                AttackKind = SkillAttackKind.Magic,
+                AttributeCoefficientBasisPoints = 750,
+                HitCount = 2,
+                SegmentMultipliersBasisPoints = [6000, 4000],
+            }).ToArray(),
+        };
+        var modified = document with
+        {
+            Pack = document.Pack with
+            {
+                Skills = document.Skills.Select(item => item.Id == original.Id ? updated : item).ToArray(),
+            },
+        };
+
+        var parsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(modified));
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
+        var restored = parsed.Document!.Skills.Single(item => item.Id == original.Id).PowerTiers[0];
+        Assert.Equal(SkillAttackKind.Magic, restored.AttackKind);
+        Assert.Equal(750, restored.AttributeCoefficientBasisPoints);
+        Assert.Equal(2, restored.HitCount);
+        Assert.Equal([6000, 4000], restored.SegmentMultipliersBasisPoints);
+    }
+
+
 }

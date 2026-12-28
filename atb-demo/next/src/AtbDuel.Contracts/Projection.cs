@@ -421,6 +421,10 @@ public sealed record ProjectedOrderSkill
     public required int MaxTargets { get; init; }
     public required bool AllowSelf { get; init; }
     public IReadOnlyList<ProjectedSkillEffectComponent> Effects { get; init; } = [];
+    public string? AttackKind { get; init; }
+    public int AttributeCoefficientBasisPoints { get; init; }
+    public int HitCount { get; init; } = 1;
+    public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
 }
 
 /// <summary>Owner-private derived monitor readout. The token is an opaque cache stamp, not authority.</summary>

@@ -169,13 +169,18 @@ public sealed class ArmorAuthorityTests
             null,
             [
                 new SkillPowerTierDefinition(1, 1, 10, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
-                    [new SkillEffectComponent(DamageChannel.Fire, 10)]),
+                    [new SkillEffectComponent(DamageChannel.Fire, 10)], SkillAttackKind.Magic, 1000),
                 new SkillPowerTierDefinition(2, 3, 12, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
-                    [new SkillEffectComponent(DamageChannel.Fire, 12)]),
+                    [new SkillEffectComponent(DamageChannel.Fire, 12)], SkillAttackKind.Magic, 1000),
                 new SkillPowerTierDefinition(3, 6, 15, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
-                    [new SkillEffectComponent(DamageChannel.Fire, 15)]),
+                    [new SkillEffectComponent(DamageChannel.Fire, 15)], SkillAttackKind.Magic, 1000),
             ]);
-        var attacker = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10) with
+        var attacker = AuthorityFixtures.Unit(
+            1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10,
+            domain: AuthorityFixtures.Domain(1) with
+            {
+                Role = AuthorityFixtures.Role() with { MagicAttack = 10 },
+            }) with
         {
             Weapons = WeaponComposition.Of(
                 AuthorityFixtures.Weapon("weapon-current", "w-p0-1-current"),
@@ -248,11 +253,11 @@ public sealed class ArmorAuthorityTests
         Assert.True(submitted.Accepted, $"{submitted.Reject}/{submitted.ActionReject?.Code}");
 
         var target = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2);
-        Assert.Equal(20, target.Hp);
+        Assert.Equal(19, target.Hp);
         Assert.Equal(5, target.PhysicalArmor);
         Assert.Equal(0, target.MagicArmor);
         var damage = session.GetEventsAfter(ViewerScope.Spectator, 0)
             .Last(item => item.Kind == ProjectedEventKind.DamageDealt);
-        Assert.Contains("Fire:10:0:0", damage.Detail, StringComparison.Ordinal);
+        Assert.Contains("Fire:10:1:1", damage.Detail, StringComparison.Ordinal);
     }
 }

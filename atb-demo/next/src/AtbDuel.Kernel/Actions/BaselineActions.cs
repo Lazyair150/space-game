@@ -294,10 +294,26 @@ internal static class SkillEffectResolver
 
     internal static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
     {
-        var result = ctx.Settlement.ResolveSkillEffects(
-            skill.EffectiveEffects,
-            DamageSettlement.DefenseOf(target));
-        ctx.ApplySettlement(actor, target, result);
+        for (var hit = 0; hit < skill.HitCount; hit++)
+        {
+            if (ctx.IsDead(target.Id))
+                break;
+
+            // Re-read defense for every segment: armor consumed by the previous
+            // segment must not be reused by the next settlement calculation.
+            var defense = DamageSettlement.DefenseOf(target);
+            var result = skill.AttackDamageProfile is { } attackProfile
+                ? ctx.Settlement.ResolveAttackDamage(
+                    attackProfile,
+                    new CombatantAttack(actor.PhysicalAttack, actor.MagicAttack),
+                    defense,
+                    skill.SegmentMultiplier(hit))
+                : ctx.Settlement.ResolveSkillEffects(
+                    skill.EffectiveEffects,
+                    defense,
+                    skill.SegmentMultiplier(hit));
+            ctx.ApplySettlement(actor, target, result);
+        }
     }
 }
 
@@ -442,7 +458,18 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
            && string.Equals(left.SkillOrderInstanceId, right.SkillOrderInstanceId, StringComparison.Ordinal)
            && string.Equals(left.DisplayName, right.DisplayName, StringComparison.Ordinal)
            && left.Level == right.Level
-           && (left.Effects ?? []).SequenceEqual(right.Effects ?? []);
+           && (left.Effects ?? []).SequenceEqual(right.Effects ?? [])
+           && left.HitCount == right.HitCount
+           && (left.SegmentMultipliersBasisPoints ?? []).SequenceEqual(right.SegmentMultipliersBasisPoints ?? [])
+           && SameAttackDamageProfile(left.AttackDamageProfile, right.AttackDamageProfile);
+
+    private static bool SameAttackDamageProfile(AttackDamageProfile? left, AttackDamageProfile? right)
+        => left is null
+            ? right is null
+            : right is not null
+                && left.AttackKind == right.AttackKind
+                && left.AttributeCoefficientBasisPoints == right.AttributeCoefficientBasisPoints
+                && left.Panel.SequenceEqual(right.Panel);
 
     private static void ResolveSkill(ActionContext ctx, UnitState actor, PlanStep step, OrderSkillSpec spec)
     {
@@ -459,6 +486,9 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             SkillInstanceId: spec.SkillInstanceId)
         {
             Effects = spec.Effects,
+            AttackDamageProfile = spec.AttackDamageProfile,
+            HitCount = spec.HitCount,
+            SegmentMultipliersBasisPoints = spec.SegmentMultipliersBasisPoints,
         };
         switch (skill.TargetMode)
         {

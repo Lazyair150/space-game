@@ -257,6 +257,19 @@ public static class ContentPackV2Codec
                         writer.WriteString("targetSide", tier.TargetSide.ToString());
                         writer.WriteString("targetMode", tier.TargetMode.ToString());
                         writer.WriteBoolean("allowSelf", tier.AllowSelf);
+                        if (tier.AttackKind is SkillAttackKind attackKind)
+                            writer.WriteString("attackKind", attackKind.ToString());
+                        if (tier.AttributeCoefficientBasisPoints != 0)
+                            writer.WriteNumber("attributeCoefficientBasisPoints", tier.AttributeCoefficientBasisPoints);
+                        if (tier.HitCount != 1)
+                            writer.WriteNumber("hitCount", tier.HitCount);
+                        if (tier.SegmentMultipliersBasisPoints is { } segmentMultipliers)
+                        {
+                            writer.WritePropertyName("segmentMultipliersBasisPoints");
+                            writer.WriteStartArray();
+                            foreach (var multiplier in segmentMultipliers) writer.WriteNumberValue(multiplier);
+                            writer.WriteEndArray();
+                        }
                         writer.WritePropertyName("effects");
                         writer.WriteStartArray();
                         foreach (var component in tier.EffectiveEffects)
@@ -908,15 +921,33 @@ public static class ContentPackV2Codec
             var sideText = ReadString(item, "targetSide", tierPath, errors);
             var targetModeText = ReadString(item, "targetMode", tierPath, errors);
             var allowSelf = ReadBool(item, "allowSelf", tierPath, errors);
+            var attackKindText = ReadNullableString(item, "attackKind", tierPath, errors);
+            var attackKind = attackKindText is null
+                ? (SkillAttackKind?)null
+                : ParseEnum<SkillAttackKind>(attackKindText, "skill.attackKind.invalid", tierPath + ".attackKind", errors);
+            var attributeCoefficient = item.TryGetProperty("attributeCoefficientBasisPoints", out _)
+                ? ReadInt(item, "attributeCoefficientBasisPoints", tierPath, errors)
+                : 0;
+            var hitCount = item.TryGetProperty("hitCount", out _)
+                ? ReadInt(item, "hitCount", tierPath, errors)
+                : 1;
+            var segmentMultipliers = item.TryGetProperty("segmentMultipliersBasisPoints", out _)
+                ? ReadIntArray(item, "segmentMultipliersBasisPoints", tierPath, errors)
+                : null;
             var effects = ReadSkillEffects(item, tierPath, errors);
             var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", tierPath + ".effect", errors);
             var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", tierPath + ".targetSide", errors);
             var targetMode = ParseEnum<WeaponTargetMode>(targetModeText, "skill.targetMode.invalid", tierPath + ".targetMode", errors);
             if (level is int l && value is int v && maxTargets is int m && range is int r && jars is int j
                 && allowSelf is bool allow && effect is SkillEffect e && side is SkillTargetSide ts
-                && targetMode is WeaponTargetMode mode)
+                && targetMode is WeaponTargetMode mode && attributeCoefficient is int coefficient
+                && hitCount is int hits
+                && (attackKindText is null || attackKind is not null)
+                && (!item.TryGetProperty("segmentMultipliersBasisPoints", out _) || segmentMultipliers is not null))
             {
-                result.Add(new SkillPowerTierDefinition(l, j, v, m, r, e, ts, mode, allow, effects));
+                result.Add(new SkillPowerTierDefinition(
+                    l, j, v, m, r, e, ts, mode, allow, effects,
+                    attackKind, coefficient, hits, segmentMultipliers));
             }
             index++;
         }
@@ -1774,7 +1805,11 @@ public static class ContentPackV2Codec
             .Select(skill => skill with
             {
                 PowerTiers = FreezeOptional(skill.PowerTiers?
-                    .Select(tier => tier with { Effects = FreezeOptional(tier.Effects) })
+                    .Select(tier => tier with
+                    {
+                        Effects = FreezeOptional(tier.Effects),
+                        SegmentMultipliersBasisPoints = FreezeOptional(tier.SegmentMultipliersBasisPoints),
+                    })
                     .ToArray()),
                 ExclusiveRoleIds = FreezeOptional(skill.ExclusiveRoleIds),
             })
