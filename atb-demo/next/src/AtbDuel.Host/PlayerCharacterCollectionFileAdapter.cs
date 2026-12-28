@@ -18,6 +18,7 @@ internal sealed record PersistedDocument(
     List<PersistedSeatWeaponInventory>? SeatWeaponInventories = null,
     List<PersistedSeatArmorInventory>? SeatArmorInventories = null,
     // Schema 3 used a top-level skillInventories field before seatSkillInventories was introduced.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     List<PersistedSeatSkillInventory>? SkillInventories = null);
 
 internal sealed record PersistedCharacterSkillLibrary(string CharacterInstanceId, List<SkillInstance> Instances);
