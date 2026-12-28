@@ -345,3 +345,15 @@
 - 已完成 CharacterDomain.Create、CharacterDomainSetup、RoleCoreDefinition 嵌套集合、CharacterDomainBackendSpec、V3DomainBackend._spec 和事务分叉配置读取链路的静态审查。
 - 新增 Characters.Tests 回归测试；当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI，不宣称测试通过。
 - 本轮唯一提交同时包含生产代码、测试与本档案更新；提交后 HEAD 以分支当前值为准。
+
+
+### 第五十四轮：冻结角色资源域模块定义个体的嵌套集合
+
+- **审查范围：** `CharacterDomain.CreateProducer`、`CreateWorkbench`、`CreateOrder`，模块个体持有的 Definition，安装时传给后端的工作台定义、订单预览/执行时传给后端的订单配方，以及 `CreateForkCore/CloneModule` 对模块定义的复用。
+- **发现：** `CreateWorkbench` 与 `CreateOrder` 在校验后直接把调用方传入的 Definition 引用保存到模块个体。工作台定义中的 `MainShapes`、`ExtraShapes`、`AcceptedLiquids` 和订单定义中的 `Requirements` 都是 `IReadOnlyList`，但底层可由调用方持有普通 List。模块创建后修改来源集合，会改变已创建模块的公开配置，并影响后续安装、订单预览/执行及事务分叉克隆所使用的定义；创建时的校验结果因此不能保证后续行为仍使用同一配置。
+- **根因：** 上一轮只冻结了 CharacterDomainSetup 创建输入，却遗漏了模块个体的独立创建边界。模块个体虽有独立 ID 和运行状态，但其 Definition 仍共享调用方的可变嵌套集合。
+- **修复：** 在三个模块创建入口统一先建立定义快照再校验和创建实例。工作台定义深复制并只读化三组集合；订单定义深复制并只读化 Requirements。生产器定义仅含标量，执行同样的 record 副本以保持入口边界一致。CloneModule 可安全复用这些已冻结定义，不改变模块身份、运行时状态、安装语义或后端协议。
+- **回归测试：** `Module_creation_freezes_workbench_and_order_definition_collections`（`CharacterDomainTests.cs`）在创建后修改调用方持有的工作台形状/液性列表和订单需求列表，断言模块定义保持创建时值，公开集合只读且无法通过 IList 写入。
+- **验证状态：** 已静态检查创建、校验、模块持有、安装/执行读取和 CloneModule 的引用路径。当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+- **提交：** 本轮代码、测试与两份文档合并为一个提交；以分支最新 HEAD 为准。
+- **遗留风险：** 本轮不扩张到 Host/Authority 的 SkillInstance 订单配置生命周期，也不冻结可编辑的运行时装备关系；这些拥有不同的所有权和编辑契约，后续独立审查。

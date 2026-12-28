@@ -818,3 +818,13 @@
 - 未改变防具装备关系与个体 Profile 的显式运行时编辑语义；未将可变装备槽冻结。
 - 当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - 本轮唯一提交；提交后 HEAD 以分支当前值为准。
+
+
+## 第五十四轮：冻结角色资源域模块定义个体的嵌套集合
+
+- 起点 HEAD：`09488265c0c96f776823ad53a184b01560870e3b`。
+- 生产修复：`CreateProducer`、`CreateWorkbench`、`CreateOrder` 在验证和实例化前先冻结传入定义；工作台的主/额外形状、接受液性与订单需求均使用防御性复制和只读包装。生产器定义只有标量字段。
+- 回归测试：`Module_creation_freezes_workbench_and_order_definition_collections`，覆盖来源列表事后修改、模块 Definition 快照以及 IList 写保护。
+- 未改变模块 ID、安装槽位、后端调用、订单需求语义、生产器参数或事务分叉状态。
+- 当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`；未触发或等待 GitHub Actions / CI。
+- 本轮唯一提交同时包含生产代码、回归测试、问题总档案和执行记录。

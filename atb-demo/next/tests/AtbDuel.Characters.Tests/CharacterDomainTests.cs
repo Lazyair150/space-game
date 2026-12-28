@@ -524,6 +524,58 @@ public sealed class CharacterDomainTests
     }
 
     [Fact]
+    public void Module_creation_freezes_workbench_and_order_definition_collections()
+    {
+        var (domain, _) = NewDomain();
+        using var _ = domain;
+
+        var mainShapes = new List<ShapeId> { DomainFixtures.Wood };
+        var extraShapes = new List<ShapeId> { DomainFixtures.Fire };
+        var acceptedLiquids = new List<LiquidKind> { LiquidKind.Yin };
+        var requirements = new List<OrderRequirement>
+        {
+            new(DomainFixtures.Wood, LiquidKind.Yin, 1),
+        };
+
+        var workbench = domain.CreateWorkbench(new WorkbenchModuleDefinition(
+            "wb-snapshot",
+            WorkbenchSlot.Main,
+            4,
+            4,
+            mainShapes,
+            extraShapes,
+            acceptedLiquids,
+            LiquidKind.Yin,
+            0));
+        var order = domain.CreateOrder(new OrderModuleDefinition(
+            "order-snapshot",
+            OrderType.A,
+            requirements));
+
+        mainShapes[0] = DomainFixtures.Metal;
+        mainShapes.Add(DomainFixtures.Earth);
+        extraShapes.Clear();
+        acceptedLiquids[0] = LiquidKind.Yang;
+        acceptedLiquids.Add(LiquidKind.Yin);
+        requirements[0] = new OrderRequirement(DomainFixtures.Fire, LiquidKind.Yang, 99);
+        requirements.Clear();
+
+        Assert.Equal([DomainFixtures.Wood], workbench.Definition.MainShapes);
+        Assert.Equal([DomainFixtures.Fire], workbench.Definition.ExtraShapes);
+        Assert.Equal([LiquidKind.Yin], workbench.Definition.AcceptedLiquids);
+        Assert.Equal(
+            [new OrderRequirement(DomainFixtures.Wood, LiquidKind.Yin, 1)],
+            order.Definition.Requirements);
+
+        Assert.True(((IList<ShapeId>)workbench.Definition.MainShapes).IsReadOnly);
+        Assert.True(((IList<ShapeId>)workbench.Definition.ExtraShapes).IsReadOnly);
+        Assert.True(((IList<LiquidKind>)workbench.Definition.AcceptedLiquids).IsReadOnly);
+        Assert.True(((IList<OrderRequirement>)order.Definition.Requirements).IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => ((IList<ShapeId>)workbench.Definition.MainShapes)[0] = DomainFixtures.Metal);
+        Assert.Throws<NotSupportedException>(() => ((IList<OrderRequirement>)order.Definition.Requirements).Clear());
+    }
+
+    [Fact]
     public void Create_freezes_setup_and_nested_role_configuration_before_backend_factory_receives_it()
     {
         var accepted = new List<LiquidKind> { LiquidKind.Yin, LiquidKind.Yang };

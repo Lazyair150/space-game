@@ -372,6 +372,7 @@ public sealed class CharacterDomain : IDisposable
     public ProducerModuleInstance CreateProducer(ProducerModuleDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        definition = FreezeDefinition(definition);
         RejectConfigurationCreationIfLocked();
         EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
         var instance = new ProducerModuleInstance(NextModuleId(), definition);
@@ -382,6 +383,7 @@ public sealed class CharacterDomain : IDisposable
     public WorkbenchModuleInstance CreateWorkbench(WorkbenchModuleDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        definition = FreezeDefinition(definition);
         RejectConfigurationCreationIfLocked();
         EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
         var instance = new WorkbenchModuleInstance(NextModuleId(), definition);
@@ -392,6 +394,7 @@ public sealed class CharacterDomain : IDisposable
     public OrderModuleInstance CreateOrder(OrderModuleDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        definition = FreezeDefinition(definition);
         RejectConfigurationCreationIfLocked();
         EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
         var instance = new OrderModuleInstance(NextModuleId(), definition);
@@ -986,6 +989,23 @@ public sealed class CharacterDomain : IDisposable
 
     private static IReadOnlyList<T> FreezeList<T>(IReadOnlyList<T>? values)
         => values is null ? null! : Array.AsReadOnly(values.ToArray());
+
+    private static ProducerModuleDefinition FreezeDefinition(ProducerModuleDefinition definition)
+        => definition with { };
+
+    private static WorkbenchModuleDefinition FreezeDefinition(WorkbenchModuleDefinition definition)
+        => definition with
+        {
+            MainShapes = FreezeList(definition.MainShapes),
+            ExtraShapes = FreezeList(definition.ExtraShapes),
+            AcceptedLiquids = FreezeList(definition.AcceptedLiquids),
+        };
+
+    private static OrderModuleDefinition FreezeDefinition(OrderModuleDefinition definition)
+        => definition with
+        {
+            Requirements = FreezeList(definition.Requirements),
+        };
 
     private static void ValidateSetup(CharacterDomainSetup setup)
     {
