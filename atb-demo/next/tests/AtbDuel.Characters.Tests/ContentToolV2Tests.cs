@@ -145,28 +145,30 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
-    public void Weapon_attack_pattern_round_trips_through_content_json()
+    public void Weapon_and_skill_target_occlusion_settings_round_trip_through_content_json()
     {
         var document = LoadPack();
-        var original = document.Weapons[0];
-        var updated = original with
+        var originalWeapon = document.Weapons[0] with { CanSelectTargetsBehindUnits = false };
+        var originalSkill = document.Skills[0] with
         {
-            TargetMode = WeaponTargetMode.Single,
-            AttackPattern = WeaponAttackPattern.ChargeFirstEnemy,
+            PowerTiers = document.Skills[0].PowerTiers
+                .Select(tier => tier with { CanSelectTargetsBehindUnits = false })
+                .ToArray(),
         };
         var modified = document with
         {
             Pack = document.Pack with
             {
-                Weapons = document.Weapons.Select(item => item.Id == original.Id ? updated : item).ToArray(),
+                Weapons = document.Weapons.Select(item => item.Id == originalWeapon.Id ? originalWeapon : item).ToArray(),
+                Skills = document.Skills.Select(item => item.Id == originalSkill.Id ? originalSkill : item).ToArray(),
             },
         };
 
         var parsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(modified));
         Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
-        Assert.Equal(
-            WeaponAttackPattern.ChargeFirstEnemy,
-            parsed.Document!.Weapons.Single(item => item.Id == original.Id).AttackPattern);
+        Assert.False(parsed.Document!.Weapons.Single(item => item.Id == originalWeapon.Id).CanSelectTargetsBehindUnits);
+        Assert.All(parsed.Document.Skills.Single(item => item.Id == originalSkill.Id).PowerTiers,
+            tier => Assert.False(tier.CanSelectTargetsBehindUnits));
     }
 
 

@@ -256,7 +256,7 @@ public sealed record ProjectedWeapon
     public int PhysicalCoefficientBasisPoints { get; init; }
     public int MagicCoefficientBasisPoints { get; init; }
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
-    public string AttackPattern { get; init; } = "Direct";
+    public bool CanSelectTargetsBehindUnits { get; init; } = true;
 }
 
 /// <summary>
@@ -441,6 +441,7 @@ public sealed record ProjectedOrderSkill
     public required int Value { get; init; }
     public required int MaxTargets { get; init; }
     public required bool AllowSelf { get; init; }
+    public bool CanSelectTargetsBehindUnits { get; init; } = true;
     public IReadOnlyList<ProjectedSkillEffectComponent> Effects { get; init; } = [];
     public string? AttackKind { get; init; }
     public int AttributeCoefficientBasisPoints { get; init; }

@@ -124,6 +124,7 @@ internal static class AuthoritySkillCatalog
                 AttackDamageProfile = ToKernelAttackDamageProfile(tier),
                 HitCount = tier.HitCount,
                 SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
+                CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
             };
 
             if (!byInstance.TryAdd(instance.Id, profile))
@@ -231,6 +232,8 @@ internal static class AuthoritySkillCatalog
             AttackDamageProfile = ToKernelAttackDamageProfile(tier),
             HitCount = tier.HitCount,
             SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
+            CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
+            CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
         };
     }
 
@@ -276,6 +279,7 @@ internal static class AuthoritySkillCatalog
             AttributeCoefficientBasisPoints = spec.AttackDamageProfile?.AttributeCoefficientBasisPoints ?? 0,
             HitCount = spec.HitCount,
             SegmentMultipliersBasisPoints = spec.SegmentMultipliersBasisPoints?.ToArray(),
+            CanSelectTargetsBehindUnits = spec.CanSelectTargetsBehindUnits,
         };
 
     public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, SkillPowerTierDefinition tier)
@@ -346,6 +350,7 @@ internal static class AuthoritySkillCatalog
             AttributeCoefficientBasisPoints = profile.AttackDamageProfile?.AttributeCoefficientBasisPoints ?? 0,
             HitCount = profile.HitCount,
             SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints?.ToArray(),
+            CanSelectTargetsBehindUnits = profile.CanSelectTargetsBehindUnits,
         };
     }
 

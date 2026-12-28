@@ -535,15 +535,40 @@ public sealed class ActionPipelineTests
 
 
     [Fact]
-    public void Charge_attack_passes_friendlies_and_stops_at_first_enemy()
+    public void Weapon_cannot_select_enemy_behind_first_eligible_enemy_when_occlusion_is_disabled()
     {
-        var charge = new WeaponProfile(
-            "ram", "spear", 0, TargetMode.Single, 1, 5, 3,
-            AttackPattern: AttackPatternKind.ChargeFirstEnemy);
+        var frontLineWeapon = new WeaponProfile(
+            "frontline", "spear", 0, TargetMode.Single, 1, 5, 3,
+            CanSelectTargetsBehindUnits: false);
         var (match, _) = StartPending(
         [
-            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: charge),
+            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: frontLineWeapon),
             UnitSeed.Battle(4, KernelSide.Player0, 3, 50, hp: 20),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+        ]);
+
+        var blocked = Plan(new PlanStep(BaselineActions.CombatAttack, Id(3)));
+        var rejected = match.PreviewPlan(blocked);
+        Assert.False(rejected.Accepted);
+        Assert.Equal(ActionRejectCode.TargetNotAllowed, rejected.Reject!.Code);
+        Assert.False(match.SubmitPlan(blocked).Accepted);
+
+        var front = Plan(new PlanStep(BaselineActions.CombatAttack, Id(2)));
+        Assert.True(match.PreviewPlan(front).Accepted);
+        Assert.True(match.SubmitPlan(front).Accepted);
+        Assert.Equal(15, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(20, match.State.Battle.Find(Id(3))!.Hp);
+        Assert.Equal(20, match.State.Battle.Find(Id(4))!.Hp);
+    }
+
+    [Fact]
+    public void Weapon_can_select_enemy_behind_front_line_when_occlusion_is_enabled()
+    {
+        var rangedWeapon = new WeaponProfile("ranged-open", "bow", 0, TargetMode.Single, 1, 5, 3);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: rangedWeapon),
             UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 20),
             UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
         ]);
@@ -551,8 +576,26 @@ public sealed class ActionPipelineTests
         var plan = Plan(new PlanStep(BaselineActions.CombatAttack, Id(3)));
         Assert.True(match.PreviewPlan(plan).Accepted);
         Assert.True(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(20, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(15, match.State.Battle.Find(Id(3))!.Hp);
+    }
 
-        Assert.Equal(20, match.State.Battle.Find(Id(4))!.Hp);
+    [Fact]
+    public void Group_attack_with_occlusion_disabled_only_hits_frontmost_eligible_enemy()
+    {
+        var group = new WeaponProfile(
+            "line-group", "bow", 0, TargetMode.Group, 1, 5, 3,
+            CanSelectTargetsBehindUnits: false);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: group),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+        ]);
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack));
+        Assert.True(match.PreviewPlan(plan).Accepted);
+        Assert.True(match.SubmitPlan(plan).Accepted);
         Assert.Equal(15, match.State.Battle.Find(Id(2))!.Hp);
         Assert.Equal(20, match.State.Battle.Find(Id(3))!.Hp);
     }

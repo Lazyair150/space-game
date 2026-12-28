@@ -70,9 +70,7 @@ internal static class WeaponCompiler
             definition.PhysicalCoefficientBasisPoints,
             definition.MagicCoefficientBasisPoints,
             definition.SegmentMultipliersBasisPoints,
-            definition.AttackPattern == WeaponAttackPattern.ChargeFirstEnemy
-                ? AttackPatternKind.ChargeFirstEnemy
-                : AttackPatternKind.Direct);
+            definition.CanSelectTargetsBehindUnits);
     }
 
     /// <summary>
@@ -113,7 +111,7 @@ internal static class WeaponCompiler
             PhysicalCoefficientBasisPoints = profile.PhysicalCoefficientBasisPoints,
             MagicCoefficientBasisPoints = profile.MagicCoefficientBasisPoints,
             SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints,
-            AttackPattern = profile.AttackPattern.ToString(),
+            CanSelectTargetsBehindUnits = profile.CanSelectTargetsBehindUnits,
         };
     }
 }
