@@ -415,4 +415,31 @@ public sealed class OrderSkillKernelTests
         Assert.Equal(0, port.PreviewCalls);
         Assert.Equal(0, port.ExecuteCalls);
     }
+    [Fact]
+    public void Skill_single_target_selection_obeys_its_own_front_line_occlusion_setting()
+    {
+        var skill = SingleDamage with { Range = 5, CanSelectTargetsBehindUnits = false };
+        var port = new ScriptedOrderPort
+        {
+            Preview = new OrderActionPreview(OrderActionReadiness.Feasible, 2, 3) { Skill = skill },
+            Execution = new OrderActionExecution(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = skill },
+        };
+        var match = StartPending(port, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 3, maxHp: 10),
+        ]);
+
+        var blocked = match.PreviewPlan(Plan(OrderStep(Id(3))));
+        Assert.False(blocked.Accepted);
+        Assert.Equal(ActionRejectCode.TargetNotAllowed, blocked.Reject!.Code);
+        Assert.Equal(0, port.ExecuteCalls);
+
+        var front = Plan(OrderStep(Id(2)));
+        Assert.True(match.PreviewPlan(front).Accepted);
+        Assert.True(match.SubmitPlan(front).Accepted);
+        Assert.Equal(6, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(10, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
 }

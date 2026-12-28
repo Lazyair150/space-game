@@ -233,7 +233,6 @@ internal static class AuthoritySkillCatalog
             HitCount = tier.HitCount,
             SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
             CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
-            CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
         };
     }
 
@@ -310,6 +309,7 @@ internal static class AuthoritySkillCatalog
             AttributeCoefficientBasisPoints = tier.AttributeCoefficientBasisPoints,
             HitCount = tier.HitCount,
             SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
+            CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
         };
 
     public static ProjectedOrderSkill? ToProjectedOrderSkill(SkillProfile profile)

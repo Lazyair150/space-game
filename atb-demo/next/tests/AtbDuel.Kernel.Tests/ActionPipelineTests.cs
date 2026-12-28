@@ -600,4 +600,30 @@ public sealed class ActionPipelineTests
         Assert.Equal(20, match.State.Battle.Find(Id(3))!.Hp);
     }
 
+    [Fact]
+    public void Multi_hit_random_attack_reopens_rear_target_after_front_target_dies()
+    {
+        var lineRandom = new WeaponProfile(
+            "line-random", "hidden_weapon", 0, TargetMode.Random, 2, 5, 3,
+            CanSelectTargetsBehindUnits: false);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: lineRandom),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 5),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+        ], seed: 7);
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack));
+        Assert.True(match.PreviewPlan(plan).Accepted);
+        Assert.True(match.SubmitPlan(plan).Accepted);
+
+        var picks = match.Events.Select(entry => entry.Event)
+            .OfType<RandomResolved>()
+            .Where(entry => entry.Purpose == "AttackTarget")
+            .ToArray();
+        Assert.Equal([Id(2), Id(3)], picks.Select(pick => pick.Picked).ToArray());
+        Assert.True(match.State.Battle.Find(Id(2))!.Dead);
+        Assert.Equal(15, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
 }
