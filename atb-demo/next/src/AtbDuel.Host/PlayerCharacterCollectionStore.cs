@@ -28,7 +28,7 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed partial class PlayerCharacterCollectionStore
 {
-    private const int CurrentSchemaVersion = 11;
+    internal const int CurrentSchemaVersion = 11;
 
     internal sealed record WeaponInstanceSeed(
         WeaponInstanceId Id,
