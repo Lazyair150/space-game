@@ -22,6 +22,8 @@ public sealed class OrderSkillKernelTests
 
         public int ExecuteCalls { get; private set; }
 
+        public Action? BeforeExecute { get; set; }
+
         public OrderActionPreview PreviewOrder(OrderActionRequest request)
         {
             PreviewCalls++;
@@ -31,6 +33,7 @@ public sealed class OrderSkillKernelTests
         public OrderActionExecution ExecuteOrder(OrderActionRequest request)
         {
             ExecuteCalls++;
+            BeforeExecute?.Invoke();
             return Execution;
         }
     }
@@ -542,6 +545,77 @@ public sealed class OrderSkillKernelTests
         var damage = match.Events.Select(entry => entry.Event).OfType<DamageDealt>().ToArray();
         Assert.Equal(2, damage.Length);
         Assert.Equal([Id(2), Id(3)], damage.Select(item => item.Target).ToArray());
+    }
+
+    [Fact]
+    public void Random_skill_rebuilds_candidates_between_target_slots_and_allows_repeated_draws()
+    {
+        var random = new OrderSkillSpec(
+            "sk-random-multi-target", EffectKind.Damage, TargetSide.Enemy, TargetMode.Random, 5, 2, 2, false)
+        {
+            HitCount = 1,
+            CanSelectTargetsBehindUnits = false,
+        };
+        var port = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = random },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = random },
+        };
+        var match = StartPending(port, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 1),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 3, maxHp: 10),
+        ]);
+        var plan = Plan(OrderStep());
+
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        var choices = Assert.Single(preview.Steps).Effects
+            .Where(effect => effect.Kind == PreviewEffectKind.RandomChoice)
+            .ToArray();
+        Assert.Equal(2, choices.Length);
+        Assert.All(choices, choice => Assert.Equal(1, choice.CandidateCount));
+        Assert.Equal(1, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(10, match.State.Battle.Find(Id(3))!.Hp);
+
+        var submitted = match.SubmitPlan(plan);
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        var draws = match.Events.Select(entry => entry.Event).OfType<RandomResolved>().ToArray();
+        Assert.Equal(2, draws.Length);
+        Assert.Equal([Id(2), Id(3)], draws.Select(draw => draw.Picked).ToArray());
+        Assert.Equal(0, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(8, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
+    [Fact]
+    public void Verified_skill_binding_is_frozen_before_order_execution_can_mutate_source_arrays()
+    {
+        var effects = new[] { new SkillEffectSpec(null, 4) };
+        var multipliers = new[] { 10000 };
+        var mutable = new OrderSkillSpec(
+            "sk-mutable-binding", EffectKind.Damage, TargetSide.Enemy, TargetMode.Single, 3, 4, 1, false)
+        {
+            Effects = effects,
+            SegmentMultipliersBasisPoints = multipliers,
+        };
+        var port = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = mutable },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = mutable },
+            BeforeExecute = () =>
+            {
+                effects[0] = new SkillEffectSpec(null, 99);
+                multipliers[0] = 20000;
+            },
+        };
+        var match = StartPending(port);
+        var plan = Plan(OrderStep(Id(2)));
+        Assert.True(match.PreviewPlan(plan).Accepted);
+        var hpBefore = match.State.Battle.Find(Id(2))!.Hp;
+
+        Assert.Throws<InvalidOperationException>(() => match.SubmitPlan(plan));
+        Assert.Equal(hpBefore, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.DoesNotContain(match.Events.Select(entry => entry.Event), item => item is DamageDealt);
     }
 
 }

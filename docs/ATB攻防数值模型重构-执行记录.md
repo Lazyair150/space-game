@@ -659,3 +659,22 @@
 - 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
 - 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
 - 下一轮继续审查技能 Random 多目标的候选集合刷新、Preview 与正式执行的可观察一致性，以及多段伤害配方在行动步骤之间的不可变性。
+
+
+## 第四十二轮：技能 Random 候选刷新、预览抽样槽与技能绑定快照
+
+- 沿技能 TargetMode.Random 的合法性检查、Preview、正式随机选择、逐段伤害提交与 OrderActionPort 绑定校验继续审查。
+- 发现 Random 技能在一次行动开始时只计算一次候选集合，并在每次抽取后无条件移除已选目标。这与已确认的多段随机分配规则不一致：目标死亡后候选集没有重新计算，前排死亡暴露的后排不会进入后续选择；存活目标也被错误排除，无法重复命中。
+- 修正 ResolveRandom：每个 MaxTargets 选择槽开始时重新计算当前合法目标；每次选择后不从候选集合中移除存活目标，允许重复命中；目标死亡或遮挡变化通过下一次 LegalTargets 重新评估。无合法目标时停止后续选择。Preview 对每个潜在选择槽记录一个 RandomChoice，不消耗 RNG、不猜测随机目标或其死亡结果。
+- 新增 Random_skill_rebuilds_candidates_between_target_slots_and_allows_repeated_draws：前排目标仅 1 HP、后排被遮挡，技能有两个随机目标槽。Preview 记录两个潜在选择；正式执行第一抽击杀前排，第二抽重新发现后排并命中。验证两次随机事件及最终 HP。
+- 发现并修正技能绑定的可变集合 TOCTOU 风险：VerifiedOrderPreview 原先直接保存 OrderActionPort 返回的 OrderSkillSpec；其 Effects 与 SegmentMultipliersBasisPoints 只是 IReadOnlyList 视图，底层仍可能是可变数组。ExecuteOrder 若修改预览时共享的数组，SameSkillBinding 会比较已被篡改的“期望值”，从而无法检测实际技能绑定变化。
+- 新增 FreezeSkillBinding，在保存已验证预览时对 Effects 与段倍率做防御性快照；正式执行结果也先冻结，再与预览快照比较，并只使用冻结后的结果执行技能。AttackDamageProfile 自身构造函数已经复制并只读化 Panel，因此无需重复复制。
+- 新增 Verified_skill_binding_is_frozen_before_order_execution_can_mutate_source_arrays：OrderActionPort 在 ExecuteOrder 中修改预览共享数组，验证绑定比较拒绝该次提交且不产生伤害。
+- 本轮没有改变武器 Random、Group/Single 的目标模式定义、随机数生成器、Replay 事件结构或技能等级选择。技能 Random 的 MaxTargets 仍表示一次行动最多进行的随机目标选择槽数；每槽对当前合法集合有放回抽取，被选目标执行其配置的 HitCount 序列。
+ 
+### 验证状态
+
+- 已完成 Kernel 生产代码与两项回归测试的静态审查。
+- 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
+- 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
+- 下一轮继续审查技能随机目标选择的 MaxTargets/HitCount 数据语义、技能等级与执行结果绑定的完整性，以及 WeaponProfile/SkillProfile 其他集合字段的不可变性。

@@ -297,31 +297,35 @@ internal static class SkillEffectResolver
 {
     internal static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
     {
-        var candidates = ActionTargeting.LegalTargets(
-            ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
-            skill.CanSelectTargetsBehindUnits);
-        if (candidates.Count == 0) return;
-
-        if (ctx.IsPreview)
+        // Each random target slot is an independent draw with replacement. Rebuild the
+        // legal set after the previous target's complete hit sequence so deaths and newly
+        // exposed rear-line targets affect the next draw.
+        var picks = Math.Max(0, skill.MaxTargets);
+        for (var pick = 0; pick < picks; pick++)
         {
-            ctx.RecordPreview(new PreviewEffect(
-                PreviewEffectKind.RandomChoice,
-                actor.Id,
-                null,
-                skill.Value,
-                candidates.Count));
-            return;
-        }
+            var candidates = ActionTargeting.LegalTargets(
+                ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
+                skill.CanSelectTargetsBehindUnits);
+            if (candidates.Count == 0)
+                break;
 
-        var picks = Math.Min(Math.Max(0, skill.MaxTargets), candidates.Count);
-        var remaining = new List<UnitState>(candidates);
-        for (var i = 0; i < picks; i++)
-        {
-            var index = ctx.Rng.NextInt(remaining.Count);
-            var picked = remaining[index];
-            ctx.Emit(new RandomResolved("SkillTarget", remaining.Count, index, picked.Id));
+            if (ctx.IsPreview)
+            {
+                // Preview cannot know which random target dies, so it reports each
+                // potential draw without consuming RNG or mutating the candidate set.
+                ctx.RecordPreview(new PreviewEffect(
+                    PreviewEffectKind.RandomChoice,
+                    actor.Id,
+                    null,
+                    skill.Value,
+                    candidates.Count));
+                continue;
+            }
+
+            var index = ctx.Rng.NextInt(candidates.Count);
+            var picked = candidates[index];
+            ctx.Emit(new RandomResolved("SkillTarget", candidates.Count, index, picked.Id));
             ApplyEffect(ctx, actor, picked, skill);
-            remaining.RemoveAt(index);
         }
     }
 
@@ -412,7 +416,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             return ActionRejectCode.OrderUnavailable;
         }
 
-        ctx.VerifiedOrderPreview = preview;
+        ctx.VerifiedOrderPreview = preview with { Skill = FreezeSkillBinding(skill) };
         if (skill.TargetMode == TargetMode.Single)
         {
             return ActionTargeting.ValidateSingleTarget(
@@ -460,8 +464,9 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             ?? throw new InvalidOperationException("An order execution must retain the feasible skill binding checked at submission.");
 
         var result = port.ExecuteOrder(request);
+        var deliveredSkill = result.Skill is null ? null : FreezeSkillBinding(result.Skill);
         if (result.Outcome == OrderActionOutcome.Delivered
-            && (result.Skill is null || !SameSkillBinding(result.Skill, expectedSkill)))
+            && (deliveredSkill is null || !SameSkillBinding(deliveredSkill, expectedSkill)))
         {
             throw new InvalidOperationException("A delivered order must return the same non-null skill binding as its preview.");
         }
@@ -479,11 +484,20 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             step.SkillInstanceId,
             step.SkillOrderInstanceId,
             result.FailureReason));
-        if (result.Outcome == OrderActionOutcome.Delivered && result.Skill is OrderSkillSpec deliveredSkill)
+        if (result.Outcome == OrderActionOutcome.Delivered && deliveredSkill is not null)
         {
             ResolveSkill(ctx, actor, step, deliveredSkill);
         }
     }
+
+    private static OrderSkillSpec FreezeSkillBinding(OrderSkillSpec skill)
+        => skill with
+        {
+            Effects = skill.Effects is null ? null : Array.AsReadOnly(skill.Effects.ToArray()),
+            SegmentMultipliersBasisPoints = skill.SegmentMultipliersBasisPoints is null
+                ? null
+                : Array.AsReadOnly(skill.SegmentMultipliersBasisPoints.ToArray()),
+        };
 
     private static bool SameSkillBinding(OrderSkillSpec left, OrderSkillSpec right)
         => string.Equals(left.SkillId, right.SkillId, StringComparison.Ordinal)
