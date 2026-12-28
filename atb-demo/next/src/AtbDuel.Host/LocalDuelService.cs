@@ -699,10 +699,10 @@ public sealed class LocalDuelService : IDisposable
         public HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request)
             => service.ApplyConcepts(request);
 
-        public HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
+        public HostStateDto UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
             => service.UpdateCharacterProfile(request);
 
-        public HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
+        public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
             => service.UpdateWeaponProfile(request);
 
         public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
