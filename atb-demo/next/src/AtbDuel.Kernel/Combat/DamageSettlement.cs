@@ -317,6 +317,29 @@ internal sealed record DamageSettlementResult
             throw new ArgumentException("Settlement totals must equal the sum of their channel outcomes.", nameof(outcomes));
     }
 
+    /// <summary>
+    /// Verifies that a policy result describes exactly the positive-damage components in the
+    /// submitted packet, in their original order, and preserves the packet's healing payload.
+    /// Strategy-specific armor math remains policy-owned; packet identity and payload do not.
+    /// </summary>
+    public void ValidateAgainst(DamagePacket packet)
+    {
+        ArgumentNullException.ThrowIfNull(packet);
+        var expected = packet.Components.Where(component => component.RawDamageFixed > 0).ToArray();
+        if (Healing != packet.Healing || Outcomes.Count != expected.Length)
+            throw new InvalidOperationException("Damage settlement policy changed the packet component count or healing amount.");
+
+        for (var index = 0; index < expected.Length; index++)
+        {
+            if (Outcomes[index].Channel != expected[index].Channel
+                || Outcomes[index].RawDamageFixed != expected[index].RawDamageFixed)
+            {
+                throw new InvalidOperationException(
+                    $"Damage settlement policy changed packet component {index} or its order.");
+            }
+        }
+    }
+
     public IReadOnlyList<ChannelSettlementOutcome> Outcomes { get; }
     public long PhysicalArmorSpentFixed { get; }
     public long MagicArmorSpentFixed { get; }

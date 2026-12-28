@@ -443,3 +443,17 @@
 
 - 已完成源码静态审查、输入/结果边界校验和回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
+
+
+## 第二十七轮：结算策略必须保留原始伤害包内容
+
+- 继续审查注入式 IDamageSettlementPolicy 的信任边界。第二十六轮已验证 DamageSettlementResult 自身的内部算术一致性，但仍允许一个自定义策略返回“内部自洽、却不再对应输入 DamagePacket”的结果：例如调换通道顺序、删除/增加通道、改写 RawDamageFixed，或擅自改变 Healing。
+- 新增 DamageSettlementResult.ValidateAgainst(packet)，逐项检查结果必须与原始包中所有正伤害分量一一对应，保持原顺序、Channel 和 RawDamageFixed，并且 Healing 必须完全一致。零伤害分量与默认结算器一致，不生成 outcome。
+- ActionContext.ApplyDamagePacket 在策略返回后、提交状态前强制执行该验证；策略返回 null 也会在提交前明确拒绝。策略仍可决定其自身的防御计算方式（例如标准甲池吸收或 DirectHP 绕甲），但不能篡改攻击者已构成的伤害包事实。
+- 新增 DamageSettlementTests，覆盖有效结果、通道重排、原始伤害改写、结果分量缺失和治疗量改写。
+- 不改变默认结算策略公式、抗性计算、护甲池消耗、HP 溢出、结构化事件或 Replay digest。
+
+### 验证状态
+
+- 已完成策略输入/输出契约审查、执行入口校验与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。

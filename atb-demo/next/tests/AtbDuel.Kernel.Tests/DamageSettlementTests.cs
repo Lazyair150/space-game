@@ -408,6 +408,56 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Settlement_result_must_preserve_packet_components_order_raw_amounts_and_healing()
+    {
+        var packet = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Strike, 2L * CombatChannelRules.Scale),
+            new DamagePacketComponent(CombatChannel.Fire, 0),
+            new DamagePacketComponent(null, 3L * CombatChannelRules.Scale),
+        ],
+        healing: 4);
+
+        var valid = new DamageSettlementResult(
+        [
+            new ChannelSettlementOutcome(
+                CombatChannel.Strike, ArmorLayerKind.Physical,
+                2L * CombatChannelRules.Scale, 2L * CombatChannelRules.Scale,
+                0, 2L * CombatChannelRules.Scale, true, false),
+            new ChannelSettlementOutcome(
+                null, null,
+                3L * CombatChannelRules.Scale, 3L * CombatChannelRules.Scale,
+                0, 3L * CombatChannelRules.Scale, true, true),
+        ],
+        physicalArmorSpentFixed: 0,
+        magicArmorSpentFixed: 0,
+        hpLossFixed: 5L * CombatChannelRules.Scale,
+        healing: 4);
+
+        valid.ValidateAgainst(packet);
+        Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
+        [
+            valid.Outcomes[1],
+            valid.Outcomes[0],
+        ],
+        0, 0, 5L * CombatChannelRules.Scale, 4).ValidateAgainst(packet));
+        Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
+        [
+            valid.Outcomes[0] with { RawDamageFixed = 1L * CombatChannelRules.Scale,
+                ConsumeFixed = 1L * CombatChannelRules.Scale,
+                OverflowFixed = 1L * CombatChannelRules.Scale },
+            valid.Outcomes[1],
+        ],
+        0, 0, 4L * CombatChannelRules.Scale, 4).ValidateAgainst(packet));
+        Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
+            [valid.Outcomes[0]],
+            0, 0, 2L * CombatChannelRules.Scale, 4).ValidateAgainst(packet));
+        Assert.Throws<InvalidOperationException>(() => new DamageSettlementResult(
+            valid.Outcomes,
+            0, 0, 5L * CombatChannelRules.Scale, 3).ValidateAgainst(packet));
+    }
+
+    [Fact]
     public void Weapon_and_attribute_scaled_skill_profiles_compose_identical_packets_and_settlement()
     {
         var cases = new[]

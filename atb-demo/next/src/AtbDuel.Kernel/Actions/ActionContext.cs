@@ -270,6 +270,8 @@ internal sealed class ActionContext
             target.MagicArmor,
             target.ChannelResistanceBasisPoints);
         var result = Settlement.Resolve(packet, defense);
+        ArgumentNullException.ThrowIfNull(result);
+        result.ValidateAgainst(packet);
         CommitDamageSettlement(source, target, result);
     }
 
