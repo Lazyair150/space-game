@@ -421,6 +421,21 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Multiple_healing_effects_are_aggregated_before_integer_rounding()
+    {
+        var packet = DamagePacketComposer.ComposeEffects(
+        [
+            new SkillEffectSpec(null, -1),
+            new SkillEffectSpec(null, -1),
+        ],
+        segmentMultiplierBasisPoints: 5000);
+
+        // Each effect contributes 0.5 healing; one packet-level submission rounds 1.0 to 1.
+        Assert.Equal(1, packet.Healing);
+        Assert.Empty(packet.Components);
+    }
+
+    [Fact]
     public void Segment_multiplier_is_applied_during_packet_composition()
     {
         var weapon = Weapon([new WeaponPanelComponent(CombatChannel.Slash, 10)]);

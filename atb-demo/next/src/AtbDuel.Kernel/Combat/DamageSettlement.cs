@@ -230,7 +230,7 @@ internal static class DamagePacketComposer
             throw new ArgumentException("Skill effects cannot contain null entries.", nameof(effects));
 
         var components = new List<DamagePacketComponent>(effects.Count);
-        var healing = 0;
+        long healingFixed = 0;
         foreach (var effect in effects)
         {
             var scaledFixed = FixedRound.Div(
@@ -238,7 +238,7 @@ internal static class DamagePacketComposer
                 Scale);
             if (effect.Amount < 0)
             {
-                healing = checked(healing + FixedRound.ToInt(scaledFixed));
+                healingFixed = checked(healingFixed + scaledFixed);
             }
             else if (effect.Amount > 0)
             {
@@ -246,6 +246,8 @@ internal static class DamagePacketComposer
             }
         }
 
+        // A packet submits healing once, so aggregate all fixed-point healing before rounding.
+        var healing = FixedRound.ToInt(healingFixed);
         return new DamagePacket(components, healing);
     }
 }

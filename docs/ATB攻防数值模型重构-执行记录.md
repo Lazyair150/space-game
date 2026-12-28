@@ -499,3 +499,16 @@
 - 已完成源码静态审查、输入边界修复与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
 - 未等待 GitHub Actions / CI；不宣称测试通过。
 
+## 第三十一轮：多项治疗效果先汇总再统一舍入
+
+- 追踪 ComposeEffects → DamagePacket.Healing → DamageSettlementResult.Healing → ActionContext.CommitDamageSettlement / ApplyHeal，确认同一个伤害包中的治疗最终只提交一次，Healing 字段也是单个整数总量。
+- 发现 ComposeEffects 原先对每个负数 SkillEffectSpec 分别执行 FixedRound.ToInt，再将整数结果相加。这会让多个小数治疗被重复向上舍入：例如两个 1 点治疗效果各乘 50% 段倍率，原先会得到 2 点，而同一包合计固定点治疗为 1 点。
+- 改为使用 checked long 累加所有负效果的固定点治疗量，遍历结束后只调用一次 FixedRound.ToInt，再写入 DamagePacket.Healing。固定点累加仍保留溢出保护；最终整数超出 int 范围仍明确抛出 OverflowException。
+- 正数伤害效果的通道分量、逐通道固定点值、伤害结算顺序与伤害/治疗先后提交语义均不变；只修正同一伤害包内多项治疗的舍入粒度。
+- 新增 DamageSettlementTests：两个各为 1 点的治疗效果，在 50% 段倍率下各贡献 0.5，合并后统一舍入为 1 点，而非逐项舍入得到 2 点。
+
+### 验证状态
+
+- 已完成调用链审查、固定点聚合修正与回归测试编写；当前环境没有可用 .NET SDK，未运行 dotnet build / dotnet test。
+- 未等待 GitHub Actions / CI；不宣称测试通过。
+
