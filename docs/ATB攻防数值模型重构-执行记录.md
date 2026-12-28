@@ -1069,3 +1069,13 @@
 - 两处中间算术改用 long，保持公开状态和策略接口仍使用 int。
 - 新增两个 TimingKernelTests：高速推进跨越 int 上限时正确钳制到 TickTarget；TickTarget 与 ProgressPerTick 同为 int.MaxValue 时 ComputeHorizon 返回 1。
 - 当前环境无 .NET SDK，测试未实际运行；未等待 CI。
+
+
+## 第七十一轮：战斗行动时序复核与基础内容玩法数据盘点
+
+- 起点 HEAD：`c37ff5219c525eb81d8302ac01237d3b3033ec27`。
+- 静态复核 Kernel 的 Single、Group、Weapon Random、Skill Random 执行时序：单体锁定并在目标死亡后停止；群攻每段重建合法集合并命中全部合法目标；武器随机每段重建存活候选并允许重复；技能随机每段每个 MaxTargets 槽重新抽选；预览不消费 RNG。未发现与已确认设计语义相冲突的确定性生产缺陷。
+- 盘点 `base.v2.json`：7 个武器类别无默认连招值，22 把武器均显式填写 HitCount；没有 S/A/B/C/D/E 映射表，22 把武器均未引用等级；22 个技能定义共 66 个等级（54 伤害、12 治疗），全部没有 AttackKind/AttributeGrade/属性系数/HitCount/段倍率字段，伤害技能仍使用固定 Effects。
+- 归纳 4 项基础内容待落地数据：等级平衡映射与引用、技能物理/法术属性来源、技能多段倍率配置、武器类别默认连招配置。前三项涉及玩法数值/行为表达；类别默认值主要改善内容一致性，当前武器仍可按显式 HitCount 正常工作。
+- 本轮未修改生产代码：等级系数和技能数值来源属于玩法设计/平衡数据，不能由代码审查者自行猜定；类别默认值同样不应凭空设定。
+- 当前环境无 .NET SDK；未实际运行 build/test，也未等待 CI。
