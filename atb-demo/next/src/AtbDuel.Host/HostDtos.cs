@@ -353,7 +353,13 @@ public sealed record HostCatalogWeaponDto(
     string AttackKind = "Physical",
     IReadOnlyList<HostCatalogDamageComponentDto>? DamagePanel = null,
     int PhysicalCoefficientBasisPoints = 0,
-    int MagicCoefficientBasisPoints = 0);
+    int MagicCoefficientBasisPoints = 0,
+    string? AttributeGrade = null,
+    int AttributeCoefficientBasisPoints = 0,
+    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
+    bool HitCountInheritedFromCategory = false,
+    bool SegmentMultipliersInheritedFromCategory = false,
+    bool CanSelectTargetsBehindUnits = true);
 
 public sealed record HostCatalogDamageComponentDto(string Channel, int Amount);
 
@@ -369,7 +375,13 @@ public sealed record HostCatalogSkillLevelDto(
     string TargetSide,
     string TargetMode,
     bool AllowSelf,
-    IReadOnlyList<HostCatalogSkillEffectDto>? Effects = null);
+    IReadOnlyList<HostCatalogSkillEffectDto>? Effects = null,
+    string? AttackKind = null,
+    string? AttributeGrade = null,
+    int AttributeCoefficientBasisPoints = 0,
+    int HitCount = 1,
+    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
+    bool CanSelectTargetsBehindUnits = true);
 
 public sealed record HostCatalogSkillDto(
     string Id,

@@ -1,3 +1,4 @@
+import { describeWeaponSemantics, formatDamageOutcomes } from "../core/combat-semantics.js";
 // Domain projection feature. It receives read-only state access and shared render primitives;
 // it owns the domain-specific projection and formatting functions.
 export function createDomainFeature(dependencies) {
@@ -84,8 +85,10 @@ function formatEvent(event) {
   } else if (event.outcome) {
     parts.push(`结果 ${event.outcome}`);
   }
-  if (event.kind === "DamageDealt" && event.detail) {
-    parts.push(`承伤 ${formatDamageDetail(event.detail)}`);
+  if (event.kind === "DamageDealt") {
+    const structured = formatDamageOutcomes(event.damageOutcomes);
+    if (structured) parts.push(`逐通道结算 ${structured}`);
+    else if (event.detail) parts.push(`承伤（兼容摘要）${formatDamageDetail(event.detail)}`);
   }
   if (event.orderId != null) parts.push(`订单 #${event.orderId}`);
   if (event.kind === "OrderActionResolved") {
@@ -387,7 +390,7 @@ function describeWeapon(weapon) {
     : weapon.targetMode === "Random"
       ? `随机 ${weapon.maxTargets} 个目标`
       : "单个目标";
-  return `${weapon.id} · 类别 ${weapon.categoryId} · 伤害面板 ${describeDamagePanel(weapon)} · 段数 ${weapon.hitCount} · 物理系数 ${weapon.physicalCoefficientBasisPoints ?? 0}bp · 魔法系数 ${weapon.magicCoefficientBasisPoints ?? 0}bp · 射速修正 ${weapon.tickModifier} · 射程 ${weapon.range} · ${mode}`;
+  return `${weapon.id} · 类别 ${weapon.categoryId} · 伤害面板 ${describeDamagePanel(weapon)} · ${describeWeaponSemantics(weapon)} · 射速修正 ${weapon.tickModifier} · 射程 ${weapon.range} · ${mode}`;
 }
 
 function describeModuleParameters(module) {

@@ -1,3 +1,4 @@
+import { describeSkillTier, describeWeaponSemantics } from "../core/combat-semantics.js";
 export function prepShapeId(value) {
   if (value == null) return "";
   return typeof value === "string" ? value : value.value ?? "";
@@ -106,7 +107,7 @@ export function prepSkillLevelsText(definition) {
     const effect = tier.effect === "Heal" ? "治疗" : "伤害";
     const side = tier.targetSide === "Ally" ? "己方" : "敌方";
     const effects = (tier.effects ?? []).map((item) => `${item.channel ? prepChannelName(item.channel) : (item.amount < 0 ? "治疗" : "真实伤害")} ${item.amount > 0 ? "+" : ""}${item.amount}`).join(" + ");
-    return `Lv.${tier.level}（需求合计 ≥ ${tier.minimumTotalJars} Jar）：${effect} ${tier.value}${effects ? ` [${effects}]` : ""} · 射程 ${tier.range} · 目标 ${tier.targetMode}/${tier.maxTargets} · ${side}${tier.allowSelf ? " · 可对自己" : ""}`;
+    return `Lv.${tier.level}（需求合计 ≥ ${tier.minimumTotalJars} Jar）：${effect} ${tier.value}${effects ? ` [${effects}]` : ""} · 射程 ${tier.range} · 目标 ${tier.targetMode}/${tier.maxTargets} · ${side}${tier.allowSelf ? " · 可对自己" : ""} · ${describeSkillTier(tier)}`;
   }).join("；");
 }
 
@@ -500,7 +501,7 @@ function renderPrototypeCatalog(prep) {
 
   const groups = [
     { id: "roles", title: "角色原型", items: prep.roles ?? [], describe: role => `${role.name} · 生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · ${role.world ? "有资源域" : "无资源域"}` },
-    { id: "weapons", title: "武器面板", items: prep.weapons ?? [], describe: weapon => `${weapon.name} · ${weapon.category} · 面板 ${(weapon.damagePanel ?? []).map(c => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ")}` },
+    { id: "weapons", title: "武器面板", items: prep.weapons ?? [], describe: weapon => `${weapon.name} · ${weapon.category} · 面板 ${(weapon.damagePanel ?? []).map(c => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ")} · ${describeWeaponSemantics(weapon)} · ${weapon.hitCountInheritedFromCategory ? "段数继承类别默认" : "段数显式配置"} · ${weapon.segmentMultipliersInheritedFromCategory ? "倍率继承类别默认" : "倍率显式配置"}` },
     { id: "armors", title: "防具定义", items: prep.armors ?? [], describe: armor => `${armor.name} · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor} · 抗性 ${(armor.channelResistances ?? []).map(entry => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无"}` },
     { id: "skills", title: "技能定义", items: prep.skills ?? [], describe: skill => `${skill.name} · ${skill.category} · ${prepSkillLevelsText(skill)}` },
     { id: "producers", title: "生产器模板", items: prep.producers ?? [], describe: producer => `周期 ${producer.intervalTicks} tick · 产量 ${producer.amountPerCycle} · 缓冲 ${producer.bufferCapacity} · ${producerOutputLabel(producer.outputKind)} · 形状 ${prepShapeName(prep, producer.shape)} · 液性 ${prepLiquidName(producer.liquid)}` },

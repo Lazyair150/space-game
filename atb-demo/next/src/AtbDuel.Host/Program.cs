@@ -123,7 +123,15 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
             weapon.AttackKind.ToString(),
             weapon.Panel.Select(component => new HostCatalogDamageComponentDto(component.Channel.ToString(), component.Amount)).ToArray(),
             weapon.PhysicalCoefficientBasisPoints,
-            weapon.MagicCoefficientBasisPoints)).ToArray(),
+            weapon.MagicCoefficientBasisPoints,
+            weapon.AttributeGrade?.ToString(),
+            weapon.AttackKind == WeaponAttackKind.Magic
+                ? weapon.MagicCoefficientBasisPoints
+                : weapon.PhysicalCoefficientBasisPoints,
+            weapon.SegmentMultipliers.ToArray(),
+            weapon.HitCountInheritedFromCategory,
+            weapon.SegmentMultipliersInheritedFromCategory,
+            weapon.CanSelectTargetsBehindUnits)).ToArray(),
         content.Document.Skills.Select(skill => new HostCatalogSkillDto(
             skill.Id,
             skill.Name,
@@ -143,7 +151,14 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
                     tier.TargetMode.ToString(),
                     tier.AllowSelf,
                     tier.EffectiveEffects.Select(component => new HostCatalogSkillEffectDto(
-                        component.Channel?.ToString(), component.Amount)).ToArray()))
+                        component.Channel?.ToString(), component.Amount)).ToArray(),
+                    tier.AttackKind?.ToString(),
+                    tier.AttributeGrade?.ToString(),
+                    tier.AttributeCoefficientBasisPoints,
+                    tier.HitCount,
+                    tier.SegmentMultipliersBasisPoints?.ToArray()
+                        ?? Enumerable.Repeat(10000, tier.HitCount).ToArray(),
+                    tier.CanSelectTargetsBehindUnits))
                 .ToArray(),
             skill.ExclusiveRoleIds)).ToArray(),
         content.Document.Roles.Select(role => new HostCatalogRoleDto(role.Id, role.Name)).ToArray()),

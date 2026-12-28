@@ -91,6 +91,21 @@ public sealed class HostHttpTests
 
         }
 
+        using (var combatSemantics = await client.GetAsync("/js/core/combat-semantics.js", TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, combatSemantics.StatusCode);
+            var source = await combatSemantics.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            Assert.Contains("formatDamageOutcomes", source, StringComparison.Ordinal);
+            Assert.Contains("describeWeaponSemantics", source, StringComparison.Ordinal);
+            Assert.Contains("describeSkillTier", source, StringComparison.Ordinal);
+        }
+
+        using (var combatCss = await client.GetAsync("/combat-semantics.css", TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, combatCss.StatusCode);
+            Assert.Contains(".combat-model-guide", await combatCss.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+
         using (var css = await client.GetAsync("/styles.css", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, css.StatusCode);
@@ -107,7 +122,7 @@ public sealed class HostHttpTests
         Assert.Equal("2.12.0", meta.Content.ContentVersion);
         Assert.Contains(meta.Content.ContentVersion, meta.Note, StringComparison.Ordinal);
         Assert.Equal("base", meta.Content.PackId);
-        Assert.Equal("2.12.0", meta.Content.Version);
+        Assert.Equal("2.12.1", meta.Content.Version);
         Assert.Equal(11, meta.Content.RoleCount);
         Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);
@@ -115,6 +130,27 @@ public sealed class HostHttpTests
         Assert.Equal(22, meta.Content.SkillCount);
         Assert.Equal(64, meta.Content.ContentHash.Length);
         Assert.Matches("^[0-9a-f]{64}$", meta.Content.ContentHash);
+        Assert.NotNull(meta.Catalog);
+        Assert.Equal(22, meta.Catalog!.Weapons.Count);
+        Assert.All(meta.Catalog.Weapons, weapon =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(weapon.AttributeGrade));
+            Assert.Equal(weapon.HitCount, weapon.SegmentMultipliersBasisPoints!.Count);
+            Assert.True(weapon.AttributeCoefficientBasisPoints >= 0);
+        });
+        var damageSkillLevels = meta.Catalog.Skills.SelectMany(skill => skill.PowerTiers)
+            .Where(tier => tier.Effect == "Damage").ToArray();
+        Assert.Equal(54, damageSkillLevels.Length);
+        Assert.All(damageSkillLevels, tier =>
+        {
+            Assert.Equal("Physical", tier.AttackKind);
+            Assert.False(string.IsNullOrWhiteSpace(tier.AttributeGrade));
+            Assert.Equal(tier.HitCount, tier.SegmentMultipliersBasisPoints!.Count);
+        });
+        var healingSkillLevels = meta.Catalog.Skills.SelectMany(skill => skill.PowerTiers)
+            .Where(tier => tier.Effect == "Heal").ToArray();
+        Assert.Equal(12, healingSkillLevels.Length);
+        Assert.All(healingSkillLevels, tier => Assert.Null(tier.AttackKind));
 
         // Initial state: Player0 is pending, sees own private domain, and the serialized
         // projection never contains the opponent's hidden module definitions.

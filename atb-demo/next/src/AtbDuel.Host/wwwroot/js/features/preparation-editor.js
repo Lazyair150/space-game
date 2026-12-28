@@ -1,3 +1,4 @@
+import { describeSkillTier } from "../core/combat-semantics.js";
 // Preparation editor: slot identity, weapon/armor composition, resource modules, skills and orders.
 import { el, button } from "../core/dom.js";
 import { producerOutputLabel } from "../core/format.js";
@@ -126,7 +127,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       : "定义未标注专属角色标签。"));
     const tiers = [...(skill.definition?.powerTiers ?? [])].sort((a, b) => a.level - b.level);
     card.appendChild(el("div", "loadout-sub skill-tier-archive", "技能等级定义：" + tiers.map((tier) =>
-      `Lv.${tier.level} ≥ ${tier.minimumTotalJars} Jar · ${tier.effect === "Heal" ? "治疗" : "伤害"} ${tier.value} · 射程 ${tier.range} · ${tier.targetMode}/${tier.maxTargets} · ${tier.targetSide}${tier.allowSelf ? "（可对自己）" : ""}`
+      `Lv.${tier.level} ≥ ${tier.minimumTotalJars} Jar · ${tier.effect === "Heal" ? "治疗" : "伤害"} ${tier.value} · 射程 ${tier.range} · ${tier.targetMode}/${tier.maxTargets} · ${tier.targetSide}${tier.allowSelf ? "（可对自己）" : ""} · ${describeSkillTier(tier)}`
     ).join("；")));
     const orders = skill.orders ?? [];
     if (!orders.length) card.appendChild(el("div", "loadout-empty", "订单槽为空：尚未配置订单，技能当前不会触发。"));

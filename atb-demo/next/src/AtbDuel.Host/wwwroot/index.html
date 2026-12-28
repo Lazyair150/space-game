@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ATB 双人对决 · 概念编排与战斗投影</title>
   <link rel="stylesheet" href="/styles.css?v=__ATBDUEL_CSS_HASH__" />
+  <link rel="stylesheet" href="/combat-semantics.css?v=20261228" />
   <script type="module" src="/app.js?v=__ATBDUEL_APP_HASH__"></script>
 </head>
 <body data-atb-test-hooks="__ATBDUEL_TEST_HOOKS__">
@@ -64,6 +65,15 @@
         </div>
       </div>
       <p class="helper" id="battleHint">无待指派行动时，页面按选定速度显式提交 <code>AdvanceTick</code>（表现层定时，不新增后端时钟）；满格后停止推进并等待该方指派行动。</p>
+      <details class="combat-model-guide">
+        <summary>伤害如何形成与结算</summary>
+        <div class="combat-model-steps">
+          <section><b>1 · 攻击方构成</b><p>武器或技能按攻击属性、等级系数与通道面板构成目标无关的伤害包。多段倍率在每段构包时应用；10000bp = 1.00。</p></section>
+          <section><b>2 · 行动组织</b><p>行动规则决定目标集合与段数。随机多段每段重新建立存活目标候选，允许重复命中；目标倒下后不再进入后续候选。</p></section>
+          <section><b>3 · 目标侧结算</b><p>每次命中都读取目标当下的防御快照，再按通道抗性、物理/法术护甲池结算。结算器不负责选目标，也不决定攻击段数。</p></section>
+          <section><b>4 · 事实提交</b><p>护甲消耗、击穿、HP 溢出与生命变化作为结构化结果记录。事件时间线优先展示逐通道结果；旧文本摘要只作兼容回退。</p></section>
+        </div>
+      </details>
       <div id="board" class="corridor"></div>
       <div class="battle-grid">
         <section class="action-shell">
