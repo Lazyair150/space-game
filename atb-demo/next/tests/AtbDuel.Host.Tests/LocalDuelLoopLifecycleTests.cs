@@ -1,3 +1,5 @@
+using System.Text.Json;
+using AtbDuel.Characters;
 using AtbDuel.Host;
 using AtbDuel.V3Integration;
 using Xunit;
@@ -6,6 +8,36 @@ namespace AtbDuel.Host.Tests;
 
 public sealed class LocalDuelLoopLifecycleTests
 {
+    [Fact]
+    public void Reset_build_failure_preserves_the_live_fixture_session()
+    {
+        var content = HostContentRuntime.Load(AppContext.BaseDirectory);
+        using var service = new LocalDuelService(
+            content,
+            fixtureMode: true,
+            backendFactory: new FailAfterInitialFixtureFactory());
+
+        var before = JsonSerializer.Serialize(service.GetState());
+
+        Assert.Throws<InvalidOperationException>(() => service.Reset(123456UL));
+
+        var after = JsonSerializer.Serialize(service.GetState());
+        Assert.Equal(before, after);
+    }
+
+    private sealed class FailAfterInitialFixtureFactory : ICharacterDomainBackendFactory
+    {
+        private int _created;
+
+        public ICharacterDomainBackend Create(CharacterDomainBackendSpec spec)
+        {
+            if (Interlocked.Increment(ref _created) > 6)
+                throw new InvalidOperationException("Injected candidate-session construction failure.");
+
+            return V3DomainBackendFactory.Default.Create(spec);
+        }
+    }
+
     [Fact]
     public async Task Dispose_drains_queued_calls_and_rejects_new_calls()
     {

@@ -1037,3 +1037,15 @@
 - 现有 ConceptSelectionHttpTests 覆盖概念切换后的已接受准备命令重放和 Transcript 导入后 digest 往返；TranscriptReplayerTests 新增回放端口封装测试，验证公开 LocalDuelService 不直接实现 internal IHostReplayTarget，只有私有 ReplayTarget 实现该接口；同时保留畸形操作索引测试。未另造测试路径。
 - 静态检查：LocalDuelService 不再包含旧 replay helper/StageSeat/RequireReplay；重建、起点恢复、完整转录均调用统一 Replayer；服务与 Replayer 花括号计数平衡。
 - 本地无 .NET SDK，未实际运行 build/test；未等待 CI。未将测试标记为通过。
+
+
+## 第六十八轮：Reset 候选会话事务化与生命周期提交顺序修正
+
+- 起点 HEAD：`d359dccf9deea72b839f760851b7fb1522756a48`。
+- 修复前 Reset 在候选会话构建前就改写活动 seed/concepts/intent counter/seat/draft/AI note；候选构建、AI 驱动或 Snapshot 失败会留下半重置服务，且 Transcript replay 抑制缺少 finally。
+- 增加私有候选构造器，复用当前 PlayerCharacterCollectionStore，不创建第二份库存档案；候选使用独立 Transcript，并通过 try/finally 保证 replay 抑制复位。
+- Reset 先完整构建候选并生成响应快照，再集中接管会话和元数据、清空活动转录，最后释放旧 AuthoritySession。候选失败时活动字段和活动转录均未触碰。
+- AdoptSessionFrom 保留候选 ResumePersistence 的提交前保护，将旧 AuthoritySession Dispose 移到候选引用接管和 detach 之后。
+- 新增后端工厂故障注入测试：初始 fixture 成功，Reset 候选创建失败，断言前后 HostState JSON 完全一致。
+- 静态检查确认 AuthoritySession.Create 对六个 Fixture Unit 各创建一个 CharacterDomain，故障工厂在前六次委托真实 V3 后端，第七次在 Reset 候选构建时抛错。
+- 当前环境无 .NET SDK，测试未实际运行；未等待 CI。提交前将回读源码和文档并检查 diff。

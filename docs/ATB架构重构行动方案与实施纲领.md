@@ -626,3 +626,26 @@ LocalDuelService 从 1143 行收敛至约 679 行，删除了约 25 KB 的重复
 现有 ConceptSelectionHttpTests 已覆盖概念切换后重放已接受准备命令，以及战斗转录导出/导入后摘要一致的端到端路径；TranscriptReplayerTests 覆盖畸形操作的索引错误，以及回放端口仅由私有适配器实现的封装边界。未新增平行测试框架。
 
 **验证限制：** 当前环境无 .NET SDK，以上测试未实际运行，不标记为通过；未等待 CI。静态检查确认 LocalDuelService 不再含有逐项回放辅助函数，准备重建、起点恢复和完整转录导入均委托同一 Replayer；两个源码文件括号计数平衡。
+
+
+## 14. 阶段 C 第三个切片：Reset 候选会话事务化与接管顺序修正（2026-12-28）
+
+### 发现
+
+- `LocalDuelService.Reset` 原先先清零活动服务的 intent counter、seed、concepts、AI note、draft 和 active seat，再构建新 AuthoritySession/PreparationSession。
+- Fixture 构建、后端工厂创建、AI 驱动或最终 Snapshot 任一步失败，都可能使旧会话引用仍在、但 Host 元数据已部分切换到新一轮；转录 BeginReplay/EndReplay 也缺少异常安全的 finally。
+- `AdoptSessionFrom` 已先验证候选库存持久化，但原先在替换活动引用之前 Dispose 旧 AuthoritySession。将释放移至候选引用接管之后，避免释放动作发生在提交点之前。
+
+### 实施
+
+- 增加私有候选构造路径：复用当前只读的 PlayerCharacterCollectionStore，不重新打开/初始化第二份持久化档案；候选拥有独立 gate、HostTranscript 和会话引用。
+- 候选构造期间在自己的 Transcript 上 BeginReplay，并在 finally 中 EndReplay；Fixture AI 初始化不会污染活动转录。候选构造异常时释放候选 AuthoritySession，不触碰活动服务字段。
+- Reset 在候选会话/准备状态完全构建后先生成候选 HostState 快照，再一次性接管 session、preparation、seed、concepts、intent counter、seat、draft 和 AI note，最后清空活动转录并释放旧 session。
+- AdoptSessionFrom 保留 ResumePersistence 作为提交前失败点；成功后先替换并 detach 候选引用，再 Dispose 旧 session。
+- 新增故障注入测试：固定夹具初始构建成功后，让候选重置的后端工厂创建失败；断言 Reset 抛错且前后 HostState 序列化内容完全一致。
+
+### 验证与边界
+
+- 静态核对候选构造路径不创建新的 PlayerCharacterCollectionStore、不触碰活动 Transcript；Reset 的所有可能抛错的构建和 Snapshot 工作均位于活动字段替换之前。
+- 测试代码已添加，但当前执行环境无 .NET SDK，未实际运行 build/test；未等待 CI。
+- 本切片不引入独立 SessionCoordinator，也不改变 Reset 默认 seed、fixture/non-fixture 的库存保留语义。

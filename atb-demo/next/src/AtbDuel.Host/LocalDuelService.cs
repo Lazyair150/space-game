@@ -58,6 +58,50 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
+    /// Build a reset candidate without opening, loading, or writing a second player collection.
+    /// The existing collection is shared read-only until the candidate is committed.
+    /// </summary>
+    private LocalDuelService(LocalDuelService source, ulong seed)
+    {
+        _content = source._content;
+        _backendFactory = source._backendFactory;
+        _fixtureMode = source._fixtureMode;
+        _hotSeat = source._hotSeat;
+        _characterCollection = source._characterCollection;
+        _seed = seed;
+        _concepts = HostConceptCatalog.Default;
+        _activeSeat = PlayerSide.Player0;
+
+        _transcript.BeginReplay();
+        try
+        {
+            if (_fixtureMode)
+            {
+                _session = HostFixtureFactory.BuildSession(_content, seed, _hotSeat, NextFixtureIntentId, _backendFactory);
+                if (!_hotSeat)
+                {
+                    DriveAi();
+                }
+            }
+            else
+            {
+                _preparation = CreatePreparation();
+                RestoreSkillInventories();
+            }
+        }
+        catch
+        {
+            _session?.Dispose();
+            _session = null;
+            throw;
+        }
+        finally
+        {
+            _transcript.EndReplay();
+        }
+    }
+
+    /// <summary>
     /// 使用已验证的回放会话替换当前实时会话。仅在转录最终内核摘要匹配后调用，
     /// 此时才能确认候选会话可安全接管，原实时会话可以释放。
     /// 
@@ -68,7 +112,7 @@ public sealed class LocalDuelService : IDisposable
         // Persist the verified candidate before releasing the current live session.
         // A protected archive or file-write failure must leave the active session usable.
         replay._characterCollection.ResumePersistence();
-        _session?.Dispose();
+        var previousSession = _session;
         _session = replay._session;
         _preparation = replay._preparation;
         _concepts = replay._concepts;
@@ -80,6 +124,7 @@ public sealed class LocalDuelService : IDisposable
         _aiNote = null;
         replay._session = null;
         replay._preparation = null;
+        previousSession?.Dispose();
     }
 
     private long PreparationRevision
@@ -111,34 +156,31 @@ public sealed class LocalDuelService : IDisposable
     {
         lock (_gate)
         {
-            var previousSession = _session;
             var nextSeed = seed ?? DefaultSeed;
-            _intentCounter = 0;
-            _seed = nextSeed;
-            _concepts = HostConceptCatalog.Default;
-            _aiNote = null;
-            _draftId = null;
-            _activeSeat = PlayerSide.Player0;
-            _transcript.BeginReplay();
-            if (_fixtureMode)
-            {
-                _session = HostFixtureFactory.BuildSession(_content, nextSeed, _hotSeat, NextFixtureIntentId, _backendFactory);
-                _preparation = null;
-                if (!_hotSeat)
-                {
-                    DriveAi();
-                }
-            }
-            else
-            {
-                _session = null;
-                _preparation = CreatePreparation();
-                RestoreSkillInventories();
-            }
+            using var candidate = new LocalDuelService(this, nextSeed);
 
-            _transcript.EndReplay();
+            // Materialize the response before changing the live references. Projection failures
+            // are candidate-build failures too, and must not leave a half-reset service.
+            var nextState = candidate.Snapshot();
+            var previousSession = _session;
+
+            _session = candidate._session;
+            _preparation = candidate._preparation;
+            _concepts = candidate._concepts;
+            _seed = candidate._seed;
+            _intentCounter = candidate._intentCounter;
+            _activeSeat = candidate._activeSeat;
+            _draftId = candidate._draftId;
+            _aiNote = candidate._aiNote;
+            _transcript.ReplaceOperations(Array.Empty<HostTranscriptOperation>());
+
+            candidate._session = null;
+            candidate._preparation = null;
+
+            // The new state is already authoritative; disposing the previous session must
+            // never happen before the candidate has been fully constructed and adopted.
             previousSession?.Dispose();
-            return Snapshot();
+            return nextState;
         }
     }
 
