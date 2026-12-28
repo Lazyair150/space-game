@@ -461,6 +461,27 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
+    public void Repeated_components_of_one_channel_share_one_resistance_rounding()
+    {
+        var packet = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Strike, 1),
+            new DamagePacketComponent(CombatChannel.Strike, 1),
+        ],
+        healing: 0);
+
+        var result = DamageSettlement.Resolve(
+            packet,
+            Defense(0, 0, (CombatChannel.Strike, 15000)));
+
+        // Each component would independently round 1 / 1.5 fixed units up to 1.
+        // The channel total is 2 / 1.5 = 1.333... and must round only once to 1.
+        Assert.Equal(1L, result.HpLossFixed);
+        Assert.Equal([1L, 0L], result.Outcomes.Select(outcome => outcome.ConsumeFixed).ToArray());
+        Assert.Equal(1L, result.Outcomes.Sum(outcome => outcome.ConsumeFixed));
+    }
+
+    [Fact]
     public void Segment_multiplier_is_applied_during_packet_composition()
     {
         var weapon = Weapon([new WeaponPanelComponent(CombatChannel.Slash, 10)]);

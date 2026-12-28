@@ -481,14 +481,16 @@ internal static class DamageSettlement
         ArgumentNullException.ThrowIfNull(defense);
 
         var outcomes = new List<ChannelSettlementOutcome>(packet.Components.Count);
+        var channelConsumeFixed = BuildChannelConsumptionAllocations(packet, defense);
         var physicalRemaining = (long)Math.Max(0, defense.PhysicalArmor) * Scale;
         var magicRemaining = (long)Math.Max(0, defense.MagicArmor) * Scale;
         long physicalSpent = 0;
         long magicSpent = 0;
         long hpLoss = 0;
 
-        foreach (var component in packet.Components)
+        for (var componentIndex = 0; componentIndex < packet.Components.Count; componentIndex++)
         {
+            var component = packet.Components[componentIndex];
             var rawFixed = component.RawDamageFixed;
             if (rawFixed <= 0)
             {
@@ -506,8 +508,7 @@ internal static class DamageSettlement
 
             var channel = component.Channel.Value;
             var layer = CombatChannelRules.LayerOf(channel);
-            var factorBasisPoints = ResistanceAt(defense, channel);
-            var consumeFixed = FixedRound.Div(checked(rawFixed * Scale), factorBasisPoints);
+            var consumeFixed = channelConsumeFixed[componentIndex];
             long spent;
             if (layer == ArmorLayerKind.Physical)
             {
@@ -564,6 +565,79 @@ internal static class DamageSettlement
         }
 
         return new DamageSettlementResult(outcomes, 0, 0, hpLoss, packet.Healing);
+    }
+
+    /// <summary>
+    /// Converts each channel's raw fixed-point total through its resistance once. If a packet
+    /// contains repeated components for the same channel, distribute that rounded total back
+    /// to the original components by largest remainder so per-component outcomes still sum
+    /// exactly to the channel-level result.
+    /// </summary>
+    private static long[] BuildChannelConsumptionAllocations(
+        DamagePacket packet,
+        TargetDefenseState defense)
+    {
+        var allocations = new long[packet.Components.Count];
+        var groups = new Dictionary<CombatChannel, List<int>>();
+        for (var index = 0; index < packet.Components.Count; index++)
+        {
+            var component = packet.Components[index];
+            if (component.RawDamageFixed <= 0 || component.Channel is not CombatChannel channel)
+            {
+                continue;
+            }
+
+            if (!groups.TryGetValue(channel, out var indices))
+            {
+                indices = [];
+                groups.Add(channel, indices);
+            }
+
+            indices.Add(index);
+        }
+
+        foreach (var (channel, indices) in groups)
+        {
+            var factorBasisPoints = ResistanceAt(defense, channel);
+            var remainders = new long[indices.Count];
+            long wholeTotal = 0;
+            long remainderTotal = 0;
+            for (var localIndex = 0; localIndex < indices.Count; localIndex++)
+            {
+                var componentIndex = indices[localIndex];
+                var rawNumerator = checked(packet.Components[componentIndex].RawDamageFixed * Scale);
+                var whole = rawNumerator / factorBasisPoints;
+                allocations[componentIndex] = whole;
+                wholeTotal = checked(wholeTotal + whole);
+                remainders[localIndex] = rawNumerator % factorBasisPoints;
+                remainderTotal = checked(remainderTotal + remainders[localIndex]);
+            }
+
+            // Sum the fractional remainders before rounding. This avoids both repeated
+            // per-component rounding and an overflowing aggregate numerator.
+            var remainingUnits = FixedRound.Div(remainderTotal, factorBasisPoints);
+            foreach (var localIndex in Enumerable.Range(0, indices.Count)
+                .OrderByDescending(index => remainders[index])
+                .ThenBy(index => index)
+                .Take(checked((int)remainingUnits)))
+            {
+                var componentIndex = indices[localIndex];
+                allocations[componentIndex] = checked(allocations[componentIndex] + 1);
+            }
+
+            // The per-component allocations must add to the once-rounded channel total.
+            // Checked summation also rejects packets whose aggregate consume cannot be represented.
+            var allocatedTotal = indices.Aggregate(
+                0L,
+                (total, index) => checked(total + allocations[index]));
+            _ = checked(wholeTotal + remainingUnits);
+            if (allocatedTotal != checked(wholeTotal + remainingUnits))
+            {
+                throw new InvalidOperationException("Channel consumption allocation did not preserve its rounded total.");
+            }
+        }
+
+        return allocations;
     }
 
     private static int ResistanceAt(TargetDefenseState defense, CombatChannel channel)
