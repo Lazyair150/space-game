@@ -8,6 +8,49 @@ public sealed class DamageSettlementTests
         Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray();
 
     [Fact]
+    public void Legacy_damage_detail_is_not_an_aggregate_and_structured_outcomes_keep_exact_fixed_point_values()
+    {
+        var packet = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Strike, CombatChannelRules.Scale / 2),
+            new DamagePacketComponent(CombatChannel.Wood, CombatChannelRules.Scale / 2),
+        ],
+        healing: 0);
+        var result = DamageSettlement.Resolve(packet, Defense(0, 0));
+
+        Assert.Equal(CombatChannelRules.Scale, result.HpLossFixed);
+        Assert.Equal("Strike:0:1:0;Wood:0:1:0", result.Describe());
+        Assert.All(result.Outcomes, outcome =>
+        {
+            Assert.Equal(CombatChannelRules.Scale / 2, outcome.OverflowFixed);
+            Assert.Equal(0, outcome.ArmorSpentFixed);
+        });
+
+        var damage = new DamageDealt(
+            new UnitId(1),
+            new UnitId(2),
+            amount: result.HpLossRounded,
+            beforeHp: 10,
+            afterHp: 9,
+            detail: result.Describe(),
+            outcomes: result.Outcomes.Select(outcome => new DamageOutcomeSnapshot(
+                outcome.Channel,
+                outcome.Layer,
+                outcome.RawDamageFixed,
+                outcome.ConsumeFixed,
+                outcome.ArmorSpentFixed,
+                outcome.OverflowFixed,
+                outcome.BrokeArmor,
+                outcome.BypassedArmor)));
+
+        Assert.Equal(1, damage.Amount);
+        Assert.Equal("Strike:0:1:0;Wood:0:1:0", damage.Detail);
+        Assert.Equal(2, damage.Outcomes!.Count);
+        Assert.Equal(CombatChannelRules.Scale / 2, damage.Outcomes[0].OverflowFixed);
+        Assert.Equal(CombatChannelRules.Scale / 2, damage.Outcomes[1].OverflowFixed);
+    }
+
+    [Fact]
     public void Damage_dealt_event_defensively_copies_structured_outcomes()
     {
         var source = new List<DamageOutcomeSnapshot>

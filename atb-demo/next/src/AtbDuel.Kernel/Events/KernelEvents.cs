@@ -142,6 +142,10 @@ internal sealed record DamageDealt : KernelEvent
     public int Amount { get; }
     public int BeforeHp { get; }
     public int AfterHp { get; }
+    /// <summary>
+    /// Legacy human-readable summary. Per-channel values are rounded independently and must
+    /// not be parsed or summed for damage accounting; use Outcomes for exact fixed-point data.
+    /// </summary>
     public string? Detail { get; }
     public IReadOnlyList<DamageOutcomeSnapshot>? Outcomes { get; }
 

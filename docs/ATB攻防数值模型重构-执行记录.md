@@ -343,3 +343,17 @@
 ### 验证状态
 
 - 尚未运行 dotnet build / dotnet test；当前执行环境没有可用 .NET SDK。
+
+
+## 第二十轮：明确旧版 Detail 与结构化伤害结果的权威边界
+
+- 静态追踪确认，Kernel 的 `DamageDealt.Detail` 经 `FactDescription` 进入 Authority 的 `ProjectedEvent.Detail`；它同时被 `KernelCanonical.WriteEvent` 纳入现有 replay digest。当前可见 Kernel/Authority 路径没有把该字符串反解析为护甲或 HP 计算输入。
+- `DamageSettlementResult.Describe()` 为兼容旧展示格式，对每个通道的护甲消耗与溢出分别独立舍入。因此多通道小数伤害中，Detail 各通道显示值相加可能大于实际汇总扣血；该字符串不能作为精确数值协议，也不能用于跨通道求和。
+- 保留 Detail 的既有格式和 replay digest 编码，避免在本轮擅自改变现有回放格式；明确标注它仅为旧版人类可读摘要。Kernel 的 DamageDealt 与 Contracts 的 ProjectedEvent 均注明：伤害计算与精确展示必须使用结构化 Outcomes / DamageOutcomes。
+- 新增回归测试：两个通道各自溢出 0.5 HP，汇总只扣 1 HP；旧 Detail 仍按兼容格式分别显示为 1，而两个结构化通道结果各自准确保留 5000 固定点值。该测试防止未来消费者误把 Detail 当作可加总数据。
+- 本轮未修改伤害公式、Detail 格式、replay format version 或 digest 字节布局。
+
+### 验证状态
+
+- 已完成源码静态追踪与测试用例编写；没有可用 .NET SDK，未运行 `dotnet build` / `dotnet test`。
+- 未等待 GitHub Actions / CI；本轮不宣称测试通过。

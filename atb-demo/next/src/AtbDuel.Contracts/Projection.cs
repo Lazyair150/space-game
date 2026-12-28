@@ -592,6 +592,10 @@ public sealed record ProjectedEvent
     public string? Outcome { get; init; }
     public string? WeaponId { get; init; }
     public string? OtherWeaponId { get; init; }
+    /// <summary>
+    /// Legacy human-readable summary. For damage events, per-channel numbers are independently
+    /// rounded; use DamageOutcomes rather than parsing or summing this string.
+    /// </summary>
     public string? Detail { get; init; }
     /// <summary>Structured per-channel damage settlement results; null for non-settlement events.</summary>
     public IReadOnlyList<ProjectedDamageOutcome>? DamageOutcomes { get; init; }
