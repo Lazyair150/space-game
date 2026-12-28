@@ -133,6 +133,25 @@ public sealed class ActionPipelineTests
             ctx.ApplyDamagePacket(actor, target, packet);
         }
     }
+    
+    private sealed class PacketSettlementAction(DamagePacket packet) : IActionDefinition
+    {
+        public string ActionId => "test.packet-settlement";
+        public ActionLockSlot LockSlot => ActionLockSlot.Prep;
+
+        public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+        {
+            if (step.TargetUnitId is not UnitId targetId)
+            {
+                return ActionRejectCode.TargetRequired;
+            }
+
+            return ctx.Find(targetId) is null ? ActionRejectCode.TargetNotFound : null;
+        }
+
+        public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+            => ctx.ApplyDamagePacket(actor, ctx.Find(step.TargetUnitId!.Value)!, packet);
+    }
 
     [Fact]
     public void Default_registry_lists_baseline_actions_and_unknown_actions_are_rejected()
@@ -611,6 +630,86 @@ public sealed class ActionPipelineTests
             },
             death => Assert.Equal(Id(2), Assert.IsType<UnitDied>(death).Unit));
         Assert.DoesNotContain(effects, kernelEvent => kernelEvent is Healed);
+    }
+
+    [Fact]
+    public void Multi_channel_fractional_overflow_is_rounded_once_after_aggregation()
+    {
+        var packet = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Strike, CombatChannelRules.Scale / 2),
+            new DamagePacketComponent(CombatChannel.Fire, CombatChannelRules.Scale / 2),
+        ],
+        healing: 0);
+        var registry = ActionRegistry.Default.With(new PacketSettlementAction(packet));
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 5, hp: 5),
+        ],
+            actions: registry);
+
+        var plan = Plan(new PlanStep("test.packet-settlement", Id(2)));
+        Assert.True(match.SubmitPlan(plan).Accepted);
+
+        var target = match.State.Battle.Find(Id(2))!;
+        Assert.Equal(4, target.Hp);
+        var damage = Assert.Single(match.Events.Select(entry => entry.Event).OfType<DamageDealt>());
+        Assert.Equal(1, damage.Amount);
+        Assert.Equal(5, damage.BeforeHp);
+        Assert.Equal(4, damage.AfterHp);
+        Assert.Equal(
+            CombatChannelRules.Scale,
+            damage.Outcomes!.Sum(outcome => outcome.OverflowFixed));
+        Assert.Equal(
+            [CombatChannel.Strike, CombatChannel.Fire],
+            damage.Outcomes.Select(outcome => outcome.Channel!.Value).ToArray());
+        Assert.All(damage.Outcomes, outcome => Assert.Equal(CombatChannelRules.Scale / 2, outcome.OverflowFixed));
+    }
+
+    [Fact]
+    public void Multi_channel_overflow_reports_pre_hp_cap_damage_while_event_amount_reports_actual_hp_loss()
+    {
+        var packet = new DamagePacket(
+        [
+            new DamagePacketComponent(CombatChannel.Strike, 4L * CombatChannelRules.Scale),
+            new DamagePacketComponent(CombatChannel.Fire, 4L * CombatChannelRules.Scale),
+        ],
+        healing: 0);
+        var registry = ActionRegistry.Default.With(new PacketSettlementAction(packet));
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 10, hp: 3, physicalArmor: 1, magicArmor: 1),
+        ],
+            actions: registry);
+
+        var plan = Plan(new PlanStep("test.packet-settlement", Id(2)));
+        Assert.True(match.SubmitPlan(plan).Accepted);
+
+        var target = match.State.Battle.Find(Id(2))!;
+        Assert.Equal(0, target.PhysicalArmor);
+        Assert.Equal(0, target.MagicArmor);
+        Assert.Equal(0, target.Hp);
+        Assert.True(target.Dead);
+
+        var effects = match.Events.Select(entry => entry.Event)
+            .Where(kernelEvent => kernelEvent is DamageDealt or UnitDied)
+            .ToArray();
+        Assert.Collection(
+            effects,
+            damage =>
+            {
+                var item = Assert.IsType<DamageDealt>(damage);
+                Assert.Equal(3, item.Amount);
+                Assert.Equal(3, item.BeforeHp);
+                Assert.Equal(0, item.AfterHp);
+                Assert.Equal(2L * CombatChannelRules.Scale,
+                    item.Outcomes!.Sum(outcome => outcome.ArmorSpentFixed));
+                Assert.Equal(6L * CombatChannelRules.Scale,
+                    item.Outcomes.Sum(outcome => outcome.OverflowFixed));
+            },
+            death => Assert.Equal(Id(2), Assert.IsType<UnitDied>(death).Unit));
     }
 
     [Fact]
