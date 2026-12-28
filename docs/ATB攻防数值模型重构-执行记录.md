@@ -243,3 +243,28 @@
 
 - 新增对照测试尚未实际运行；当前环境没有 .NET SDK，未执行 `dotnet build` / `dotnet test`。
 - 本轮结论为源码静态审查与回归用例补充，不宣称测试通过。
+
+
+
+## 第十二轮：确认伤害包—行动组织—共享结算—结果提交架构并开始落地
+
+### 本轮架构边界
+
+- 将攻击方定义（AttackDamageProfile）与一次攻击段实际形成的 DamagePacket 分离。前者保留面板、攻击属性来源和系数；后者只包含已完成属性缩放、通道分配和段倍率后的固定点原始伤害，以及独立治疗总量。
+- 新增 DamagePacketComposer，负责把武器/属性缩放技能攻击定义与攻击方属性组合为具体伤害包；固定效果技能由同一构成层转换为伤害包。构成阶段不读取目标、防御、阵营或战斗状态。
+- DamageSettlement 改为只接收 DamagePacket 与 TargetDefenseState。它不再接收 WeaponProfile、CombatantAttack、SkillEffectSpec 或 UnitState，也不负责攻击属性缩放、技能效果转换和目标快照读取。
+- IDamageSettlementPolicy 收敛为统一 Resolve(DamagePacket, TargetDefenseState)；DirectHpSettlementPolicy 继续作为策略，通过替换防御快照实现绕过护甲/抗性，保留既有可配置结算策略能力。
+- 武器和技能行动执行层负责构成每段 DamagePacket；ActionContext 在每次目标结算前即时复制目标当前甲池和通道抗性，再调用结算策略。结果仍由独立 ApplySettlement 提交到状态并生成 DamageDealt/Healed/UnitDied 事件。
+- 因此同一攻击包可以安全复用到多个目标，但每个目标、每个攻击段都必须获取最新防御快照；之前一段消耗的护甲不会被旧快照覆盖。
+
+### 本轮代码切片
+
+- 重构 Kernel/Combat/DamageSettlement.cs：新增 DamagePacket、DamagePacketComponent、DamagePacketComposer；伤害结算器只执行目标侧抗性、护甲消耗和溢出计算。
+- 更新 RuleSetLayout 的结算策略契约及 DirectHpSettlementPolicy。
+- 更新 CombatAttackAction 与 SkillEffectResolver：在行动层构成具体攻击段伤害包；ActionContext 只接收伤害包、捕获目标防御快照、调用策略并提交结果。
+- 重写 DamageSettlementTests，保留既有物理/法术属性缩放、通道抗性、双甲池、真伤/治疗、多通道和段倍率覆盖，并增加“伤害包可对不同防御快照复用”的回归用例。
+
+### 验证状态
+
+- 本轮为源码变更和静态调用链核对；当前环境无可用 .NET SDK，未执行 dotnet build / dotnet test。
+- 尚未声称编译或测试通过；后续需要在具备 .NET SDK 的环境运行 Kernel 测试及完整解决方案测试。

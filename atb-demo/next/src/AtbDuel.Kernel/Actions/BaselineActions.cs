@@ -202,6 +202,28 @@ internal sealed class CombatAttackAction : IActionDefinition
         }
     }
 
+    private static void ApplyWeaponSegment(
+        ActionContext ctx,
+        UnitState actor,
+        UnitState target,
+        WeaponProfile profile,
+        int segmentMultiplierBasisPoints)
+    {
+        // Using the equipped weapon is a disclosure point when the visibility concept allows it.
+        if (ctx.Battle.Visibility.RevealOnUse
+            && actor.Current is { } weapon
+            && string.Equals(weapon.Profile.Id, profile.Id, StringComparison.Ordinal))
+        {
+            ctx.RevealWeapon(weapon);
+        }
+
+        var packet = DamagePacketComposer.ComposeAttack(
+            profile.EffectiveAttackDamageProfile,
+            new CombatantAttack(actor.PhysicalAttack, actor.MagicAttack),
+            segmentMultiplierBasisPoints);
+        ctx.ApplyDamagePacket(actor, target, packet);
+    }
+
     private static void ResolveSingle(ActionContext ctx, UnitState actor, UnitId? targetId, WeaponProfile profile)
     {
         var target = targetId is UnitId id ? ctx.Find(id) : null;
@@ -214,7 +236,7 @@ internal sealed class CombatAttackAction : IActionDefinition
         {
             if (ctx.IsDead(target.Id))
                 break;
-            ctx.ApplyWeaponAttack(actor, target, profile, profile.SegmentMultiplier(hit));
+            ApplyWeaponSegment(ctx, actor, target, profile, profile.SegmentMultiplier(hit));
         }
     }
 
@@ -232,7 +254,7 @@ internal sealed class CombatAttackAction : IActionDefinition
 
             foreach (var target in targets)
             {
-                ctx.ApplyWeaponAttack(actor, target, profile, profile.SegmentMultiplier(hit));
+                ApplyWeaponSegment(ctx, actor, target, profile, profile.SegmentMultiplier(hit));
             }
         }
     }
@@ -266,7 +288,7 @@ internal sealed class CombatAttackAction : IActionDefinition
             var index = ctx.Rng.NextInt(targets.Count);
             var picked = targets[index];
             ctx.Emit(new RandomResolved("AttackTarget", targets.Count, index, picked.Id));
-            ctx.ApplyWeaponAttack(actor, picked, profile, profile.SegmentMultiplier(hit));
+            ApplyWeaponSegment(ctx, actor, picked, profile, profile.SegmentMultiplier(hit));
         }
     }
 }
@@ -310,20 +332,16 @@ internal static class SkillEffectResolver
             if (ctx.IsDead(target.Id))
                 break;
 
-            // Re-read defense for every segment: armor consumed by the previous
-            // segment must not be reused by the next settlement calculation.
-            var defense = DamageSettlement.DefenseOf(target);
-            var result = skill.AttackDamageProfile is { } attackProfile
-                ? ctx.Settlement.ResolveAttackDamage(
+            // Compose the segment without target data. ApplyDamagePacket captures the
+            // target's current defense after the previous segment has been submitted.
+            var multiplier = skill.SegmentMultiplier(hit);
+            var packet = skill.AttackDamageProfile is { } attackProfile
+                ? DamagePacketComposer.ComposeAttack(
                     attackProfile,
                     new CombatantAttack(actor.PhysicalAttack, actor.MagicAttack),
-                    defense,
-                    skill.SegmentMultiplier(hit))
-                : ctx.Settlement.ResolveSkillEffects(
-                    skill.EffectiveEffects,
-                    defense,
-                    skill.SegmentMultiplier(hit));
-            ctx.ApplySettlement(actor, target, result);
+                    multiplier)
+                : DamagePacketComposer.ComposeEffects(skill.EffectiveEffects, multiplier);
+            ctx.ApplyDamagePacket(actor, target, packet);
         }
     }
 }

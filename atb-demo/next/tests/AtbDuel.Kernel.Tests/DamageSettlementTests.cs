@@ -39,13 +39,34 @@ public sealed class DamageSettlementTests
             MagicCoefficientBasisPoints: magicCoefficient,
             SegmentMultipliersBasisPoints: multipliers);
 
+    private static DamageSettlementResult ResolveWeapon(
+        WeaponProfile weapon,
+        CombatantAttack attack,
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints = (int)CombatChannelRules.Scale)
+    {
+        var packet = DamagePacketComposer.ComposeAttack(
+            weapon.EffectiveAttackDamageProfile,
+            attack,
+            segmentMultiplierBasisPoints);
+        return DamageSettlement.Resolve(packet, defense);
+    }
+
+    private static DamageSettlementResult ResolveEffects(
+        IReadOnlyList<SkillEffectSpec> effects,
+        TargetDefenseState defense,
+        int segmentMultiplierBasisPoints = (int)CombatChannelRules.Scale)
+        => DamageSettlement.Resolve(
+            DamagePacketComposer.ComposeEffects(effects, segmentMultiplierBasisPoints),
+            defense);
+
     [Fact]
     public void Physical_weapon_uses_base_plus_coefficient_and_distributes_by_panel_ratio()
     {
         var weapon = Weapon(
             [new WeaponPanelComponent(CombatChannel.Strike, 10), new WeaponPanelComponent(CombatChannel.Slash, 10)],
             physicalCoefficient: 5000);
-        var result = DamageSettlement.ResolveWeaponAttack(
+        var result = ResolveWeapon(
             weapon,
             new CombatantAttack(PhysicalAttack: 10, MagicAttack: 99),
             Defense(0, 0));
@@ -63,7 +84,7 @@ public sealed class DamageSettlementTests
             [new WeaponPanelComponent(CombatChannel.Wood, 10)],
             kind: CombatWeaponKind.Magic,
             magicCoefficient: 5000);
-        var result = DamageSettlement.ResolveWeaponAttack(
+        var result = ResolveWeapon(
             weapon,
             new CombatantAttack(PhysicalAttack: 999, MagicAttack: 10),
             Defense(0, 0));
@@ -74,7 +95,7 @@ public sealed class DamageSettlementTests
     [Fact]
     public void Channel_consumption_divides_by_kc_and_armor_absorbs_before_true_hp()
     {
-        var first = DamageSettlement.ResolveSkillEffects(
+        var first = ResolveEffects(
             [new SkillEffectSpec(CombatChannel.Strike, 90)],
             Defense(100, 0, (CombatChannel.Strike, 14000)));
 
@@ -83,7 +104,7 @@ public sealed class DamageSettlementTests
         Assert.Equal(0, first.HpLossRounded);
         Assert.False(first.BrokeArmor);
 
-        var second = DamageSettlement.ResolveSkillEffects(
+        var second = ResolveEffects(
             [new SkillEffectSpec(CombatChannel.Strike, 90)],
             Defense(36, 0, (CombatChannel.Strike, 14000)));
 
@@ -97,7 +118,7 @@ public sealed class DamageSettlementTests
     [Fact]
     public void Elemental_channel_consumes_magic_armor_and_never_touches_physical_armor()
     {
-        var result = DamageSettlement.ResolveSkillEffects(
+        var result = ResolveEffects(
             [new SkillEffectSpec(CombatChannel.Fire, 100)],
             Defense(100, 60, (CombatChannel.Fire, 15000)));
 
@@ -113,9 +134,8 @@ public sealed class DamageSettlementTests
     public void Multi_channel_weapon_can_consume_both_armor_pools_in_one_attack()
     {
         var weapon = Weapon(
-            [new WeaponPanelComponent(CombatChannel.Slash, 2), new WeaponPanelComponent(CombatChannel.Fire, 1)],
-            physicalCoefficient: 0);
-        var result = DamageSettlement.ResolveWeaponAttack(weapon, new CombatantAttack(0, 0), Defense(10, 10));
+            [new WeaponPanelComponent(CombatChannel.Slash, 2), new WeaponPanelComponent(CombatChannel.Fire, 1)]);
+        var result = ResolveWeapon(weapon, new CombatantAttack(0, 0), Defense(10, 10));
 
         Assert.Equal(2, result.PhysicalArmorSpentRounded);
         Assert.Equal(1, result.MagicArmorSpentRounded);
@@ -127,7 +147,7 @@ public sealed class DamageSettlementTests
     [Fact]
     public void Healing_and_channel_less_damage_bypass_armor_and_kc()
     {
-        var heal = DamageSettlement.ResolveSkillEffects(
+        var heal = ResolveEffects(
             [new SkillEffectSpec(null, -5)],
             Defense(100, 100, (CombatChannel.Fire, 20000)));
         Assert.Equal(5, heal.Healing);
@@ -135,7 +155,7 @@ public sealed class DamageSettlementTests
         Assert.Equal(0, heal.PhysicalArmorSpentRounded);
         Assert.Equal(0, heal.MagicArmorSpentRounded);
 
-        var trueDamage = DamageSettlement.ResolveSkillEffects(
+        var trueDamage = ResolveEffects(
             [new SkillEffectSpec(null, 4)],
             Defense(100, 100, (CombatChannel.Strike, 20000)));
         Assert.Equal(4, trueDamage.HpLossRounded);
@@ -145,25 +165,28 @@ public sealed class DamageSettlementTests
     }
 
     [Fact]
-    public void Segment_multiplier_scales_raw_damage_without_changing_panel_structure()
+    public void Segment_multiplier_is_applied_during_packet_composition()
     {
         var weapon = Weapon([new WeaponPanelComponent(CombatChannel.Slash, 10)]);
-        var full = DamageSettlement.ResolveWeaponAttack(weapon, new CombatantAttack(0, 0), Defense(0, 0));
-        var half = DamageSettlement.ResolveWeaponAttack(weapon, new CombatantAttack(0, 0), Defense(0, 0), segmentMultiplierBasisPoints: 5000);
+        var fullPacket = DamagePacketComposer.ComposeAttack(
+            weapon.EffectiveAttackDamageProfile, new CombatantAttack(0, 0));
+        var halfPacket = DamagePacketComposer.ComposeAttack(
+            weapon.EffectiveAttackDamageProfile, new CombatantAttack(0, 0), segmentMultiplierBasisPoints: 5000);
 
-        Assert.Equal(10, full.HpLossRounded);
-        Assert.Equal(5, half.HpLossRounded);
+        Assert.Equal(10, DamageSettlement.Resolve(fullPacket, Defense(0, 0)).HpLossRounded);
+        Assert.Equal(5, DamageSettlement.Resolve(halfPacket, Defense(0, 0)).HpLossRounded);
+        Assert.Equal(10L * CombatChannelRules.Scale, fullPacket.Components[0].RawDamageFixed);
+        Assert.Equal(5L * CombatChannelRules.Scale, halfPacket.Components[0].RawDamageFixed);
     }
 
     [Fact]
-    public void Combo_multipliers_are_budgeted_by_weapon_validation()
+    public void Combo_multipliers_are_applied_to_each_composed_segment_packet()
     {
-        // 0.35 + 0.35 + 0.50 = 1.20 satisfies the <= 1.30 total budget and the 55% single-segment cap.
         var weapon = Weapon(
             [new WeaponPanelComponent(CombatChannel.Strike, 10)],
             multipliers: [3500, 3500, 5000]);
         var total = Enumerable.Range(0, 3)
-            .Select(index => DamageSettlement.ResolveWeaponAttack(
+            .Select(index => ResolveWeapon(
                 weapon,
                 new CombatantAttack(0, 0),
                 Defense(0, 0),
@@ -184,10 +207,10 @@ public sealed class DamageSettlementTests
         ],
         kind: CombatWeaponKind.Magic,
         magicCoefficient: 1000);
-        var result = DamageSettlement.ResolveWeaponAttack(
-            weapon,
-            new CombatantAttack(PhysicalAttack: 500, MagicAttack: 10),
-            Defense(0, 0));
+        var packet = DamagePacketComposer.ComposeAttack(
+            weapon.EffectiveAttackDamageProfile,
+            new CombatantAttack(PhysicalAttack: 500, MagicAttack: 10));
+        var result = DamageSettlement.Resolve(packet, Defense(0, 0));
 
         Assert.Equal(5, result.HpLossRounded);
         Assert.Equal(
@@ -195,9 +218,8 @@ public sealed class DamageSettlementTests
             result.Outcomes.Select(outcome => outcome.Channel!.Value).ToArray());
     }
 
-
     [Fact]
-    public void Weapon_and_attribute_scaled_skill_profiles_produce_identical_channel_settlement()
+    public void Weapon_and_attribute_scaled_skill_profiles_compose_identical_packets_and_settlement()
     {
         var cases = new[]
         {
@@ -238,17 +260,23 @@ public sealed class DamageSettlementTests
 
         foreach (var testCase in cases)
         {
-            var weaponResult = DamageSettlement.ResolveWeaponAttack(
-                testCase.Weapon,
-                testCase.Attack,
-                testCase.Defense,
-                testCase.SegmentMultiplier);
-            var skillResult = DamageSettlement.ResolveAttackDamage(
+            var weaponPacket = DamagePacketComposer.ComposeAttack(
                 testCase.Weapon.EffectiveAttackDamageProfile,
                 testCase.Attack,
-                testCase.Defense,
+                testCase.SegmentMultiplier);
+            var skillAttackProfile = new AttackDamageProfile(
+                testCase.Weapon.EffectiveAttackDamageProfile.Panel,
+                testCase.Weapon.EffectiveAttackDamageProfile.AttackKind,
+                testCase.Weapon.EffectiveAttackDamageProfile.AttributeCoefficientBasisPoints);
+            var skillPacket = DamagePacketComposer.ComposeAttack(
+                skillAttackProfile,
+                testCase.Attack,
                 testCase.SegmentMultiplier);
 
+            Assert.Equal(weaponPacket.Healing, skillPacket.Healing);
+            Assert.Equal(weaponPacket.Components.ToArray(), skillPacket.Components.ToArray());
+            var weaponResult = DamageSettlement.Resolve(weaponPacket, testCase.Defense);
+            var skillResult = DamageSettlement.Resolve(skillPacket, testCase.Defense);
             Assert.Equal(weaponResult.PhysicalArmorSpentFixed, skillResult.PhysicalArmorSpentFixed);
             Assert.Equal(weaponResult.MagicArmorSpentFixed, skillResult.MagicArmorSpentFixed);
             Assert.Equal(weaponResult.HpLossFixed, skillResult.HpLossFixed);
@@ -257,4 +285,22 @@ public sealed class DamageSettlementTests
         }
     }
 
+    [Fact]
+    public void A_composed_packet_can_be_reused_against_fresh_defense_snapshots()
+    {
+        var weapon = Weapon(
+            [new WeaponPanelComponent(CombatChannel.Strike, 10)],
+            physicalCoefficient: 5000);
+        var packet = DamagePacketComposer.ComposeAttack(
+            weapon.EffectiveAttackDamageProfile,
+            new CombatantAttack(PhysicalAttack: 10, MagicAttack: 0));
+
+        var armored = DamageSettlement.Resolve(packet, Defense(12, 0));
+        var unarmored = DamageSettlement.Resolve(packet, Defense(0, 0));
+
+        Assert.Equal(15L * CombatChannelRules.Scale, packet.Components[0].RawDamageFixed);
+        Assert.Equal(3, armored.HpLossRounded);
+        Assert.Equal(12, armored.PhysicalArmorSpentRounded);
+        Assert.Equal(15, unarmored.HpLossRounded);
+    }
 }

@@ -255,23 +255,16 @@ internal sealed class ActionContext
     }
 
     /// <summary>
-    /// Resolve one weapon segment through the pure settlement core and apply the result.
+    /// Settle a concrete attacker-composed packet against a fresh target defense snapshot,
+    /// then submit the result to the mutable match state.
     /// </summary>
-    public void ApplyWeaponAttack(UnitState source, UnitState target, WeaponProfile profile, int segmentMultiplierBasisPoints = (int)CombatChannelRules.Scale)
+    public void ApplyDamagePacket(UnitState source, UnitState target, DamagePacket packet)
     {
-        // Using the equipped weapon is a disclosure point when the visibility concept allows it.
-        if (Battle.Visibility.RevealOnUse
-            && source.Current is { } weapon
-            && string.Equals(weapon.Profile.Id, profile.Id, StringComparison.Ordinal))
-        {
-            RevealWeapon(weapon);
-        }
-
-        var result = Settlement.ResolveWeaponAttack(
-            profile,
-            new CombatantAttack(source.PhysicalAttack, source.MagicAttack),
-            DamageSettlement.DefenseOf(target),
-            segmentMultiplierBasisPoints);
+        var defense = new TargetDefenseState(
+            target.PhysicalArmor,
+            target.MagicArmor,
+            target.ChannelResistanceBasisPoints.ToArray());
+        var result = Settlement.Resolve(packet, defense);
         ApplySettlement(source, target, result);
     }
 
