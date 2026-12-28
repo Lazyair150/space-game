@@ -639,6 +639,7 @@ public sealed class OrderSkillKernelTests
         var weaponSkills = new[] { "skill-1" };
         var weaponPanel = new[] { new WeaponPanelComponent(CombatChannel.Water, 9) };
         var weaponMultipliers = new[] { 10000, 7500 };
+        var resistances = Enumerable.Repeat(10000, CombatChannelRules.ChannelCount).ToArray();
         var weapon = new WeaponProfile(
             "mutable-weapon", "test", 0, TargetMode.Single, 2, 9, 3,
             SkillIds: weaponSkills,
@@ -646,7 +647,11 @@ public sealed class OrderSkillKernelTests
             SegmentMultipliersBasisPoints: weaponMultipliers);
         var match = KernelMatch.Create(
             11,
-            [UnitSeed.Battle(1, KernelSide.Player0, 1, 2, currentWeapon: weapon, characterSkillIds: ["skill-1"])],
+            [UnitSeed.Battle(
+                1, KernelSide.Player0, 1, 2,
+                currentWeapon: weapon,
+                characterSkillIds: ["skill-1"],
+                channelResistanceBasisPoints: resistances)],
             skills: new Dictionary<string, SkillProfile>(StringComparer.Ordinal) { ["skill-1"] = skill });
 
         skillEffects[0] = new SkillEffectSpec(CombatChannel.Fire, 99);
@@ -654,8 +659,15 @@ public sealed class OrderSkillKernelTests
         weaponSkills[0] = "mutated-skill";
         weaponPanel[0] = new WeaponPanelComponent(CombatChannel.Strike, 99);
         weaponMultipliers[0] = 30000;
+        resistances[0] = 25000;
 
-        var frozenWeapon = match.State.Battle.Find(Id(1))!.Current!.Profile;
+        var frozenUnit = match.State.Battle.Find(Id(1))!;
+        Assert.Equal(10000, frozenUnit.ChannelResistanceBasisPoints[0]);
+        var replay = match.ExportReplay();
+        Assert.Equal(10000, replay.Units.Single().ChannelResistanceBasisPoints![0]);
+        Assert.Equal(replay.ConfigurationDigest, match.ExportReplay().ConfigurationDigest);
+
+        var frozenWeapon = frozenUnit.Current!.Profile;
         Assert.Equal("skill-1", Assert.Single(frozenWeapon.SkillIds!));
         Assert.Equal(new WeaponPanelComponent(CombatChannel.Water, 9), Assert.Single(frozenWeapon.DamagePanel!));
         Assert.Equal(10000, frozenWeapon.SegmentMultipliersBasisPoints![0]);

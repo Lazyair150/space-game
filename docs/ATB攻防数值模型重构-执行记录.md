@@ -695,3 +695,18 @@
 - 已完成代码修改与新增回归测试的静态审查。
 - 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
 - 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。
+
+## 第四十四轮：冻结 UnitSeed 通道抗性配置，保持 Replay 初始快照一致
+
+- 从第四十三轮的 Profile 集合快照继续扩大到 UnitSeed 全部集合字段。`UnitSeed` 除武器配置与角色技能 ID 外，还携带 `ChannelResistanceBasisPoints`；此前 `KernelMatch.Create` 只在构造 UnitState 时复制该数组，却把原始 UnitSeed 记录保存在 `_initialUnits` 用于 Replay 导出。
+- 这形成真实的配置漂移：对局创建后外部修改原始抗性数组不会改变当前战斗 UnitState，但会改变 `ExportReplay().Units` 和重新计算的 ConfigurationDigest；同一场战斗的运行配置与 Replay 初始配置因此不再一致。
+- 修复 `KernelMatch.Create` 的 UnitSeed 冻结步骤：对 `ChannelResistanceBasisPoints` 也执行防御性复制并用只读包装保存。现在初始 UnitState 与 Replay 初始配置均从创建时快照派生。
+- 扩展 `Kernel_freezes_weapon_and_registered_skill_profile_collections_at_creation`：为 UnitSeed 提供外部抗性数组，创建后篡改首个通道抗性，验证战斗状态、Replay 导出以及重复导出的 ConfigurationDigest 均保持创建时值。
+- 本轮确认 BattlefieldLayout、PhaseGraphLayout 的列表成员也在构造时复制/只读化；未发现需要在本切片修改的别名问题。技能等级编译仍由 AuthoritySkillCatalog 从同一 SkillDefinition 的明确 PowerTier 和订单总 JAR 阈值生成；不改变等级解析、等级映射或伤害面板语义。
+- 未改变伤害结算、随机选择、事件/replay 编码、规则签名或 S/A/B/C/D/E 平衡系数。
+
+### 验证状态
+
+- 已完成 KernelMatch 输入冻结路径静态审查，并扩展 Kernel 回归测试。
+- 当前环境未提供可用 .NET SDK；未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI；不宣称测试通过。
+- 本轮提交后 HEAD：本文件所在提交（本轮唯一提交），以分支当前 HEAD 为准。

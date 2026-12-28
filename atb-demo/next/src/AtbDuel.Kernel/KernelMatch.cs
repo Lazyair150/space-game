@@ -109,6 +109,9 @@ internal sealed class KernelMatch
                 CharacterSkillIds = unit.CharacterSkillIds is null
                     ? null
                     : Array.AsReadOnly(unit.CharacterSkillIds.ToArray()),
+                ChannelResistanceBasisPoints = unit.ChannelResistanceBasisPoints is null
+                    ? null
+                    : Array.AsReadOnly(unit.ChannelResistanceBasisPoints.ToArray()),
             })
             .OrderBy(u => u.Id)
             .ToArray();
