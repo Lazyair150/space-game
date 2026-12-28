@@ -425,3 +425,18 @@
 - **回归测试：** 新增 `Armor_profile_registration_can_be_released_before_reusing_an_instance_identity`，验证注销后相同文本 ID 可绑定新的 Definition；新增 `Armor_profile_registration_cannot_be_released_while_the_individual_is_equipped`，防止 Authority 入口绕过 Host 装备检查。
 - **验证状态：** 已静态检查实时删除、两条转录删除路径和席位装备引用检查，并新增测试。当前环境没有可用 .NET SDK，未实际运行 `dotnet build` / `dotnet test`；未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮生产代码、测试与两份文档合并为一个提交。
+
+
+### 第六十轮：拒绝的阵容候选不得泄漏防具库存个体
+
+- **审查范围：** SetSlot 的 Host 应用流程、PrepareLoadout 的防具个体规范化、Authority 拒绝路径、库存持久化时机及候选 Profile 注册生命周期。
+- **发现问题：** Host 在调用 PreparationSession.SetSlot 前先执行 PrepareLoadout；后者会为缺少个体 ID 的防具创建库存个体并立即保存。若 Authority 随后因未知武器、重复角色、无效技能等原因拒绝，防具库存已经持久化，但没有被任何角色装配引用。另一个局部异常安全问题是 EnsureArmorInstances 在 PrepareLoadout 的 try/catch 之外执行；若处理多个防具时中途失败，之前已添加的个体不会回滚。
+- **修复：**
+  - PrepareLoadout 增加可选的延迟持久化模式，并将规范化与保存统一放入回滚保护范围；失败时恢复原始不可变 ArmorLibrary 快照。
+  - SetSlot 在创建角色或规范化装配前先验证修订号，避免过期命令先创建角色/防具再被 Authority 拒绝。
+  - Host 将防具规范化作为内存候选；仅在 Authority 接受 SetSlot 后，才由 SaveLoadout 持久化防具库存和装配关系。
+  - Authority 拒绝或接受前发生异常时，恢复原防具库存快照，并注销本次候选新建的 ArmorProfile 注册。
+- **回归测试：** 新增 Rejected_set_slot_does_not_persist_candidate_armor_individuals，提交一个包含有效防具模板但引用不存在武器模板的阵容候选，验证 Authority 拒绝后防具库存 ID 集合及重启后的持久化 ID 集合均保持不变。
+- **剩余边界：** 本轮解决的是 Authority 拒绝/候选构建失败导致的防具个体泄漏。SetSlot 接受后，技能库存保存与 SaveLoadout 仍是两个独立持久化调用；磁盘写入失败时 Authority 内存状态与跨库存文件提交的原子性仍需单独审查，本轮不将其描述为已解决。
+- **验证状态：** 已静态检查候选创建、Authority 拒绝、异常回滚和成功后保存顺序，并新增 Host HTTP 回归测试。当前环境没有可用 .NET SDK，未实际运行 dotnet build / dotnet test；未触发或等待 GitHub Actions / CI。
+- **提交：** 本轮 Host 生产代码、回归测试与两份审查文档合并为一个提交。

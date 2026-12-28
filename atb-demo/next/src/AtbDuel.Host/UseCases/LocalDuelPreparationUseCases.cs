@@ -103,6 +103,10 @@ internal static class LocalDuelPreparationUseCases
                 if (revision != preparation.Revision)
                     return reject(operation, PreparationRejectCode.StaleRevision);
 
+                // Reject stale commands before creating a character or normalizing equipment.
+                if (revision != preparation.Revision)
+                    return reject(operation, PreparationRejectCode.StaleRevision);
+
                 var selection = request.Selection;
                 PlayerOwnedCharacterProfile ownedCharacter;
                 if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
@@ -119,19 +123,53 @@ internal static class LocalDuelPreparationUseCases
                 if (!string.Equals(ownedCharacter.RoleId, selection.RoleId, StringComparison.Ordinal))
                     return reject(operation, PreparationRejectCode.CharacterRoleMismatch);
 
-                selection = characterCollection.PrepareLoadout(seat, selection);
-                foreach (var armorInstanceId in selection.ArmorInstanceIds ?? [])
+                // Armor normalization may create inventory individuals. Keep it staged in memory
+                // until Authority accepts SetSlot; rejected candidates must leave no inventory
+                // records or stale Authority profile registrations behind.
+                var previousArmorInventory = characterCollection.GetArmorInventory(seat);
+                selection = characterCollection.PrepareLoadout(seat, selection, persist: false);
+                var createdArmorIds = (selection.ArmorInstanceIds ?? [])
+                    .Where(id => !previousArmorInventory.Contains(new ArmorInstanceId(id)))
+                    .ToArray();
+                var authorityAccepted = false;
+                var candidateRolledBack = false;
+
+                void RollbackArmorCandidate()
                 {
-                    if (!characterCollection.GetArmorInventory(seat).TryGet(new ArmorInstanceId(armorInstanceId), out var armor))
-                        return reject(operation, PreparationRejectCode.UnknownArmor);
-                    preparation.RegisterArmorProfile(seat, armor.Id.Value, armor.Definition, armor.Profile);
+                    if (candidateRolledBack)
+                        return;
+                    foreach (var armorId in createdArmorIds)
+                        preparation.UnregisterArmorProfile(seat, armorId);
+                    characterCollection.RestoreArmorInventory(seat, previousArmorInventory);
+                    candidateRolledBack = true;
                 }
 
-                result = preparation.SetSlot(seat, revision, setSlot, selection);
-                if (result.Accepted)
+                try
                 {
-                    characterCollection.SaveSkillInventory(seat, preparation.GetSkillInventory(seat));
-                    characterCollection.SaveLoadout(seat, preparation.GetSelection(seat, setSlot));
+                    foreach (var armorInstanceId in selection.ArmorInstanceIds ?? [])
+                    {
+                        if (!characterCollection.GetArmorInventory(seat).TryGet(new ArmorInstanceId(armorInstanceId), out var armor))
+                            throw new InvalidOperationException($"Prepared armor '{armorInstanceId}' disappeared before Authority registration.");
+                        preparation.RegisterArmorProfile(seat, armor.Id.Value, armor.Definition, armor.Profile);
+                    }
+
+                    result = preparation.SetSlot(seat, revision, setSlot, selection);
+                    authorityAccepted = result.Accepted;
+                    if (result.Accepted)
+                    {
+                        characterCollection.SaveSkillInventory(seat, preparation.GetSkillInventory(seat));
+                        characterCollection.SaveLoadout(seat, preparation.GetSelection(seat, setSlot));
+                    }
+                    else
+                    {
+                        RollbackArmorCandidate();
+                    }
+                }
+                catch
+                {
+                    if (!authorityAccepted)
+                        RollbackArmorCandidate();
+                    throw;
                 }
                 break;
 

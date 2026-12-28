@@ -240,17 +240,41 @@ internal sealed partial class PlayerCharacterCollectionStore
                 (selection.ArmorInstanceIds ?? []).Contains(candidate.Value, StringComparer.Ordinal)),
             persist: Save);
 
-    public PreparationSlotSelection PrepareLoadout(PlayerSide owner, PreparationSlotSelection selection)
+    public PreparationSlotSelection PrepareLoadout(
+        PlayerSide owner,
+        PreparationSlotSelection selection,
+        bool persist = true)
     {
         if (_archivePreserved)
             throw new InvalidOperationException("The collection archive is preserved for recovery; loadout edits are disabled until it is repaired.");
         if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId) || !TryGet(owner, selection.CharacterInstanceId, out _))
             throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
+
         var previous = _armorInventory.Inventories[owner];
-        var normalized = EnsureArmorInstances(owner, selection.CharacterInstanceId, selection);
-        try { Save(); }
-        catch { _armorInventory.Inventories[owner] = previous; throw; }
-        return normalized;
+        try
+        {
+            var normalized = EnsureArmorInstances(owner, selection.CharacterInstanceId, selection);
+            if (persist)
+                Save();
+            return normalized;
+        }
+        catch
+        {
+            // EnsureArmorInstances can add several individuals before a later reference fails.
+            // Restore the exact immutable inventory snapshot on every failed preparation.
+            _armorInventory.Inventories[owner] = previous;
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Restores the immutable armor-inventory snapshot captured before an uncommitted
+    /// preparation candidate. The caller must hold the duel's aggregate lock.
+    /// </summary>
+    public void RestoreArmorInventory(PlayerSide owner, ArmorLibrary snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        _armorInventory.Inventories[owner] = snapshot;
     }
 
     public IReadOnlyList<HostOwnedWeaponDto> GetWeaponsFor(PlayerSide owner)

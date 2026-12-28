@@ -1399,6 +1399,60 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
+    public async Task Rejected_set_slot_does_not_persist_candidate_armor_individuals()
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), "atb-armor-candidate-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var originalArmorIds = new HashSet<string>(StringComparer.Ordinal);
+            using (var host = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: archivePath))
+            {
+                using var client = host.Client;
+                var initial = await GetAsync<HostStateDto>(client, "/api/state");
+                var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
+                var picks = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
+                var armorDefinition = catalog.Armors!.First();
+                originalArmorIds = initial.CharacterCollection!.Armors!
+                    .Select(armor => armor.InstanceId)
+                    .ToHashSet(StringComparer.Ordinal);
+
+                var rejected = await PostPreparationAsync(client, new
+                {
+                    operation = "SetSlot",
+                    revision = catalog.View.Revision,
+                    slotIndex = picks[0].SlotIndex,
+                    selection = new
+                    {
+                        characterInstanceId = picks[0].CharacterInstanceId,
+                        roleId = picks[0].RoleId,
+                        cell = picks[0].Cell,
+                        currentWeaponId = "missing-weapon-definition",
+                        reserveWeaponId = (string?)null,
+                        armorIds = new[] { armorDefinition.Id },
+                    },
+                });
+
+                Assert.False(rejected.Accepted);
+                Assert.Equal(PreparationRejectCode.UnknownWeapon, rejected.Reject);
+                Assert.Equal(originalArmorIds.OrderBy(id => id), rejected.State.CharacterCollection!.Armors!
+                    .Select(armor => armor.InstanceId).OrderBy(id => id));
+            }
+
+            // The rejected candidate must not have been written to the archive either.
+            using var restarted = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: archivePath);
+            var reloaded = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
+            Assert.Equal(originalArmorIds.OrderBy(id => id), reloaded.CharacterCollection!.Armors!
+                .Select(armor => armor.InstanceId).OrderBy(id => id));
+        }
+        finally
+        {
+            if (File.Exists(archivePath)) File.Delete(archivePath);
+        }
+    }
+
+    [Fact]
     public async Task Equipped_armor_individual_cannot_be_deleted()
     {
         var archivePath = Path.Combine(Path.GetTempPath(), "atb-armor-equipped-" + Guid.NewGuid().ToString("N") + ".json");
