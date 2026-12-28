@@ -19,7 +19,7 @@ public sealed partial class PreparationSession
     /// 它不包含部署信息（阵容槽位索引、战场位置）；部署属于
     /// 由 <see cref="_deployments"/> 单独持有的关系。
     /// </summary>
-    private sealed record Composition(
+    internal sealed record Composition(
         string CharacterInstanceId,
         string RoleId,
         string? CurrentWeaponId,
@@ -63,7 +63,7 @@ public sealed partial class PreparationSession
     private readonly SkillLibrary[] _skillInventories;
     private readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
     private readonly Dictionary<string, WeaponInstanceProfile>[] _weaponProfiles;
-    private sealed record ArmorProfileRegistration(ArmorDefinition Definition, ArmorInstanceProfile Profile);
+    internal sealed record ArmorProfileRegistration(ArmorDefinition Definition, ArmorInstanceProfile Profile);
     private readonly Dictionary<string, ArmorProfileRegistration>[] _armorProfiles;
     private readonly Dictionary<string, SkillDefinition> _skills;
     private readonly bool[] _locked = [false, false];
