@@ -177,12 +177,12 @@ internal sealed class TempoTickProgressPolicy : ITickProgressPolicy
                 continue;
             }
 
-            unit.Progress = Math.Min(unit.Progress + _progressPerTick, unit.TickTarget);
+            unit.Progress = (int)Math.Min((long)unit.Progress + _progressPerTick, unit.TickTarget);
         }
     }
 
     public int ProjectedReadyTick(TimingContext ctx, UnitState unit)
-        => (unit.TickTarget + _progressPerTick - 1) / _progressPerTick;
+        => (int)(((long)unit.TickTarget + _progressPerTick - 1) / _progressPerTick);
 
     public bool TryReschedule(TimingContext ctx, UnitState unit, int newTarget)
     {

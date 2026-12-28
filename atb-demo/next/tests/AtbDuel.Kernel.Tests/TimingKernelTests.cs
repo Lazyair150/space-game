@@ -102,6 +102,42 @@ public sealed class TimingKernelTests
     }
 
     [Fact]
+    public void Tempo_progress_clamps_with_wide_intermediate_before_integer_overflow()
+    {
+        var policies = new TimingPolicySet
+        {
+            Progress = new TempoTickProgressPolicy(int.MaxValue - 1, allowReschedule: false),
+            Outcome = new FixedOutcomePolicy(KernelOutcome.Ongoing),
+        };
+        var match = Started(1, policies, UnitSeed.Of(1, int.MaxValue));
+
+        Assert.Equal(2, match.ComputeHorizon());
+        Assert.True(match.AdvanceTick());
+        Assert.Equal(int.MaxValue - 1, match.State.Battle.Find(Id(1))!.Progress);
+        Assert.Null(match.State.Battle.PendingUnitId);
+
+        Assert.True(match.AdvanceTick());
+        Assert.Equal(int.MaxValue, match.State.Battle.Find(Id(1))!.Progress);
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+    }
+
+    [Fact]
+    public void Tempo_projected_ready_tick_does_not_overflow_at_maximum_target_and_rate()
+    {
+        var policies = new TimingPolicySet
+        {
+            Progress = new TempoTickProgressPolicy(int.MaxValue, allowReschedule: false),
+            Outcome = new FixedOutcomePolicy(KernelOutcome.Ongoing),
+        };
+        var match = Started(1, policies, UnitSeed.Of(1, int.MaxValue));
+
+        Assert.Equal(1, match.ComputeHorizon());
+        Assert.True(match.AdvanceTick());
+        Assert.Equal(int.MaxValue, match.State.Battle.Find(Id(1))!.Progress);
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+    }
+
+    [Fact]
     public void Round_start_locks_targets_and_resets_progress()
     {
         var match = KernelMatch.Create(1, [UnitSeed.Of(2, 5, 1), UnitSeed.Of(1, 3, 2)]);

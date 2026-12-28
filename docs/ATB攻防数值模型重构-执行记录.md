@@ -1060,3 +1060,12 @@
 - 新增 DamageSettlementTests 和 TimingKernelTests，覆盖以上边界，包括备用武器切换后风险。
 - 静态检查源码引用：DamagePacketComposer 对负攻击属性抛 ArgumentOutOfRangeException；TargetDefenseState 对护甲/抗性执行同一范围限制；StartRound 使用 BaseTick + WeaponTickModifier，因此预先验证当前和备用武器是必要的。
 - 当前环境无 .NET SDK，测试未实际运行；未等待 CI。
+
+
+## 第七十轮：ATB 高速进度与预计行动时间溢出修正
+
+- 起点 HEAD：`3404391707e88fbf77265bbbb591cc2fed89986e`。
+- 在 `TempoTickProgressPolicy.Advance` 中发现 int 中间加法可溢出，导致合法高速单位的 Progress 倒退；`ProjectedReadyTick` 的向上取整表达式也可溢出并返回错误 Horizon。
+- 两处中间算术改用 long，保持公开状态和策略接口仍使用 int。
+- 新增两个 TimingKernelTests：高速推进跨越 int 上限时正确钳制到 TickTarget；TickTarget 与 ProgressPerTick 同为 int.MaxValue 时 ComputeHorizon 返回 1。
+- 当前环境无 .NET SDK，测试未实际运行；未等待 CI。

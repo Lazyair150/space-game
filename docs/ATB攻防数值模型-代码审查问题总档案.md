@@ -626,3 +626,23 @@
 - 这些边界与 `TargetDefenseState` 的现有合法范围保持一致；合法负武器速度修正仍允许，只要求最终 TickTarget 为正。
 - 本轮没有改变伤害公式、抗性公式、行动排序或回合推进规则，只把原本会在战斗执行中失败的输入提前拒绝。
 - 测试已添加但未实际运行：当前环境无 .NET SDK；未等待 CI。
+
+
+## 16. ATB 高速进度与预计行动时间的整数溢出（2026-12-28）
+
+### 发现
+
+- `TempoTickProgressPolicy.Advance` 先用 int 计算 `Progress + ProgressPerTick`，再调用 `Math.Min`。当两者之和超过 int 上限时，中间结果先溢出为负数，`Math.Min` 无法挽救，单位进度会倒退，可能破坏行动顺序甚至令该单位无法就绪。
+- `ProjectedReadyTick` 用 int 计算向上取整表达式 `TickTarget + ProgressPerTick - 1`。当目标和进度倍率较大时同样溢出，ComputeHorizon 可能返回负数或错误的预计行动时间。
+- 这两个问题都能在合法正数参数下触发，不依赖非法单位配置。
+
+### 实施
+
+- 进度累加先提升到 long，再与 TickTarget 取最小值，最后安全转换回 int。
+- 预计行动时间的向上取整中间值改用 long，结果仍返回 int；正 TickTarget 和正 ProgressPerTick 下，最终商不会超过 int 上限。
+- 新增 TimingKernelTests：覆盖接近 int.MaxValue 的目标在第二次高速推进时不倒退，以及目标/倍率均为 int.MaxValue 时预计行动 Tick 为 1。
+
+### 验证与边界
+
+- 不改变速度倍率、行动目标、就绪判定或同 Tick 决胜规则，只修正中间算术的数值宽度。
+- 测试代码已添加，但当前环境无 .NET SDK，未实际运行 build/test；未等待 CI。
