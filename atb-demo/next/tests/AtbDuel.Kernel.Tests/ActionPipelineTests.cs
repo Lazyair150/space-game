@@ -713,6 +713,44 @@ public sealed class ActionPipelineTests
     }
 
     [Fact]
+    public void Fractional_damage_rounded_to_zero_remains_visible_in_preview_and_resolution()
+    {
+        var packet = new DamagePacket(
+            [new DamagePacketComponent(CombatChannel.Strike, CombatChannelRules.Scale * 49 / 100)],
+            healing: 0);
+        var registry = ActionRegistry.Default.With(new PacketSettlementAction(packet));
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 5, hp: 5),
+        ],
+            actions: registry);
+
+        var plan = Plan(new PlanStep("test.packet-settlement", Id(2)));
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        var predicted = Assert.Single(
+            preview.Steps[0].Effects.Where(effect => effect.Kind == PreviewEffectKind.Damage));
+        Assert.Equal(0, predicted.Value);
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        var target = match.State.Battle.Find(Id(2))!;
+        Assert.Equal(5, target.Hp);
+        Assert.False(target.Dead);
+
+        var damage = Assert.Single(match.Events.Select(entry => entry.Event).OfType<DamageDealt>());
+        Assert.Equal(0, damage.Amount);
+        Assert.Equal(5, damage.BeforeHp);
+        Assert.Equal(5, damage.AfterHp);
+        var outcome = Assert.Single(damage.Outcomes!);
+        Assert.Equal(CombatChannel.Strike, outcome.Channel);
+        Assert.Equal(CombatChannelRules.Scale * 49 / 100, outcome.OverflowFixed);
+        Assert.Equal(0, outcome.ArmorSpentFixed);
+        Assert.False(outcome.BrokeArmor);
+        Assert.DoesNotContain(match.Events, entry => entry.Event is UnitDied);
+    }
+
+    [Fact]
     public void Multi_channel_fractional_overflow_is_rounded_once_after_aggregation()
     {
         var packet = new DamagePacket(

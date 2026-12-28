@@ -180,6 +180,9 @@ public sealed class BattleSettlementTests
             [UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 5, hp: 5, dead: true)]));
         Assert.Throws<ArgumentException>(() => KernelMatch.Create(
             1,
+            [UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 5, hp: 0)]));
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
             [
                 UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
                 UnitSeed.Battle(1, KernelSide.Player1, 4, 1),

@@ -307,7 +307,9 @@ internal sealed class ActionContext
                     MarkDead(target);
                 }
 
-                if (hpLoss > 0 || physicalSpent > 0 || magicSpent > 0)
+                // Keep preview aligned with the resolution event contract: a non-empty damage packet
+                // remains observable even when fixed-point rounding produces zero HP loss.
+                if (hadDamageChannel || hpLoss > 0 || physicalSpent > 0 || magicSpent > 0)
                 {
                     RecordPreview(new PreviewEffect(PreviewEffectKind.Damage, target.Id, source.Id, beforeHp - afterHp));
                 }
