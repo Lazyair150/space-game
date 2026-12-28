@@ -767,3 +767,13 @@
 - PhaseGraphDefinition 的节点/转换是仅含标量的 record，外层列表只读；TempoDefinition、VisibilityDefinition、RuleSetDefinition 及胜利/结算/移动/徒手子定义均为构造后只读标量属性，本轮未发现可变集合别名。
 - 遗留注意：BattlefieldDefinition 的自定义距离委托可能捕获外部可变状态；本轮保留该显式行为扩展点，后续需明确纯函数契约或物化距离表。
 - 测试尚未实际运行；当前环境没有 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。
+
+
+## 第五十轮：物化战场距离矩阵并将其完整纳入签名
+
+- 继续处理第四十九轮遗留的自定义距离委托稳定性问题，追踪 BattlefieldDefinition -> BattlefieldCompiler -> BattlefieldLayout 的完整路径。
+- 发现闭包状态可在创建后改变 BattlefieldDefinition 的距离结果；Authority 编译器通过委托转接该查询；Kernel BattlefieldLayout 虽在构造时生成 Signature，但运行时距离与 TraceLine 仍调用原委托，导致回放配置签名与实际战斗距离规则可能分离。
+- 同时发现旧 Kernel 签名只记录按位置 ID 排序后的一半方向距离，未覆盖反向距离及同位置查询。
+- BattlefieldDefinition 与 BattlefieldLayout 均改为构造时物化全部有序位置对（包含自身）的距离矩阵。概念查询、Kernel Distance、TraceLine 和 Signature 统一读取矩阵。Kernel 签名现在记录全部有序距离；保留既有方向性，不额外强制距离对称或非负。
+- 新增 Battlefield_definition_materializes_distance_operator_results_at_creation、Battlefield_definition_preserves_directional_distance_values、Distance_operator_is_frozen_and_signature_covers_every_direction 三项回归测试。
+- 测试尚未实际运行；当前环境没有 .NET SDK，未执行 dotnet build / dotnet test。未触发或等待 GitHub Actions / CI。

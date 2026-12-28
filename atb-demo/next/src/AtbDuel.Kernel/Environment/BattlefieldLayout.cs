@@ -23,7 +23,7 @@ internal sealed class BattlefieldLayout
     private readonly Dictionary<int, BattlefieldPosition> _byCell;
     private readonly Dictionary<KernelSide, IReadOnlyList<BattlefieldPosition>> _home;
     private readonly Dictionary<KernelSide, Dictionary<int, BattlefieldPosition>> _homeByCell;
-    private readonly Func<BattlefieldPosition, BattlefieldPosition, int> _distance;
+    private readonly Dictionary<(string From, string To), int> _distances;
 
     public BattlefieldLayout(
         string id,
@@ -104,7 +104,16 @@ internal sealed class BattlefieldLayout
 
         Id = id;
         Positions = Array.AsReadOnly(copied.ToArray());
-        _distance = distance ?? ((from, to) => Math.Abs(from.Cell - to.Cell));
+        var distanceEvaluator = distance ?? ((from, to) => Math.Abs(from.Cell - to.Cell));
+        _distances = new Dictionary<(string From, string To), int>();
+        foreach (var from in copied)
+        {
+            foreach (var to in copied)
+            {
+                _distances.Add((from.Id, to.Id), distanceEvaluator(from, to));
+            }
+        }
+
         Signature = BuildSignature();
     }
 
@@ -141,7 +150,7 @@ internal sealed class BattlefieldLayout
 
     public bool HasAdjacentPositions(BattlefieldPosition position) => position.AdjacentPositionIds.Count > 0;
 
-    public int Distance(BattlefieldPosition from, BattlefieldPosition to) => _distance(from, to);
+    public int Distance(BattlefieldPosition from, BattlefieldPosition to) => _distances[(from.Id, to.Id)];
 
     public int Distance(string fromPositionId, string toPositionId)
     {
@@ -149,7 +158,7 @@ internal sealed class BattlefieldLayout
             ?? throw new ArgumentException($"Unknown battlefield position '{fromPositionId}'.", nameof(fromPositionId));
         var to = FindPosition(toPositionId)
             ?? throw new ArgumentException($"Unknown battlefield position '{toPositionId}'.", nameof(toPositionId));
-        return _distance(from, to);
+        return _distances[(from.Id, to.Id)];
     }
 
     /// <summary>
@@ -170,7 +179,7 @@ internal sealed class BattlefieldLayout
         var toward = FindPosition(towardPositionId)
             ?? throw new ArgumentException($"Unknown battlefield position '{towardPositionId}'.", nameof(towardPositionId));
         var direction = Math.Sign(toward.Cell - from.Cell);
-        if (direction == 0 || _distance(from, toward) > maxDistance)
+        if (direction == 0 || _distances[(from.Id, toward.Id)] > maxDistance)
             return [];
 
         return Positions
@@ -178,7 +187,7 @@ internal sealed class BattlefieldLayout
                 direction > 0
                     ? position.Cell > from.Cell && position.Cell <= toward.Cell
                     : position.Cell < from.Cell && position.Cell >= toward.Cell)
-            .Where(position => _distance(from, position) <= maxDistance)
+            .Where(position => _distances[(from.Id, position.Id)] <= maxDistance)
             .OrderBy(position => direction * position.Cell)
             .ToArray();
     }
@@ -248,12 +257,12 @@ internal sealed class BattlefieldLayout
 
         builder.Append("|distance:");
         var ordered = Positions.OrderBy(p => p.Id, StringComparer.Ordinal).ToArray();
-        for (var i = 0; i < ordered.Length; i++)
+        foreach (var from in ordered)
         {
-            for (var j = i + 1; j < ordered.Length; j++)
+            foreach (var to in ordered)
             {
-                builder.Append(ordered[i].Id).Append('>').Append(ordered[j].Id).Append('=')
-                    .Append(_distance(ordered[i], ordered[j]).ToString(CultureInfo.InvariantCulture)).Append(';');
+                builder.Append(from.Id).Append('>').Append(to.Id).Append('=')
+                    .Append(_distances[(from.Id, to.Id)].ToString(CultureInfo.InvariantCulture)).Append(';');
             }
         }
 

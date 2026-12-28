@@ -177,4 +177,45 @@ public sealed class BattlefieldConceptTests
             ((IList<string>)field.HomeOrder[BattlefieldSide.Player0])[0] = "B1");
     }
 
+    [Fact]
+    public void Battlefield_definition_materializes_distance_operator_results_at_creation()
+    {
+        var currentDistance = 4;
+        var field = new BattlefieldDefinition(
+            "distance-snapshot",
+            [
+                new BattlefieldPositionDefinition("A", BattlefieldSide.Player0, 1, 1, []),
+                new BattlefieldPositionDefinition("B", BattlefieldSide.Player1, 1, 2, []),
+            ],
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = ["A"],
+                [BattlefieldSide.Player1] = ["B"],
+            },
+            (_, _) => currentDistance);
+
+        Assert.Equal(4, field.DistanceBetween("A", "B"));
+        currentDistance = 9;
+        Assert.Equal(4, field.DistanceBetween("A", "B"));
+    }
+
+    [Fact]
+    public void Battlefield_definition_preserves_directional_distance_values()
+    {
+        var field = new BattlefieldDefinition(
+            "directional-distance",
+            [
+                new BattlefieldPositionDefinition("A", BattlefieldSide.Player0, 1, 1, []),
+                new BattlefieldPositionDefinition("B", BattlefieldSide.Player1, 1, 2, []),
+            ],
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = ["A"],
+                [BattlefieldSide.Player1] = ["B"],
+            },
+            (from, to) => from.Id == "A" && to.Id == "B" ? 3 : 7);
+
+        Assert.Equal(3, field.DistanceBetween("A", "B"));
+        Assert.Equal(7, field.DistanceBetween("B", "A"));
+    }
 }

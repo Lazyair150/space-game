@@ -269,7 +269,7 @@
 | 类别默认连招 | 继承数量不匹配/序列化歧义 | 已修复并有测试 | 编译后快照 |
 | 等级映射 | 系数重复与等级元数据丢失 | 结构已实现 | 等级实际平衡值待用户提供 |
 | 数值边界 | 溢出、逐通道舍入偏差 | 已加固并有测试 | 失败原子性 |
-| 配置不可变性 | IReadOnlyList 底层可变、内容包/战场/准备协议输入别名 | 多个边界已冻结；内容包、战场拓扑、准备协议均在构造/会话边界冻结 | 距离委托闭包的稳定性契约 |
+| 配置不可变性 | IReadOnlyList 底层可变、内容包/战场/准备协议别名、距离委托闭包漂移 | 内容包、战场拓扑、准备协议、距离矩阵均在构造/会话边界冻结 | 距离矩阵 O(n²) 的规模边界 |
 
 ---
 
@@ -286,3 +286,15 @@
 - **验证状态：** 已静态核对构造、索引、查询、签名与回归测试代码；当前环境无 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
 - **提交：** 本轮代码、测试和档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
 - **遗留风险：** `BattlefieldDefinition` 接受调用方提供的距离委托；若该委托捕获外部可变状态，其计算结果仍可能随闭包状态变化。委托属于显式行为扩展点，不能通过普通集合快照复制其闭包；后续需明确要求该委托纯函数/稳定行为，或在构造时物化距离表。其余本轮检查的阶段图、节奏、可见性和规则定义未发现集合别名问题。
+
+
+### 第五十轮：物化战场距离矩阵并将其完整纳入签名
+
+- **审查范围：** `BattlefieldDefinition` 自定义距离委托、Authority 的 `BattlefieldCompiler` 适配，以及 Kernel `BattlefieldLayout` 的距离查询、TraceLine 和 Replay 配置签名。
+- **发现：** 战场概念将调用方距离委托直接保存，闭包捕获的外部可变状态可在会话创建后改变距离。Authority 编译器又以闭包委托将概念距离查询传给 Kernel。Kernel 构造时仅在 `BuildSignature` 中计算一次距离摘要，但运行时 `Distance` / `TraceLine` 仍调用委托；这会造成 Replay 配置签名不变、实际攻击距离规则却已变化。另发现 Kernel 旧签名只记录按 ID 排序后 `i<j` 的单向距离，未覆盖反向距离，也未覆盖同位置查询值。
+- **根因：** 将可执行委托当作稳定配置保存；签名与实际查询没有共同读取同一份不可变数据，且摘要只记录距离关系的一半。
+- **修复：** `BattlefieldDefinition` 与 Kernel `BattlefieldLayout` 均在构造时对所有有序位置对（包含同位置）调用一次距离策略，将结果存入以 (fromId,toId) 为键的距离矩阵。之后所有距离查询、`TraceLine` 和 Kernel `Signature` 都读取矩阵，不再在对局生命周期内执行原始委托。Kernel 签名现记录全部有序距离，保留距离函数原有方向性，不擅自强制对称或非负；Authority 编译适配自然读取概念层冻结结果。
+- **回归测试：** `Battlefield_definition_materializes_distance_operator_results_at_creation` 验证修改闭包外部变量不会改变已创建概念的距离；`Battlefield_definition_preserves_directional_distance_values` 验证正反方向距离均被保留。`Distance_operator_is_frozen_and_signature_covers_every_direction` 验证 Kernel 距离结果不会漂移，且只修改反向距离就会改变配置签名。
+- **验证状态：** 已静态检查概念构造、Authority 编译适配、Kernel 距离查询、TraceLine 和 BuildSignature 全部改为读取冻结矩阵；当前环境无 .NET SDK，未实际运行 `dotnet build` / `dotnet test`。未触发或等待 GitHub Actions / CI。
+- **提交：** 本轮代码、测试和档案更新合并为一个提交；以分支本轮提交 HEAD 为准。
+- **遗留风险：** 距离委托只在创建时执行一次，但其本身若依赖非确定性外部输入，构造结果仍可能因创建时环境而异；该差异现在会被 Kernel 完整距离签名捕获。距离矩阵占用 O(n²) 内存，适用于当前小规模战场位置模型；若未来战场规模显著扩大，应另行评估稀疏距离模型，但不能恢复运行时可变委托。

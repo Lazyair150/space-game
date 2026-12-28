@@ -31,7 +31,7 @@ public sealed class BattlefieldDefinition
     private readonly Dictionary<int, BattlefieldPositionDefinition> _byCell;
     private readonly Dictionary<BattlefieldSide, IReadOnlyList<BattlefieldPositionDefinition>> _home;
     private readonly Dictionary<BattlefieldSide, Dictionary<int, BattlefieldPositionDefinition>> _homeByCell;
-    private readonly Func<BattlefieldPositionDefinition, BattlefieldPositionDefinition, int> _distance;
+    private readonly Dictionary<(string From, string To), int> _distances;
 
     [JsonConstructor]
     private BattlefieldDefinition(
@@ -132,7 +132,15 @@ public sealed class BattlefieldDefinition
                 [BattlefieldSide.Player0] = Array.AsReadOnly(_home[BattlefieldSide.Player0].Select(position => position.Id).ToArray()),
                 [BattlefieldSide.Player1] = Array.AsReadOnly(_home[BattlefieldSide.Player1].Select(position => position.Id).ToArray()),
             });
-        _distance = distance ?? ((from, to) => Math.Abs(from.Cell - to.Cell));
+        var distanceEvaluator = distance ?? ((from, to) => Math.Abs(from.Cell - to.Cell));
+        _distances = new Dictionary<(string From, string To), int>();
+        foreach (var from in copied)
+        {
+            foreach (var to in copied)
+            {
+                _distances.Add((from.Id, to.Id), distanceEvaluator(from, to));
+            }
+        }
     }
 
     public string Id { get; }
@@ -183,7 +191,7 @@ public sealed class BattlefieldDefinition
             ?? throw new ArgumentException($"Unknown battlefield position '{fromPositionId}'.", nameof(fromPositionId));
         var to = FindPosition(toPositionId)
             ?? throw new ArgumentException($"Unknown battlefield position '{toPositionId}'.", nameof(toPositionId));
-        return _distance(from, to);
+        return _distances[(from.Id, to.Id)];
     }
 
     /// <summary>默认对称直线战场：每方 N 个席位，同侧相邻节点彼此邻接。</summary>

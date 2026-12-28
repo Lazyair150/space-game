@@ -251,4 +251,45 @@ public sealed class EnvironmentBattlefieldTests
         var front = match.PreviewPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(2))]));
         Assert.True(front.Accepted);
     }
+    [Fact]
+    public void Distance_operator_is_frozen_and_signature_covers_every_direction()
+    {
+        var currentDistance = 10;
+        var layout = DuelLayout((_, _) => currentDistance);
+        var signature = layout.Signature;
+
+        currentDistance = 1;
+
+        Assert.Equal(10, layout.Distance("L", "R"));
+        Assert.Equal(signature, layout.Signature);
+
+        var forward = new BattlefieldLayout(
+            "directional-signature",
+            [
+                new BattlefieldPosition("L", KernelSide.Player0, 1, 10, []),
+                new BattlefieldPosition("R", KernelSide.Player1, 1, 20, []),
+            ],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["L"],
+                [KernelSide.Player1] = ["R"],
+            },
+            (from, to) => from.Id == "L" && to.Id == "R" ? 3 : 7);
+        var reverseChanged = new BattlefieldLayout(
+            "directional-signature",
+            [
+                new BattlefieldPosition("L", KernelSide.Player0, 1, 10, []),
+                new BattlefieldPosition("R", KernelSide.Player1, 1, 20, []),
+            ],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["L"],
+                [KernelSide.Player1] = ["R"],
+            },
+            (from, to) => from.Id == "L" && to.Id == "R" ? 3 : 8);
+
+        Assert.Equal(3, forward.Distance("L", "R"));
+        Assert.Equal(7, forward.Distance("R", "L"));
+        Assert.NotEqual(forward.Signature, reverseChanged.Signature);
+    }
 }
