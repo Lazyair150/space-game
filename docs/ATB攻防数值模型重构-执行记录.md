@@ -1049,3 +1049,14 @@
 - 新增后端工厂故障注入测试：初始 fixture 成功，Reset 候选创建失败，断言前后 HostState JSON 完全一致。
 - 静态检查确认 AuthoritySession.Create 对六个 Fixture Unit 各创建一个 CharacterDomain，故障工厂在前六次委托真实 V3 后端，第七次在 Reset 候选构建时抛错。
 - 当前环境无 .NET SDK，测试未实际运行；未等待 CI。提交前将回读源码和文档并检查 diff。
+
+
+## 第六十九轮：Kernel 战斗单位数值入口校验
+
+- 起点 HEAD：`d2004e02d7b6f76d8df784ff690b64246b5d4f95`。
+- 确认 `TargetDefenseState` 将护甲限制在 0..1,000,000、抗性限制在 1..1,000,000，但 `KernelMatch.Create` 原先允许更大的值进入对局；首次结算伤害时才抛异常，属于实际战斗执行故障。
+- 同时确认负攻击属性会在实际 ComposeAttack 才被拒绝；非正/溢出的 BaseTick + WeaponTickModifier 可形成异常行动时机，备用武器也可能在切换后的新回合触发该问题。
+- Kernel 创建入口现拒绝超范围护甲/抗性和负攻击属性；BaseTick 必须为正，当前/备用武器的有效 TickTarget 使用 checked 加法并要求为正；初始化 UnitState 使用已验证的 tickTarget。
+- 新增 DamageSettlementTests 和 TimingKernelTests，覆盖以上边界，包括备用武器切换后风险。
+- 静态检查源码引用：DamagePacketComposer 对负攻击属性抛 ArgumentOutOfRangeException；TargetDefenseState 对护甲/抗性执行同一范围限制；StartRound 使用 BaseTick + WeaponTickModifier，因此预先验证当前和备用武器是必要的。
+- 当前环境无 .NET SDK，测试未实际运行；未等待 CI。

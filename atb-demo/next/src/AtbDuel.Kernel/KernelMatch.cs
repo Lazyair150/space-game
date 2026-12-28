@@ -149,17 +149,44 @@ internal sealed class KernelMatch
                 throw new ArgumentException($"Dead flag must match HP == 0 for unit {seedUnit.Id}", nameof(units));
             }
 
-            if (seedUnit.PhysicalArmor < 0 || seedUnit.MagicArmor < 0)
+            if (seedUnit.PhysicalArmor is < 0 or > 1_000_000
+                || seedUnit.MagicArmor is < 0 or > 1_000_000)
             {
-                throw new ArgumentException($"Negative armor for unit {seedUnit.Id}", nameof(units));
+                throw new ArgumentException(
+                    $"Armor for unit {seedUnit.Id} must be within 0..1,000,000.",
+                    nameof(units));
             }
 
             if (seedUnit.ChannelResistanceBasisPoints is { } resistances
-                && (resistances.Count != CombatChannelRules.ChannelCount || resistances.Any(value => value <= 0)))
+                && (resistances.Count != CombatChannelRules.ChannelCount
+                    || resistances.Any(value => value is < 1 or > 1_000_000)))
             {
                 throw new ArgumentException(
-                    $"Channel resistance list for unit {seedUnit.Id} must contain {CombatChannelRules.ChannelCount} positive basis-point values.",
+                    $"Channel resistance list for unit {seedUnit.Id} must contain {CombatChannelRules.ChannelCount} values in 1..1,000,000 basis points.",
                     nameof(units));
+            }
+
+            if (seedUnit.PhysicalAttack < 0 || seedUnit.MagicAttack < 0)
+            {
+                throw new ArgumentException(
+                    $"Attack attributes for unit {seedUnit.Id} cannot be negative.",
+                    nameof(units));
+            }
+
+            if (seedUnit.BaseTick <= 0)
+            {
+                throw new ArgumentException(
+                    $"Base tick for unit {seedUnit.Id} must be positive.",
+                    nameof(units));
+            }
+
+            var effectiveModifier = seedUnit.CurrentWeapon?.TickModifier ?? seedUnit.WeaponTickModifier;
+            var tickTarget = ValidateTickTarget(seedUnit.BaseTick, effectiveModifier, seedUnit.Id, "current");
+            if (seedUnit.ReserveWeapon is { } reserveWeapon)
+            {
+                // A reserve weapon can become current after prep.switch; validate its next-round
+                // target now so an otherwise legal switch cannot poison the following round.
+                _ = ValidateTickTarget(seedUnit.BaseTick, reserveWeapon.TickModifier, seedUnit.Id, "reserve");
             }
 
             var current = seedUnit.CurrentWeapon is null
@@ -178,7 +205,6 @@ internal sealed class KernelMatch
                     Profile = seedUnit.ReserveWeapon,
                     Revealed = visibilityLayout.InitiallyRevealed(2),
                 };
-            var effectiveModifier = current?.Profile.TickModifier ?? seedUnit.WeaponTickModifier;
             var unitState = new UnitState
             {
                 Id = seedUnit.Id,
@@ -197,7 +223,7 @@ internal sealed class KernelMatch
                 MagicAttack = seedUnit.MagicAttack,
                 BaseTick = seedUnit.BaseTick,
                 WeaponTickModifier = effectiveModifier,
-                TickTarget = seedUnit.BaseTick + effectiveModifier,
+                TickTarget = tickTarget,
                 Current = current,
                 Reserve = reserve,
                 CharacterSkillIds = seedUnit.CharacterSkillIds?.ToArray(),
@@ -989,6 +1015,31 @@ internal sealed class KernelMatch
                 StateFactVisibility.OwnerPrivate,
                 OrderId: pending.OrderId), facts);
         }
+    }
+
+    private static int ValidateTickTarget(int baseTick, int modifier, UnitId unitId, string weaponSlot)
+    {
+        int target;
+        try
+        {
+            target = checked(baseTick + modifier);
+        }
+        catch (OverflowException exception)
+        {
+            throw new ArgumentException(
+                $"The {weaponSlot} weapon tick target for unit {unitId} is outside the supported integer range.",
+                "units",
+                exception);
+        }
+
+        if (target <= 0)
+        {
+            throw new ArgumentException(
+                $"The {weaponSlot} weapon tick target for unit {unitId} must be positive.",
+                "units");
+        }
+
+        return target;
     }
 
     private static KernelCommandRecord CloneCommand(KernelCommandRecord command) => command with

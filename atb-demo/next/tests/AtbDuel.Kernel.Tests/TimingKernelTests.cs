@@ -79,6 +79,29 @@ public sealed class TimingKernelTests
     }
 
     [Fact]
+    public void Kernel_match_rejects_nonpositive_or_overflowing_initial_tick_targets()
+    {
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(1, KernelSide.Player0, 3, baseTick: 0)]));
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(
+                1, KernelSide.Player0, 3, baseTick: 1,
+                currentWeapon: new WeaponProfile("too-fast", "blade", -1, TargetMode.Single, 1, 1, 1))]));
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(
+                1, KernelSide.Player0, 3, baseTick: int.MaxValue,
+                currentWeapon: new WeaponProfile("overflow", "blade", 1, TargetMode.Single, 1, 1, 1))]));
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(
+                1, KernelSide.Player0, 3, baseTick: 1,
+                reserveWeapon: new WeaponProfile("reserve-too-fast", "blade", -1, TargetMode.Single, 1, 1, 1))]));
+    }
+
+    [Fact]
     public void Round_start_locks_targets_and_resets_progress()
     {
         var match = KernelMatch.Create(1, [UnitSeed.Of(2, 5, 1), UnitSeed.Of(1, 3, 2)]);

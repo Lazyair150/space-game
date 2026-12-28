@@ -649,3 +649,25 @@ LocalDuelService 从 1143 行收敛至约 679 行，删除了约 25 KB 的重复
 - 静态核对候选构造路径不创建新的 PlayerCharacterCollectionStore、不触碰活动 Transcript；Reset 的所有可能抛错的构建和 Snapshot 工作均位于活动字段替换之前。
 - 测试代码已添加，但当前执行环境无 .NET SDK，未实际运行 build/test；未等待 CI。
 - 本切片不引入独立 SessionCoordinator，也不改变 Reset 默认 seed、fixture/non-fixture 的库存保留语义。
+
+
+## 15. 战斗核心输入边界：单位防御、攻击属性与行动时间目标（2026-12-28）
+
+### 发现
+
+- `KernelMatch.Create` 原先只拒绝负护甲、非正抗性，没有复用 `TargetDefenseState` 的上限约束。超过 1,000,000 的护甲或抗性可进入有效对局，但第一次命中目标时会在构造防御快照处抛出异常，导致战斗命令无法完成。
+- 单位负物攻/法攻可以通过对局初始化，直到对应武器实际组成伤害包才抛出异常。
+- BaseTick、当前武器速度修正没有统一检查；非正或溢出的有效 TickTarget 可进入对局。备用武器在 `prep.switch` 后会影响下一轮 TickTarget，因此也必须在初始化时验证。
+
+### 实施
+
+- Kernel 对局入口统一拒绝护甲超出 0..1,000,000、通道抗性超出 1..1,000,000、负物攻/法攻。
+- BaseTick 必须为正；当前武器（或无武器时的种子修正）与备用武器各自的 BaseTick + TickModifier 使用 checked 运算，且结果必须为正。
+- 初始化后的 UnitState.TickTarget 复用已验证结果，避免重复执行未检查的整数加法。
+- 新增 Kernel 测试覆盖超上限护甲/抗性、负攻击属性、非正 BaseTick、非正当前武器速度目标、加法溢出及非法备用武器速度目标。
+
+### 验证与边界
+
+- 这些边界与 `TargetDefenseState` 的现有合法范围保持一致；合法负武器速度修正仍允许，只要求最终 TickTarget 为正。
+- 本轮没有改变伤害公式、抗性公式、行动排序或回合推进规则，只把原本会在战斗执行中失败的输入提前拒绝。
+- 测试已添加但未实际运行：当前环境无 .NET SDK；未等待 CI。

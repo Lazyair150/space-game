@@ -320,6 +320,32 @@ public sealed class DamageSettlementTests
             defense);
 
     [Fact]
+    public void Kernel_match_rejects_combatant_defense_and_attack_values_that_damage_resolution_cannot_accept()
+    {
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(1, KernelSide.Player0, 3, 1, physicalArmor: 1_000_001)]));
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(1, KernelSide.Player0, 3, 1, magicArmor: 1_000_001)]));
+
+        var excessiveResistance = Enumerable.Repeat(CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray();
+        excessiveResistance[(int)CombatChannel.Fire] = 1_000_001;
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(
+                1, KernelSide.Player0, 3, 1,
+                channelResistanceBasisPoints: excessiveResistance)]));
+
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(1, KernelSide.Player0, 3, 1, physicalAttack: -1)]));
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            1,
+            [UnitSeed.Battle(1, KernelSide.Player0, 3, 1, magicAttack: -1)]));
+    }
+
+    [Fact]
     public void Damage_packets_and_defense_snapshots_copy_and_protect_their_input_collections()
     {
         var sourceComponents = new List<DamagePacketComponent>
