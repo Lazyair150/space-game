@@ -16,14 +16,17 @@ public sealed class PreparationSessionTests
         var selection = ChooseRoster(pack, PlayerSide.Player0)[0];
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection).Accepted);
 
+        var saved = session.GetSelection(PlayerSide.Player0, 0);
         var snapshot = session.GetSelectionSnapshot(PlayerSide.Player0, 0);
         var restored = snapshot.ToSelection();
 
-        Assert.Equal(selection.RoleId, restored.RoleId);
-        Assert.Equal(selection.CharacterInstanceId, restored.CharacterInstanceId);
-        Assert.Equal(selection.CurrentWeaponInstanceId, restored.CurrentWeaponInstanceId);
-        Assert.Equal(selection.CharacterSkillInstanceIds, restored.CharacterSkillInstanceIds);
-        Assert.Equal(selection.ArmorInstanceIds, restored.ArmorInstanceIds);
+        Assert.Equal(saved.RoleId, restored.RoleId);
+        Assert.Equal(saved.CharacterInstanceId, restored.CharacterInstanceId);
+        Assert.Equal(saved.CurrentWeaponId, restored.CurrentWeaponId);
+        Assert.Equal(saved.CurrentWeaponInstanceId, restored.CurrentWeaponInstanceId);
+        Assert.Equal(saved.CharacterSkillInstanceIds, restored.CharacterSkillInstanceIds);
+        Assert.Equal(saved.ArmorInstanceIds, restored.ArmorInstanceIds);
+        Assert.NotNull(restored.CurrentWeaponInstanceId);
     }
 
     [Fact]
@@ -322,6 +325,50 @@ public sealed class PreparationSessionTests
             PlayerSide.Player0, session.Revision, skill.Id.Value,
             [new SkillOrderInstance("other-liquid", [new OrderRequirement(Wood, otherLiquid, 1)])]);
         Assert.True(mismatchedButWellFormed.Accepted, "Liquid compatibility is evaluated when executing, not when saving.");
+    }
+
+    [Fact]
+    public void Changing_order_requirement_liquid_to_an_unused_combination_is_accepted_and_duplicates_have_a_specific_reject()
+    {
+        var session = AuthorityFixtures.CreatePreparation(Pack.Value, 31UL);
+        var skill = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.DefinitionId == "sk_bow");
+        var requirements = new[]
+        {
+            new OrderRequirement(Wood, LiquidKind.Yin, 1),
+            new OrderRequirement(Wood, LiquidKind.Yang, 1),
+            new OrderRequirement(Wood, LiquidKind.Empty, 2),
+        };
+        var initial = session.ConfigureSkillOrders(
+            PlayerSide.Player0, session.Revision, skill.Id.Value,
+            [new SkillOrderInstance("order-liquid", requirements)]);
+        Assert.True(initial.Accepted, initial.Reject.ToString());
+
+        // 木阴 → 木空 collides with the existing 木空 entry; the caller must be told
+        // which invariant failed rather than receiving the generic InvalidLoadout.
+        var duplicate = session.ConfigureSkillOrders(
+            PlayerSide.Player0, session.Revision, skill.Id.Value,
+            [new SkillOrderInstance("order-liquid",
+            [
+                requirements[0] with { Liquid = LiquidKind.Empty },
+                requirements[1],
+                requirements[2],
+            ])]);
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(PreparationRejectCode.DuplicateOrderRequirement, duplicate.Reject);
+
+        // Changing 木阳 → 木空 after removing the existing 木空 entry is legal.
+        var changed = session.ConfigureSkillOrders(
+            PlayerSide.Player0, session.Revision, skill.Id.Value,
+            [new SkillOrderInstance("order-liquid",
+            [
+                requirements[0] with { Liquid = LiquidKind.Empty },
+                requirements[1],
+            ])]);
+        Assert.True(changed.Accepted, changed.Reject.ToString());
+        var view = session.GetCurrentView().SkillInventory!.Instances
+            .Single(item => item.InstanceId == skill.Id.Value).Orders.Single();
+        Assert.Equal(2, view.Requirements.Count);
+        Assert.Contains(view.Requirements, item => item.Shape == Wood && item.Liquid == LiquidKind.Empty);
     }
 
     [Fact]
@@ -1556,7 +1603,8 @@ public sealed class PreparationSessionTests
                 weapon.Id,
                 null,
                 CharacterInstanceId: "character-content-snapshot",
-                CurrentWeaponInstanceId: "weapon-content-snapshot"));
+                CurrentWeaponInstanceId: "weapon-content-snapshot",
+                ArmorIds: []));
         Assert.True(saved.Accepted, saved.Reject.ToString());
 
         var preview = Assert.IsType<PreparationEffectiveAttributesView>(

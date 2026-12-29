@@ -58,6 +58,23 @@ public sealed class HostHttpTests
         {
             Assert.Equal(HttpStatusCode.OK, script.StatusCode);
             var js = await script.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            // 前端已拆分为原生 ES 模块：装配与交互断言必须覆盖入口脚本和所有模块。
+            foreach (var modulePath in new[]
+            {
+                "/js/core/app-store.js", "/js/core/combat-semantics.js", "/js/core/dom.js",
+                "/js/core/format.js", "/js/core/host-api.js",
+                "/js/features/application-shell.js", "/js/features/battle-commands.js",
+                "/js/features/battle-composer.js", "/js/features/battle.js",
+                "/js/features/character-collection.js", "/js/features/domain.js",
+                "/js/features/preparation-commands.js", "/js/features/preparation-editor.js",
+                "/js/features/preparation.js", "/js/features/replay.js",
+                "/js/features/session-commands.js", "/js/features/session-meta.js",
+            })
+            {
+                using var module = await client.GetAsync(modulePath, TestContext.Current.CancellationToken);
+                Assert.Equal(HttpStatusCode.OK, module.StatusCode);
+                js += "\n" + await module.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            }
             Assert.Contains("SubmitPlan", js, StringComparison.Ordinal);
             Assert.Contains("AppendStep", js, StringComparison.Ordinal);
             Assert.Contains("availableActions", js, StringComparison.Ordinal);
@@ -122,7 +139,7 @@ public sealed class HostHttpTests
         Assert.Equal("2.12.0", meta.Content.ContentVersion);
         Assert.Contains(meta.Content.ContentVersion, meta.Note, StringComparison.Ordinal);
         Assert.Equal("base", meta.Content.PackId);
-        Assert.Equal("2.12.1", meta.Content.Version);
+        Assert.Equal("2.13.0", meta.Content.Version);
         Assert.Equal(11, meta.Content.RoleCount);
         Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);

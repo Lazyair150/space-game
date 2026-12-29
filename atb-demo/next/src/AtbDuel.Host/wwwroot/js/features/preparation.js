@@ -1,4 +1,5 @@
-import { describeSkillTier, describeWeaponSemantics } from "../core/combat-semantics.js";
+import { describeSkillTier, describeWeaponSemantics, patternAffectedLabel } from "../core/combat-semantics.js";
+import { el, button } from "../core/dom.js";
 export function prepShapeId(value) {
   if (value == null) return "";
   return typeof value === "string" ? value : value.value ?? "";
@@ -14,8 +15,18 @@ export function prepShapeName(prep, value) {
   return (prep.shapes ?? []).find((shape) => shape.id === id)?.name ?? id;
 }
 
+// 服务端不同投影对液性使用枚举名或整数（0/1/2）；前端统一规范成枚举名，
+// 避免同一订单内「形状 + 液性」去重与写回时因表示不一致而误判。
+export function prepOrderLiquid(value) {
+  if (value === "Yin" || value === 1) return "Yin";
+  if (value === "Yang" || value === 2) return "Yang";
+  if (value === "Empty" || value === 0) return "Empty";
+  return value == null ? "" : String(value);
+}
+
 export function prepLiquidName(value) {
-  return value === "Yin" || value === 1 ? "阴液" : value === "Yang" || value === 2 ? "阳液" : value === "Empty" || value === 0 ? "无液" : String(value ?? "");
+  const liquid = prepOrderLiquid(value);
+  return liquid === "Yin" ? "阴液" : liquid === "Yang" ? "阳液" : liquid === "Empty" ? "无液" : String(value ?? "");
 }
 
 export function prepNextKey(prefix, list) {
@@ -67,7 +78,7 @@ export function prepSkillOrdersWire(skill) {
     enabled: order.enabled !== false,
     requirements: (order.requirements ?? []).map((req) => ({
       shape: prepShapeValue(prepShapeId(req.shape)),
-      liquid: req.liquid,
+      liquid: prepOrderLiquid(req.liquid),
       count: Number(req.count),
     })),
   }));
@@ -86,9 +97,7 @@ export function prepCategoryText(prep, id) {
 }
 
 export function prepRequirementText(prep, requirement) {
-  const liquid = typeof requirement.liquid === "number"
-    ? (requirement.liquid === 1 ? "Yin" : requirement.liquid === 2 ? "Yang" : "Empty")
-    : requirement.liquid;
+  const liquid = prepOrderLiquid(requirement.liquid);
   const shape = prepShapeId(requirement.shape);
   return `${prepShapeName(prep, shape)}×${requirement.count}（${prepLiquidName(liquid)}）`;
 }
@@ -105,7 +114,7 @@ export function prepSkillLevelsText(definition) {
   if (!tiers.length) return "未定义技能等级效果";
   return tiers.map((tier) => {
     const effect = tier.effect === "Heal" ? "治疗" : "伤害";
-    const side = tier.targetSide === "Ally" ? "己方" : "敌方";
+    const side = patternAffectedLabel(tier.affected) ?? (tier.targetSide === "Ally" ? "己方" : "敌方");
     const effects = (tier.effects ?? []).map((item) => `${item.channel ? prepChannelName(item.channel) : (item.amount < 0 ? "治疗" : "真实伤害")} ${item.amount > 0 ? "+" : ""}${item.amount}`).join(" + ");
     return `Lv.${tier.level}（需求合计 ≥ ${tier.minimumTotalJars} Jar）：${effect} ${tier.value}${effects ? ` [${effects}]` : ""} · 射程 ${tier.range} · 目标 ${tier.targetMode}/${tier.maxTargets} · ${side}${tier.allowSelf ? " · 可对自己" : ""} · ${describeSkillTier(tier)}`;
   }).join("；");
@@ -113,80 +122,182 @@ export function prepSkillLevelsText(definition) {
 
 // Preparation workbench feature. UI state and application commands are injected;
 // this module owns preparation-specific view composition and catalog interactions.
+export function prepSeatSkillInventory(prep) {
+  // 库存归当前玩家席位所有；装配宿主不负责划分库存所有权。
+  return prep.view?.skillInventory?.instances ?? [];
+}
+
+export function prepLoadoutSummary(prep, slot) {
+  const producers = slot.producers ?? [];
+  const benches = slot.workbenches ?? [];
+  const skillCount = (slot.characterSkillInstanceIds ?? []).length
+    + (slot.currentWeaponSkillInstanceIds ?? []).length
+    + (slot.reserveWeaponSkillInstanceIds ?? []).length;
+  const parts = [`生产器 ${producers.length}`, `工作台 ${benches.length}`, `技能实例 ${skillCount}`];
+  const line = `整备：${parts.join(" · ")}`;
+  const detail = producers.map((item) => item.definition?.definitionId).concat(benches.map((item) => item.definition?.definitionId)).filter(Boolean);
+  return { line, detail };
+}
+
+export function prepWeaponDefinition(prep, id) {
+  return (prep.weapons ?? []).find((weapon) => weapon.id === id) ?? null;
+}
+
+export function prepExclusiveSkillRoles(prep, definitionId) {
+  const skill = (prep.skills ?? []).find((item) => item.id === definitionId);
+  return Array.isArray(skill?.exclusiveRoleIds) ? skill.exclusiveRoleIds : [];
+}
+
+export function prepExclusiveRoleNames(prep, roleIds) {
+  return (roleIds ?? []).map((id) => {
+    const role = (prep.roles ?? []).find((item) => item.id === id);
+    return role ? `${role.name}（${id}）` : id;
+  });
+}
+
+export function prepExclusiveSkillsForRole(prep, role) {
+  return (prep.skills ?? []).filter((skill) =>
+    Array.isArray(skill.exclusiveRoleIds) && skill.exclusiveRoleIds.includes(role?.id));
+}
+
+export function absentBox(label) {
+  return el("div", "absent-state", label);
+}
+
+export function battlefieldSeatPositions(battlefield, seatNumber) {
+  const side = seatNumber === 0 ? "Player0" : "Player1";
+  return [...(battlefield?.positions ?? [])]
+    .filter((position) => position.side === side)
+    .sort((a, b) => a.slot - b.slot);
+}
+
+export function battlefieldDefaultCell(battlefield, seatNumber, slotIndex) {
+  const positions = battlefieldSeatPositions(battlefield, seatNumber);
+  return positions[slotIndex]?.cell ?? positions[0]?.cell ?? 0;
+}
+
+export function prepEditorFromSlot(slot, role, seatNumber, prep, battlefield) {
+  return {
+    characterInstanceId: slot.characterInstanceId ?? slot.CharacterInstanceId ?? "",
+    roleId: slot.roleId ?? "",
+    cell: slot.cell ?? battlefieldDefaultCell(battlefield, seatNumber, slot.slotIndex),
+    currentWeaponId: slot.currentWeaponId ?? "",
+    reserveWeaponId: slot.reserveWeaponId ?? "",
+    currentWeaponInstanceId: slot.currentWeaponInstanceId ?? slot.CurrentWeaponInstanceId ?? "",
+    reserveWeaponInstanceId: slot.reserveWeaponInstanceId ?? slot.ReserveWeaponInstanceId ?? "",
+    producers: prepUnwrapSelections(slot.producers, "p"),
+    workbenches: prepUnwrapSelections(slot.workbenches, "w"),
+    characterSkillInstanceIds: [...(slot.characterSkillInstanceIds ?? slot.CharacterSkillInstanceIds ?? [])],
+    currentWeaponSkillInstanceIds: [...(slot.currentWeaponSkillInstanceIds ?? slot.CurrentWeaponSkillInstanceIds ?? [])],
+    reserveWeaponSkillInstanceIds: [...(slot.reserveWeaponSkillInstanceIds ?? slot.ReserveWeaponSkillInstanceIds ?? [])],
+    armorInstanceIds: [...(slot.armorInstanceIds ?? slot.ArmorInstanceIds ?? [])],
+  };
+}
+
+export function prepSelect(labelText, value, options, onChange, wide, className) {
+  const label = el("label", (wide ? "wide " : "") + (className ?? ""));
+  label.appendChild(el("span", "", labelText));
+  const select = el("select");
+  for (const option of options) {
+    const node = el("option", "", option.label);
+    node.value = option.value == null ? "" : String(option.value);
+    if (node.value === String(value ?? "")) node.selected = true;
+    if (option.disabled) node.disabled = true;
+    select.appendChild(node);
+  }
+  select.addEventListener("change", () => onChange(select.value));
+  label.appendChild(select);
+  return label;
+}
+
+export function prepNumber(labelText, value, onChange, minimum) {
+  const label = el("label", "prep-field");
+  label.appendChild(el("span", "", labelText));
+  const input = el("input");
+  input.type = "number";
+  input.step = "1";
+  input.min = String(minimum ?? 0);
+  input.value = String(value ?? 0);
+  input.addEventListener("input", () => {
+    if (input.value === "") return;
+    const number = Number(input.value);
+    if (Number.isInteger(number) && number >= (minimum ?? 0)) onChange(number);
+  });
+  label.appendChild(input);
+  return label;
+}
+
+export function prepCheck(labelText, checked, onChange, title) {
+  const label = el("label", "prep-check");
+  if (title) label.title = title;
+  const input = el("input");
+  input.type = "checkbox";
+  input.checked = !!checked;
+  input.addEventListener("change", () => onChange(input.checked));
+  label.appendChild(input);
+  label.appendChild(el("span", "", labelText));
+  return label;
+}
+
+export function prepShapeChecks(prep, selectedValues, onChange) {
+  const wrap = el("div", "shape-checks");
+  const selected = selectedValues.map(prepShapeId);
+  for (const shape of prep.shapes ?? []) {
+    wrap.appendChild(
+      prepCheck(shape.name, selected.includes(shape.id), (checked) => onChange(shape.id, checked))
+    );
+  }
+  return wrap;
+}
+
+export function prepLibraryAdd(prep, labelText, options, buttonText, onAdd, disabled) {
+  const wrap = el("div", "library-add");
+  const select = el("select");
+  for (const option of options) {
+    const node = el("option", "", option.label);
+    node.value = option.value;
+    if (option.disabled) node.disabled = true;
+    select.appendChild(node);
+  }
+  const add = button(buttonText, () => {
+    if (!select.value) return;
+    onAdd(select.value);
+  });
+  add.disabled = !!disabled;
+  wrap.appendChild(select);
+  wrap.appendChild(add);
+  return wrap;
+}
+
+export function prepProducerWire(item) {
+  return {
+    definitionId: item.definitionId,
+    intervalTicks: item.intervalTicks,
+    outputKind: item.outputKind,
+    amountPerCycle: item.amountPerCycle,
+    bufferCapacity: item.bufferCapacity,
+    shape: item.outputKind === "Jar" || item.outputKind === "EmptyJar" ? prepShapeValue(item.shape) : null,
+    liquid: item.liquid,
+  };
+}
+
+export function prepWorkbenchWire(item) {
+  return {
+    definitionId: item.definitionId,
+    slot: item.slot,
+    jarCapacity: item.jarCapacity,
+    liquidCapacity: item.liquidCapacity,
+    mainShapes: (item.mainShapes ?? []).map(prepShapeValue).filter(Boolean),
+    extraShapes: (item.extraShapes ?? []).map(prepShapeValue).filter(Boolean),
+    acceptedLiquids: [...(item.acceptedLiquids ?? [])],
+    storedLiquidType: item.storedLiquidType,
+    storedLiquidCount: item.storedLiquidCount,
+  };
+}
+
+
 export function createPreparationFeature(dependencies) {
   const { $, el, button, getState, isBusy, showPrepSurface, seatDisplayName, getPrepNotice, setPrepNotice, getPrepEditing, getPrepActiveTab, setPrepActiveTab, getPrepCompositionSubTab, setPrepCompositionSubTab, render, submitPreparation, buildCharacterCollectionPanel, buildDraftSlot, conceptOptions, conceptDescriptor, submitConceptSelection, conceptSlots, prepChannelName, prepSkillLevelsText, prepShapeName, prepLiquidName, producerOutputLabel, getPrototypeCatalogFilters, getHandoff, getLastSeed, resumeForPreparationSeat, getFormationEditing } = dependencies;
-  function prepSeatSkillInventory(prep) {
-    // 库存归当前玩家席位所有；装配宿主不负责划分库存所有权。
-    return prep.view?.skillInventory?.instances ?? [];
-  }
-
-  function prepLoadoutSummary(prep, slot) {
-    const producers = slot.producers ?? [];
-    const benches = slot.workbenches ?? [];
-    const skillCount = (slot.characterSkillInstanceIds ?? []).length
-      + (slot.currentWeaponSkillInstanceIds ?? []).length
-      + (slot.reserveWeaponSkillInstanceIds ?? []).length;
-    const parts = [`生产器 ${producers.length}`, `工作台 ${benches.length}`, `技能实例 ${skillCount}`];
-    const line = `整备：${parts.join(" · ")}`;
-    const detail = producers.map((item) => item.definition?.definitionId).concat(benches.map((item) => item.definition?.definitionId)).filter(Boolean);
-    return { line, detail };
-  }
-
-  function prepWeaponDefinition(prep, id) {
-    return (prep.weapons ?? []).find((weapon) => weapon.id === id) ?? null;
-  }
-
-  function prepExclusiveSkillRoles(prep, definitionId) {
-    const skill = (prep.skills ?? []).find((item) => item.id === definitionId);
-    return Array.isArray(skill?.exclusiveRoleIds) ? skill.exclusiveRoleIds : [];
-  }
-
-  function prepExclusiveRoleNames(prep, roleIds) {
-    return (roleIds ?? []).map((id) => {
-      const role = (prep.roles ?? []).find((item) => item.id === id);
-      return role ? `${role.name}（${id}）` : id;
-    });
-  }
-
-  function prepExclusiveSkillsForRole(prep, role) {
-    return (prep.skills ?? []).filter((skill) =>
-      Array.isArray(skill.exclusiveRoleIds) && skill.exclusiveRoleIds.includes(role?.id));
-  }
-
-  function absentBox(label) {
-    return el("div", "absent-state", label);
-  }
-
-  function battlefieldSeatPositions(battlefield, seatNumber) {
-    const side = seatNumber === 0 ? "Player0" : "Player1";
-    return [...(battlefield?.positions ?? [])]
-      .filter((position) => position.side === side)
-      .sort((a, b) => a.slot - b.slot);
-  }
-
-  function battlefieldDefaultCell(battlefield, seatNumber, slotIndex) {
-    const positions = battlefieldSeatPositions(battlefield, seatNumber);
-    return positions[slotIndex]?.cell ?? positions[0]?.cell ?? 0;
-  }
-
-  function prepEditorFromSlot(slot, role, seatNumber, prep, battlefield) {
-    return {
-      characterInstanceId: slot.characterInstanceId ?? slot.CharacterInstanceId ?? "",
-      roleId: slot.roleId ?? "",
-      cell: slot.cell ?? battlefieldDefaultCell(battlefield, seatNumber, slot.slotIndex),
-      currentWeaponId: slot.currentWeaponId ?? "",
-      reserveWeaponId: slot.reserveWeaponId ?? "",
-      currentWeaponInstanceId: slot.currentWeaponInstanceId ?? slot.CurrentWeaponInstanceId ?? "",
-      reserveWeaponInstanceId: slot.reserveWeaponInstanceId ?? slot.ReserveWeaponInstanceId ?? "",
-      producers: prepUnwrapSelections(slot.producers, "p"),
-      workbenches: prepUnwrapSelections(slot.workbenches, "w"),
-      characterSkillInstanceIds: [...(slot.characterSkillInstanceIds ?? slot.CharacterSkillInstanceIds ?? [])],
-      currentWeaponSkillInstanceIds: [...(slot.currentWeaponSkillInstanceIds ?? slot.CurrentWeaponSkillInstanceIds ?? [])],
-      reserveWeaponSkillInstanceIds: [...(slot.reserveWeaponSkillInstanceIds ?? slot.ReserveWeaponSkillInstanceIds ?? [])],
-      armorInstanceIds: [...(slot.armorInstanceIds ?? slot.ArmorInstanceIds ?? [])],
-    };
-  }
-
   function ensurePrepEditing(slots, seatNumber, prep, battlefield) {
     const prepEditing = getPrepEditing();
     for (const slot of slots) {
@@ -208,107 +319,6 @@ export function createPreparationFeature(dependencies) {
     const role = (prep.roles ?? []).find((item) => item.id === (source.roleId ?? slot.roleId)) ?? null;
     prepEditing[slot.slotIndex] = prepEditorFromSlot(source, role, seatNumber, prep, view.battlefield);
     render();
-  }
-
-  function prepSelect(labelText, value, options, onChange, wide, className) {
-    const label = el("label", (wide ? "wide " : "") + (className ?? ""));
-    label.appendChild(el("span", "", labelText));
-    const select = el("select");
-    for (const option of options) {
-      const node = el("option", "", option.label);
-      node.value = option.value == null ? "" : String(option.value);
-      if (node.value === String(value ?? "")) node.selected = true;
-      if (option.disabled) node.disabled = true;
-      select.appendChild(node);
-    }
-    select.addEventListener("change", () => onChange(select.value));
-    label.appendChild(select);
-    return label;
-  }
-
-  function prepNumber(labelText, value, onChange, minimum) {
-    const label = el("label", "prep-field");
-    label.appendChild(el("span", "", labelText));
-    const input = el("input");
-    input.type = "number";
-    input.step = "1";
-    input.min = String(minimum ?? 0);
-    input.value = String(value ?? 0);
-    input.addEventListener("input", () => {
-      if (input.value === "") return;
-      const number = Number(input.value);
-      if (Number.isInteger(number) && number >= (minimum ?? 0)) onChange(number);
-    });
-    label.appendChild(input);
-    return label;
-  }
-
-  function prepCheck(labelText, checked, onChange, title) {
-    const label = el("label", "prep-check");
-    if (title) label.title = title;
-    const input = el("input");
-    input.type = "checkbox";
-    input.checked = !!checked;
-    input.addEventListener("change", () => onChange(input.checked));
-    label.appendChild(input);
-    label.appendChild(el("span", "", labelText));
-    return label;
-  }
-
-  function prepShapeChecks(prep, selectedValues, onChange) {
-    const wrap = el("div", "shape-checks");
-    const selected = selectedValues.map(prepShapeId);
-    for (const shape of prep.shapes ?? []) {
-      wrap.appendChild(
-        prepCheck(shape.name, selected.includes(shape.id), (checked) => onChange(shape.id, checked))
-      );
-    }
-    return wrap;
-  }
-
-  function prepLibraryAdd(prep, labelText, options, buttonText, onAdd, disabled) {
-    const wrap = el("div", "library-add");
-    const select = el("select");
-    for (const option of options) {
-      const node = el("option", "", option.label);
-      node.value = option.value;
-      if (option.disabled) node.disabled = true;
-      select.appendChild(node);
-    }
-    const add = button(buttonText, () => {
-      if (!select.value) return;
-      onAdd(select.value);
-    });
-    add.disabled = !!disabled;
-    wrap.appendChild(select);
-    wrap.appendChild(add);
-    return wrap;
-  }
-
-  function prepProducerWire(item) {
-    return {
-      definitionId: item.definitionId,
-      intervalTicks: item.intervalTicks,
-      outputKind: item.outputKind,
-      amountPerCycle: item.amountPerCycle,
-      bufferCapacity: item.bufferCapacity,
-      shape: item.outputKind === "Jar" || item.outputKind === "EmptyJar" ? prepShapeValue(item.shape) : null,
-      liquid: item.liquid,
-    };
-  }
-
-  function prepWorkbenchWire(item) {
-    return {
-      definitionId: item.definitionId,
-      slot: item.slot,
-      jarCapacity: item.jarCapacity,
-      liquidCapacity: item.liquidCapacity,
-      mainShapes: (item.mainShapes ?? []).map(prepShapeValue).filter(Boolean),
-      extraShapes: (item.extraShapes ?? []).map(prepShapeValue).filter(Boolean),
-      acceptedLiquids: [...(item.acceptedLiquids ?? [])],
-      storedLiquidType: item.storedLiquidType,
-      storedLiquidCount: item.storedLiquidCount,
-    };
   }
 
   const CONCEPT_SLOTS = conceptSlots;

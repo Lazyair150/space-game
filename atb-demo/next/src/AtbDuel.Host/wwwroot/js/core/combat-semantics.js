@@ -25,6 +25,24 @@ export function formatDamageOutcomes(outcomes) {
     return `${channel}：${facts.join(" · ")}`;
   }).join("；");
 }
+const AFFECTED_LABELS = { Enemy: "敌方", Ally: "己方", Both: "敌友双方" };
+
+export function patternAffectedLabel(value) {
+  return AFFECTED_LABELS[value] ?? null;
+}
+
+export function describePatternSemantics(item) {
+  if (!item) return "";
+  const width = Math.max(1, Number(item.patternWidth ?? 1));
+  const affected = patternAffectedLabel(item.affected) ?? AFFECTED_LABELS.Enemy;
+  const parts = [`形式宽度 ${width}`, `作用 ${affected}`];
+  if (item.centerAnchored === true || width > 1) parts.push("中心格锚定");
+  if (item.requiresOccupant === false) parts.push("可施放空格");
+  parts.push(item.blocker === "FirstEligible" ? "射线首个阻拦"
+    : item.canSelectTargetsBehindUnits === false ? "前排遮挡后排" : "允许越过前排");
+  return parts.join(" · ");
+}
+
 export function describeWeaponSemantics(weapon) {
   if (!weapon) return "";
   const magic = weapon.attackKind === "Magic";
@@ -35,21 +53,20 @@ export function describeWeaponSemantics(weapon) {
   const values = Array.isArray(weapon.segmentMultipliersBasisPoints) && weapon.segmentMultipliersBasisPoints.length
     ? weapon.segmentMultipliersBasisPoints : Array(count).fill(10000);
   const segments = values.map((v,i) => `第${i+1}段 ${multiplierPercent(v)}`).join(" / ");
-  const obstruction = weapon.canSelectTargetsBehindUnits === false ? "前排遮挡后排" : "允许越过前排";
-  return `${kind} · ${grade} · 属性系数 ${Number(coefficient ?? 0)}bp · ${count} 段（${segments}） · ${obstruction}`;
+  return `${kind} · ${grade} · 属性系数 ${Number(coefficient ?? 0)}bp · ${count} 段（${segments}） · ${describePatternSemantics(weapon)}`;
 }
 export function describeSkillTier(tier) {
   if (!tier) return "";
   const heal = tier.effect === "Heal";
-  if (heal) return "固定治疗，不缩放攻击属性";
-  const magic = tier.attackKind === "Magic";
-  const source = tier.attackKind
-    ? `${magic ? "法术属性" : "物理属性"} · 等级 ${tier.attributeGrade ?? "—"} · 系数 ${Number(tier.attributeCoefficientBasisPoints ?? 0)}bp`
-    : "固定伤害";
+  const source = heal
+    ? "固定治疗，不缩放攻击属性"
+    : tier.attackKind
+      ? `${tier.attackKind === "Magic" ? "法术属性" : "物理属性"} · 等级 ${tier.attributeGrade ?? "—"} · 系数 ${Number(tier.attributeCoefficientBasisPoints ?? 0)}bp`
+      : "固定伤害";
+  if (heal) return `${source} · ${describePatternSemantics(tier)}`;
   const count = Math.max(1, Number(tier.hitCount ?? 1));
   const values = Array.isArray(tier.segmentMultipliersBasisPoints) && tier.segmentMultipliersBasisPoints.length
     ? tier.segmentMultipliersBasisPoints : Array(count).fill(10000);
   const segments = values.map((v,i) => `第${i+1}段 ${multiplierPercent(v)}`).join(" / ");
-  const obstruction = tier.canSelectTargetsBehindUnits === false ? "前排遮挡后排" : "允许越过前排";
-  return `${source} · ${count} 段（${segments}） · ${obstruction}`;
+  return `${source} · ${count} 段（${segments}） · ${describePatternSemantics(tier)}`;
 }

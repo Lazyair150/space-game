@@ -428,6 +428,35 @@ public sealed class TimingKernelTests
         Assert.Equal(Run(), Run());
     }
 
+    [Fact]
+    public void Mutual_wipe_under_first_fall_settles_as_draw_instead_of_stalling()
+    {
+        var policies = new TimingPolicySet { Outcome = new FirstFallOutcomePolicy() };
+        var match = Started(7, policies,
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1, dead: true),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 1, dead: true));
+
+        Assert.Equal(KernelOutcome.Draw, match.State.Battle.Outcome);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
+        Assert.False(match.AdvanceTick());
+        Assert.Null(match.State.Battle.PendingUnitId);
+        Assert.Empty(match.State.Battle.Units);
+    }
+
+    [Fact]
+    public void All_frozen_survivors_settle_as_draw_instead_of_stalling()
+    {
+        var match = Started(7, OngoingPolicies, UnitSeed.Of(1, 1), UnitSeed.Of(2, 1));
+        Assert.True(match.AdvanceTick());
+        Assert.NotNull(match.State.Battle.PendingUnitId);
+        Assert.True(match.SetFrozen(Id(1), true));
+        Assert.True(match.SetFrozen(Id(2), true));
+
+        Assert.True(match.SubmitPlan(new KernelPlan([])).Accepted);
+        Assert.Equal(KernelOutcome.Draw, match.State.Battle.Outcome);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
+    }
+
     private sealed class RecordingHook(RoundSettlementStage stage, int order, List<string> log, string label)
         : IRoundSettlementHook
     {

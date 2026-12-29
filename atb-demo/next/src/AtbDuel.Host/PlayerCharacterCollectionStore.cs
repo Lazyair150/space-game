@@ -26,7 +26,7 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// 每份 Profile 对应一个可独立寻址的角色个体，并保存其独立装配关系。
 /// 战斗阵容只引用角色个体 ID，不负责创建或持有个体归属记录。
 /// </summary>
-internal sealed partial class PlayerCharacterCollectionStore
+internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPlayerCollectionMigrationTarget
 {
     internal const int CurrentSchemaVersion = 11;
 
@@ -51,6 +51,7 @@ internal sealed partial class PlayerCharacterCollectionStore
     private readonly PlayerWeaponInventory _weaponInventory = new();
     private readonly string? _path;
     private readonly Action<string, PersistedDocument> _archiveWriter;
+    private readonly CharacterCollectionArchiveLock? _archiveLock;
     private bool _archivePreserved;
     private bool _suppressWrites;
 
@@ -60,17 +61,21 @@ internal sealed partial class PlayerCharacterCollectionStore
     /// </summary>
     public string? LoadWarning { get; private set; }
 
-    public PlayerCharacterCollectionStore(ContentPackV2 content, bool persistent, bool suppressWrites = false)
-        : this(content, persistent, suppressWrites, archivePath: null, archiveWriter: null)
-    {
-    }
+    /// <summary>
+    /// 是否已独占持有该档案的跨进程写锁。未持锁时档案为只读保护状态。
+    /// </summary>
+    public bool ArchiveLockHeld => _archiveLock is not null;
 
-    internal PlayerCharacterCollectionStore(
+    /// <summary>
+    /// 创建库存档案。持久化时使用 <paramref name="archivePath"/>，为空则读取环境变量，
+    /// 再为空则落到本地应用数据目录。非持久化实例不取档案写锁，也不写盘。
+    /// </summary>
+    public PlayerCharacterCollectionStore(
         ContentPackV2 content,
         bool persistent,
-        bool suppressWrites,
-        string? archivePath,
-        Action<string, PersistedDocument>? archiveWriter)
+        bool suppressWrites = false,
+        string? archivePath = null,
+        Action<string, PersistedDocument>? archiveWriter = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         _archiveWriter = archiveWriter ?? PlayerCharacterCollectionFileAdapter.WriteAtomic;
@@ -92,6 +97,16 @@ internal sealed partial class PlayerCharacterCollectionStore
             {
                 var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 _path = Path.Combine(localData, "ATBDuel", "player-characters.v1.json");
+            }
+        }
+
+        if (_path is not null)
+        {
+            // 跨进程写锁：拿不到锁的会话只能只读，绝不写盘。
+            _archiveLock = CharacterCollectionArchiveLock.TryAcquire(_path);
+            if (_archiveLock is null)
+            {
+                PreserveArchive("archive.locked.byOtherProcess");
             }
         }
 
@@ -650,5 +665,14 @@ internal sealed partial class PlayerCharacterCollectionStore
                     .ToList()))
                 .ToList());
         _archiveWriter(_path, document);
+    }
+
+    /// <summary>
+    /// 释放档案写锁。锁由内核句柄把持：进程退出时句柄被内核回收，
+    /// 崩溃留下的空锁文件不会阻塞下一次启动。
+    /// </summary>
+    public void Dispose()
+    {
+        _archiveLock?.Dispose();
     }
 }

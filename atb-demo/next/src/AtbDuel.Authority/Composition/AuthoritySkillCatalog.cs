@@ -15,6 +15,44 @@ internal static class AuthoritySkillCatalog
     public static string OrderModuleKey(SkillInstanceId skillInstanceId, string orderInstanceId)
         => $"{skillInstanceId.Value}/order:{orderInstanceId}";
 
+    /// <summary>把内容层目标选取参数编译为内核统一原型实例。</summary>
+    internal static TargetingPattern ToPattern(
+        int range, int width, PatternAffectedSide affected, bool allowSelf,
+        bool canSelectTargetsBehindUnits, bool requiresOccupant, bool centerAnchored = false)
+        => new(
+            range,
+            width,
+            affected switch
+            {
+                PatternAffectedSide.Enemy => AffectedSide.Enemy,
+                PatternAffectedSide.Ally => AffectedSide.Ally,
+                PatternAffectedSide.Both => AffectedSide.Both,
+                _ => throw new ArgumentOutOfRangeException(nameof(affected), affected, "Unknown affected side."),
+            },
+            allowSelf,
+            canSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstEligible,
+            requiresOccupant,
+            centerAnchored || width > 1
+                || affected == PatternAffectedSide.Both
+                || !requiresOccupant
+                ? PatternAnchorMode.Center
+                : PatternAnchorMode.Free);
+
+    internal static ProjectedPatternAffectedSide ToProjectedAffected(AffectedSide affected) => affected switch
+    {
+        AffectedSide.Enemy => ProjectedPatternAffectedSide.Enemy,
+        AffectedSide.Ally => ProjectedPatternAffectedSide.Ally,
+        AffectedSide.Both => ProjectedPatternAffectedSide.Both,
+        _ => throw new ArgumentOutOfRangeException(nameof(affected), affected, "Unknown affected side."),
+    };
+
+    internal static ProjectedBlockerRule ToProjectedBlocker(BlockerRule blocker) => blocker switch
+    {
+        BlockerRule.None => ProjectedBlockerRule.None,
+        BlockerRule.FirstEligible => ProjectedBlockerRule.FirstEligible,
+        _ => throw new ArgumentOutOfRangeException(nameof(blocker), blocker, "Unknown blocker rule."),
+    };
+
     public static CombatChannel ToKernelChannel(DamageChannel channel) => channel switch
     {
         DamageChannel.Strike => CombatChannel.Strike,
@@ -133,6 +171,9 @@ internal static class AuthoritySkillCatalog
                 HitCount = tier.HitCount,
                 SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
                 CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
+                Pattern = ToPattern(
+                    tier.Range, tier.PatternWidth, tier.EffectiveAffected, tier.AllowSelf,
+                    tier.CanSelectTargetsBehindUnits, tier.RequiresOccupant, tier.CenterAnchored),
                 AttributeGrade = tier.AttributeGrade?.ToString(),
             };
 
@@ -242,6 +283,9 @@ internal static class AuthoritySkillCatalog
             HitCount = tier.HitCount,
             SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
             CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
+            Pattern = ToPattern(
+                tier.Range, tier.PatternWidth, tier.EffectiveAffected, tier.AllowSelf,
+                tier.CanSelectTargetsBehindUnits, tier.RequiresOccupant, tier.CenterAnchored),
             AttributeGrade = tier.AttributeGrade?.ToString(),
         };
     }
@@ -289,6 +333,11 @@ internal static class AuthoritySkillCatalog
             HitCount = spec.HitCount,
             SegmentMultipliersBasisPoints = spec.SegmentMultipliersBasisPoints?.ToArray(),
             CanSelectTargetsBehindUnits = spec.CanSelectTargetsBehindUnits,
+            PatternWidth = spec.Targeting.Width,
+            Affected = ToProjectedAffected(spec.Targeting.Affected),
+            RequiresOccupant = spec.Targeting.RequiresOccupant,
+            Blocker = ToProjectedBlocker(spec.Targeting.Blocker),
+            CenterAnchored = spec.Targeting.IsCenterAnchored,
             AttributeGrade = spec.AttributeGrade,
         };
 
@@ -321,6 +370,17 @@ internal static class AuthoritySkillCatalog
             HitCount = tier.HitCount,
             SegmentMultipliersBasisPoints = tier.SegmentMultipliersBasisPoints?.ToArray(),
             CanSelectTargetsBehindUnits = tier.CanSelectTargetsBehindUnits,
+            PatternWidth = tier.PatternWidth,
+            Affected = ToProjectedAffected(tier.EffectiveAffected switch
+            {
+                PatternAffectedSide.Enemy => AffectedSide.Enemy,
+                PatternAffectedSide.Ally => AffectedSide.Ally,
+                PatternAffectedSide.Both => AffectedSide.Both,
+                _ => throw new ArgumentOutOfRangeException(nameof(tier)),
+            }),
+            RequiresOccupant = tier.RequiresOccupant,
+            Blocker = ToProjectedBlocker(tier.CanSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstEligible),
+            CenterAnchored = tier.EffectiveCenterAnchored,
             AttributeGrade = tier.AttributeGrade?.ToString(),
         };
 
@@ -363,6 +423,11 @@ internal static class AuthoritySkillCatalog
             HitCount = profile.HitCount,
             SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints?.ToArray(),
             CanSelectTargetsBehindUnits = profile.CanSelectTargetsBehindUnits,
+            PatternWidth = profile.Targeting.Width,
+            Affected = ToProjectedAffected(profile.Targeting.Affected),
+            RequiresOccupant = profile.Targeting.RequiresOccupant,
+            Blocker = ToProjectedBlocker(profile.Targeting.Blocker),
+            CenterAnchored = profile.Targeting.IsCenterAnchored,
             AttributeGrade = profile.AttributeGrade,
         };
     }

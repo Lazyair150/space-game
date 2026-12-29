@@ -314,7 +314,7 @@ public sealed partial class PreparationSession
         ArgumentNullException.ThrowIfNull(profile);
         if (string.IsNullOrWhiteSpace(weaponInstanceId))
             throw new ArgumentException("A weapon instance id is required for a profile.", nameof(weaponInstanceId));
-        if (!_weapons.TryGetValue(definition.Id, out var known) || known != definition)
+        if (!_weapons.TryGetValue(definition.Id, out var known) || !WeaponDefinitionsEquivalent(known, definition))
             throw new ArgumentException($"Unknown weapon definition '{definition.Id}'.", nameof(definition));
         var seatIndex = SeatIndex(seat);
         if (_locked[seatIndex] || !IsDrafting)
@@ -334,7 +334,7 @@ public sealed partial class PreparationSession
         ArgumentNullException.ThrowIfNull(profile);
         if (string.IsNullOrWhiteSpace(armorInstanceId))
             throw new ArgumentException("An armor instance id is required for a profile.", nameof(armorInstanceId));
-        if (!_armors.TryGetValue(definition.Id, out var known) || known != definition)
+        if (!_armors.TryGetValue(definition.Id, out var known) || !ArmorDefinitionsEquivalent(known, definition))
             throw new ArgumentException($"Unknown armor definition '{definition.Id}'.", nameof(definition));
         var seatIndex = SeatIndex(seat);
         if (_locked[seatIndex] || !IsDrafting)
@@ -344,7 +344,7 @@ public sealed partial class PreparationSession
         if (_armorProfiles[otherSeatIndex].ContainsKey(armorInstanceId))
             throw new InvalidOperationException($"Armor instance '{armorInstanceId}' is already registered to the other seat.");
         if (_armorProfiles[seatIndex].TryGetValue(armorInstanceId, out var existing)
-            && existing.Definition != definition)
+            && !ArmorDefinitionsEquivalent(existing.Definition, definition))
         {
             throw new ArgumentException(
                 $"Armor instance '{armorInstanceId}' cannot be rebound to a different armor definition.",
@@ -677,7 +677,16 @@ public sealed partial class PreparationSession
         var orderIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var order in orders)
         {
-            if (order is null || !PreparationSkillOrderValidator.TryNormalize(_content.Shapes, order, out var clean) || !orderIds.Add(clean.Id))
+            if (order is null)
+            {
+                return Reject(PreparationRejectCode.InvalidLoadout);
+            }
+            var orderReject = PreparationSkillOrderValidator.Normalize(_content.Shapes, order, out var clean);
+            if (orderReject != PreparationRejectCode.None)
+            {
+                return Reject(orderReject);
+            }
+            if (!orderIds.Add(clean.Id))
             {
                 return Reject(PreparationRejectCode.InvalidLoadout);
             }
@@ -852,10 +861,45 @@ public sealed partial class PreparationSession
     }
 
     /// <summary>
-    /// 将已揭示的准备配置一次性编译为真实且尚未开始的 AuthoritySession。
-    /// 每个已安装技能个体中处于启用状态的订单个体，都会转化为
-    /// 所属角色资源域中的订单模块。
+    /// 把当前准备状态导出为编译边界的只读快照：聚合复制内部集合后交给
+    /// <see cref="PreparationCompilePlanBuilder"/>，协作者无法读取或改写仍在变化的
+    /// 聚合内部集合，也不能借快照推进 Revision。
     /// </summary>
+    internal PreparationCompileSnapshot CaptureCompileSnapshot()
+    {
+        var seats = new PreparationCompileSeatSnapshot[2];
+        for (var seatIndex = 0; seatIndex < 2; seatIndex++)
+        {
+            seats[seatIndex] = new PreparationCompileSeatSnapshot(
+                // 数组与字典都是脱离聚合的副本：外部改写它们不会影响聚合本体。
+                (string?[])_deployments[seatIndex].Clone(),
+                (int?[])_positions[seatIndex].Clone(),
+                new Dictionary<string, Composition>(_compositions[seatIndex], StringComparer.Ordinal),
+                new Dictionary<string, CharacterInstanceProfile>(_characterProfiles[seatIndex], StringComparer.Ordinal),
+                new Dictionary<string, ArmorProfileRegistration>(_armorProfiles[seatIndex], StringComparer.Ordinal),
+                new Dictionary<string, WeaponInstanceProfile>(_weaponProfiles[seatIndex], StringComparer.Ordinal),
+                new SkillLibrary(_skillInventories[seatIndex].Instances));
+        }
+
+        return new PreparationCompileSnapshot(
+            Seed: Seed,
+            Content: _content,
+            Battlefield: _battlefield,
+            PhaseGraph: _phaseGraph,
+            Tempo: _tempo,
+            Visibility: _visibility,
+            RuleSet: _ruleSet,
+            Roles: new Dictionary<string, RoleCoreDefinition>(_roles, StringComparer.Ordinal),
+            Weapons: new Dictionary<string, WeaponDefinition>(_weapons, StringComparer.Ordinal),
+            Armors: new Dictionary<string, ArmorDefinition>(_armors, StringComparer.Ordinal),
+            Skills: new Dictionary<string, SkillDefinition>(_skills, StringComparer.Ordinal),
+            SeatCapacity: (int[])_seatCapacity.Clone(),
+            SeatUnitOffset: (int[])_seatUnitOffset.Clone(),
+            Seats: seats,
+            SkillInventories: new List<SkillLibrary>(_skillInventories.Select(inventory => new SkillLibrary(inventory.Instances))),
+            BackendFactory: _backendFactory);
+    }
+
     public PreparationCompileResult Compile()
     {
         if (IsConsumed)
@@ -871,165 +915,10 @@ public sealed partial class PreparationSession
         AuthoritySession? session = null;
         try
         {
-            var units = new List<AuthorityUnitSetup>(_seatCapacity[0] + _seatCapacity[1]);
-            var modulePlans = new List<PreparationUnitModulePlan>();
-            for (var seatIndex = 0; seatIndex < 2; seatIndex++)
-            {
-                var side = seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1;
-                for (var slotIndex = 0; slotIndex < _seatCapacity[seatIndex]; slotIndex++)
-                {
-                    if (_deployments[seatIndex][slotIndex] is not { } characterInstanceId)
-                    {
-                        continue;
-                    }
-
-                    var selection = _compositions[seatIndex][characterInstanceId];
-                    var characterIndividualId = selection.CharacterInstanceId
-                        ?? throw new InvalidOperationException("A deployed character composition is missing its persistent individual identity.");
-                    var role = _roles[selection.RoleId];
-                    var characterProfile = _characterProfiles[seatIndex].GetValueOrDefault(characterIndividualId);
-                    var effectiveRole = characterProfile?.ApplyTo(role) ?? role;
-                    var initialJarStocks = characterProfile?.ResourceWorld?.JarStocks ?? [];
-                    var unitId = _seatUnitOffset[seatIndex] + slotIndex + 1;
-                    var domainId = new CharacterDomainId(unitId);
-                    var equippedArmors = new List<ArmorEquipment>();
-                    if (selection.ArmorInstanceIds.Count > 0)
-                    {
-                        foreach (var armorInstanceId in selection.ArmorInstanceIds)
-                        {
-                            if (!_armorProfiles[seatIndex].TryGetValue(armorInstanceId, out var armorProfile))
-                                throw new InvalidOperationException($"Armor instance '{armorInstanceId}' is missing from the seat inventory.");
-                            var instance = new ArmorInstance(
-                                new ArmorInstanceId(armorInstanceId),
-                                armorProfile.Definition,
-                                armorProfile.Profile);
-                            equippedArmors.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equippedArmors.Count + 1), instance));
-                        }
-                    }
-                    else
-                    {
-                        foreach (var armorId in selection.ArmorIds)
-                        {
-                            var armor = _armors[armorId];
-                            var instance = new ArmorInstance(
-                                new ArmorInstanceId($"character:{selection.CharacterInstanceId}/armor:{armorId}"),
-                                armor);
-                            equippedArmors.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equippedArmors.Count + 1), instance));
-                        }
-                    }
-
-                    var currentWeapon = selection.CurrentWeaponId is null
-                        ? null
-                        : WeaponComposition.Slot(
-                            new WeaponInstanceId(selection.CurrentWeaponInstanceId
-                                ?? $"weapon:seat{seatIndex}:slot{slotIndex}:current:{selection.CurrentWeaponId}"),
-                            _weapons[selection.CurrentWeaponId],
-                            1,
-                            FindWeaponProfile(seatIndex, selection.CurrentWeaponInstanceId));
-                    var reserveWeapon = selection.ReserveWeaponId is null
-                        ? null
-                        : WeaponComposition.Slot(
-                            new WeaponInstanceId(selection.ReserveWeaponInstanceId
-                                ?? $"weapon:seat{seatIndex}:slot{slotIndex}:reserve:{selection.ReserveWeaponId}"),
-                            _weapons[selection.ReserveWeaponId],
-                            2,
-                            FindWeaponProfile(seatIndex, selection.ReserveWeaponInstanceId));
-
-                    units.Add(new AuthorityUnitSetup
-                    {
-                        UnitId = unitId,
-                        Side = side,
-                        Cell = _positions[seatIndex][slotIndex]
-                            ?? throw new InvalidOperationException("A compiled character has no battlefield position."),
-                        RoleInstanceId = new CharacterInstanceId($"character:{selection.CharacterInstanceId}"),
-                        Weapons = WeaponComposition.Of(currentWeapon, reserveWeapon),
-                        CharacterSkillInstanceIds = selection.CharacterSkillInstanceIds,
-                        CurrentWeaponSkillInstanceIds = selection.CurrentWeaponSkillInstanceIds,
-                        ReserveWeaponSkillInstanceIds = selection.ReserveWeaponSkillInstanceIds,
-                        EquippedArmors = equippedArmors,
-                        Role = effectiveRole,
-                        Domain = effectiveRole.World is null
-                            ? null
-                            : CharacterDomainSetup.ForRole(
-                                domainId,
-                                effectiveRole,
-                                _content.Shapes,
-                                resourceAcceptedLiquids: initialJarStocks
-                                    .Where(stock => stock.Liquid is LiquidKind.Yin or LiquidKind.Yang)
-                                    .Select(stock => stock.Liquid)
-                                    .Append(effectiveRole.World.Liquid)
-                                    .Distinct()
-                                    .ToArray(),
-                                initialJars: initialJarStocks
-                                    .SelectMany(stock => Enumerable.Repeat(
-                                        new CharacterInitialJar(new ShapeId(stock.ShapeId), stock.Liquid),
-                                        stock.Count))
-                                    .ToArray()),
-                    });
-
-                    var producers = new List<PreparationProducerModulePlan>();
-                    var workbenches = new List<PreparationWorkbenchModulePlan>();
-                    var orders = new List<PreparationOrderModulePlan>();
-                    // 无资源域角色仍保留技能/订单配置，但不创建依赖资源域的运行时模块。
-                    if (effectiveRole.World is not null)
-                    {
-                        producers.AddRange(selection.Producers
-                            .OrderBy(item => item.Definition.DefinitionId, StringComparer.Ordinal)
-                            .ThenBy(item => item.Key, StringComparer.Ordinal)
-                            .Select(item => new PreparationProducerModulePlan(item.Definition, item.Enabled)));
-                        workbenches.AddRange(selection.Workbenches
-                            .OrderBy(item => item.Definition.Slot)
-                            .ThenBy(item => item.Definition.DefinitionId, StringComparer.Ordinal)
-                            .ThenBy(item => item.Key, StringComparer.Ordinal)
-                            .Select(item => new PreparationWorkbenchModulePlan(item.Definition, item.Enabled)));
-
-                        var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
-                        foreach (var skillInstanceId in selection.AllSkillIds
-                            .Distinct()
-                            .OrderBy(id => id.Value, StringComparer.Ordinal))
-                        {
-                            if (!inventory.TryGet(skillInstanceId, out var skillInstance))
-                            {
-                                throw new InvalidOperationException($"Installed skill instance '{skillInstanceId}' is missing from its owning character's skill library.");
-                            }
-
-                            foreach (var order in skillInstance.Orders.OrderBy(item => item.Id, StringComparer.Ordinal))
-                            {
-                                orders.Add(new PreparationOrderModulePlan(
-                                    new OrderModuleDefinition(
-                                        AuthoritySkillCatalog.OrderModuleKey(skillInstance.Id, order.Id),
-                                        OrderType.A,
-                                        order.Requirements),
-                                    order.Enabled));
-                            }
-                        }
-                    }
-
-                    modulePlans.Add(new PreparationUnitModulePlan(
-                        unitId,
-                        producers,
-                        workbenches,
-                        orders));
-                }
-            }
-
-            var setup = new AuthoritySetup
-            {
-                Seed = Seed,
-                Units = units,
-                BackendFactory = _backendFactory,
-                Battlefield = _battlefield,
-                PhaseGraph = _phaseGraph,
-                Tempo = _tempo,
-                Visibility = _visibility,
-                RuleSet = _ruleSet,
-                OrderSchedulerBudget = _content.Ruleset.OrderSchedulerBudget,
-                Skills = _skills,
-                SkillInventory = new SkillLibrary(_skillInventories
-                    .SelectMany(inventory => inventory.Instances)
-                    .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)),
-            };
-            session = PreparationCompiler.Compile(setup, modulePlans);
+            // 编译统一走「快照 -> 计划构建器」这条路径：预览、测试与正式编译
+            // 共用同一份装配语义，不存在第二套内联实现。
+            var plan = PreparationCompilePlanBuilder.Build(CaptureCompileSnapshot());
+            session = PreparationCompiler.Compile(plan.Setup, plan.ModulePlans);
             _node = _protocol.Next(_node, PreparationTrigger.Compile);
             _revision++;
             return new PreparationCompileResult(true, PreparationRejectCode.None, session);
@@ -1121,5 +1010,42 @@ public sealed partial class PreparationSession
                 ? profile
                 : null;
 
+    /// <summary>
+    /// 内容定义包含集合成员，record 自动生成的相等性会按集合引用比较。
+    /// 准备会话持有冻结后的内容副本，而调用方可能仍持有原文档中的等值定义，
+    /// 因此这里按内容字段比较，避免把等价定义误判成未知定义。
+    /// </summary>
+    private static bool WeaponDefinitionsEquivalent(WeaponDefinition left, WeaponDefinition right)
+        => ReferenceEquals(left, right)
+           || (left.Id == right.Id
+               && left.Name == right.Name
+               && left.Category == right.Category
+               && left.HitCount == right.HitCount
+               && left.Range == right.Range
+               && left.TargetMode == right.TargetMode
+               && left.TickModifier == right.TickModifier
+               && left.AttackKind == right.AttackKind
+               && left.PhysicalCoefficientBasisPoints == right.PhysicalCoefficientBasisPoints
+               && left.MagicCoefficientBasisPoints == right.MagicCoefficientBasisPoints
+               && left.Note == right.Note
+               && left.SkillSlotCapacity == right.SkillSlotCapacity
+               && left.HitCountInheritedFromCategory == right.HitCountInheritedFromCategory
+               && left.SegmentMultipliersInheritedFromCategory == right.SegmentMultipliersInheritedFromCategory
+               && left.CanSelectTargetsBehindUnits == right.CanSelectTargetsBehindUnits
+               && left.PatternWidth == right.PatternWidth
+               && left.Affected == right.Affected
+               && left.RequiresOccupant == right.RequiresOccupant
+               && left.CenterAnchored == right.CenterAnchored
+               && left.AttributeGrade == right.AttributeGrade
+               && (left.DamagePanel ?? []).SequenceEqual(right.DamagePanel ?? [])
+               && (left.SegmentMultipliersBasisPoints ?? []).SequenceEqual(right.SegmentMultipliersBasisPoints ?? []));
 
+    private static bool ArmorDefinitionsEquivalent(ArmorDefinition left, ArmorDefinition right)
+        => ReferenceEquals(left, right)
+           || (left.Id == right.Id
+               && left.Name == right.Name
+               && left.PhysicalArmor == right.PhysicalArmor
+               && left.MagicArmor == right.MagicArmor
+               && left.Note == right.Note
+               && (left.ChannelResistances ?? []).SequenceEqual(right.ChannelResistances ?? []));
 }

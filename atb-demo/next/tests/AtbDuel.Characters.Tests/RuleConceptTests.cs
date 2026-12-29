@@ -18,8 +18,9 @@ public sealed class RuleConceptTests
         Assert.Equal(VictoryCriterion.Elimination, standard.Victory.Criterion);
         Assert.Equal("armor-absorption", standard.Settlement.Id);
         Assert.Equal(SettlementMode.ArmorAbsorption, standard.Settlement.Mode);
-        Assert.Equal("compact-front-first", standard.Movement.Id);
-        Assert.Equal(MovementMode.CompactFrontFirst, standard.Movement.Mode);
+        Assert.Equal("hold-positions", standard.Movement.Id);
+        Assert.Equal(MovementMode.HoldPositions, standard.Movement.Mode);
+        Assert.Same(MovementDefinition.HoldPositions, standard.Movement);
     }
 
     [Fact]
@@ -28,15 +29,16 @@ public sealed class RuleConceptTests
         var firstFall = new RuleSetDefinition(victory: VictoryDefinition.FirstFall);
         Assert.Equal(VictoryCriterion.FirstFall, firstFall.Victory.Criterion);
         Assert.Equal(SettlementMode.ArmorAbsorption, firstFall.Settlement.Mode);
-        Assert.Equal(MovementMode.CompactFrontFirst, firstFall.Movement.Mode);
+        Assert.Equal(MovementMode.HoldPositions, firstFall.Movement.Mode);
 
         var direct = new RuleSetDefinition(settlement: SettlementDefinition.DirectHp);
         Assert.Equal(SettlementMode.DirectHp, direct.Settlement.Mode);
         Assert.Equal(VictoryCriterion.Elimination, direct.Victory.Criterion);
 
-        var hold = new RuleSetDefinition(movement: MovementDefinition.HoldPositions);
-        Assert.Equal(MovementMode.HoldPositions, hold.Movement.Mode);
-        Assert.Equal(VictoryCriterion.Elimination, hold.Victory.Criterion);
+        var compact = new RuleSetDefinition(movement: MovementDefinition.CompactFrontFirst);
+        Assert.Equal("compact-front-first", compact.Movement.Id);
+        Assert.Equal(MovementMode.CompactFrontFirst, compact.Movement.Mode);
+        Assert.Equal(VictoryCriterion.Elimination, compact.Victory.Criterion);
     }
 
     [Fact]

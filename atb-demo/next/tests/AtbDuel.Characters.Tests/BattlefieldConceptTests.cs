@@ -218,4 +218,21 @@ public sealed class BattlefieldConceptTests
         Assert.Equal(3, field.DistanceBetween("A", "B"));
         Assert.Equal(7, field.DistanceBetween("B", "A"));
     }
+
+    [Fact]
+    public void Connected_linear_supports_arbitrary_symmetric_and_asymmetric_lines()
+    {
+        var field = BattlefieldDefinition.ConnectedLinear(4, 5);
+
+        Assert.Equal("connected-linear-4v5", field.Id);
+        Assert.Equal(9, field.Positions.Count);
+        Assert.Equal(4, field.SeatCapacity(BattlefieldSide.Player0));
+        Assert.Equal(5, field.SeatCapacity(BattlefieldSide.Player1));
+        Assert.Equal("P0-4", field.HomeOrder[BattlefieldSide.Player0][0]);
+        Assert.Equal("P1-1", field.HomeOrder[BattlefieldSide.Player1][0]);
+        Assert.True(field.AreAdjacent("P0-4", "P1-1"));
+        Assert.Equal(1, field.DistanceBetween("P0-4", "P1-1"));
+        Assert.Equal(8, field.DistanceBetween("P0-1", "P1-5"));
+        Assert.Equal("P1-5", field.Positions[^1].Id);
+    }
 }

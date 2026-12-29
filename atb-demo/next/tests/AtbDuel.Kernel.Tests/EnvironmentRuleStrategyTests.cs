@@ -155,18 +155,26 @@ public sealed class EnvironmentRuleStrategyTests
         Assert.Equal(10, directTarget.PhysicalArmor);
         Assert.Equal(16, directTarget.Hp);
 
-        var directDamage = Assert.Single(direct.Events.Select(entry => entry.Event).OfType<DamageDealt>());
-        Assert.NotNull(directDamage.Outcomes);
-        Assert.NotEmpty(directDamage.Outcomes!);
-        Assert.All(directDamage.Outcomes!, outcome =>
+        var directDamage = direct.Events.Select(entry => entry.Event).OfType<DamageDealt>().ToArray();
+        Assert.Equal(2, directDamage.Length);
+        Assert.All(directDamage, damage =>
         {
-            Assert.True(outcome.BypassedArmor);
-            Assert.Equal(0, outcome.ArmorSpentFixed);
+            Assert.NotNull(damage.Outcomes);
+            Assert.NotEmpty(damage.Outcomes!);
+            Assert.All(damage.Outcomes!, outcome =>
+            {
+                Assert.True(outcome.BypassedArmor);
+                Assert.Equal(0, outcome.ArmorSpentFixed);
+            });
         });
 
-        var standardDamage = Assert.Single(standard.Events.Select(entry => entry.Event).OfType<DamageDealt>());
-        Assert.NotNull(standardDamage.Outcomes);
-        Assert.All(standardDamage.Outcomes!, outcome => Assert.False(outcome.BypassedArmor));
+        var standardDamage = standard.Events.Select(entry => entry.Event).OfType<DamageDealt>().ToArray();
+        Assert.Equal(2, standardDamage.Length);
+        Assert.All(standardDamage, damage =>
+        {
+            Assert.NotNull(damage.Outcomes);
+            Assert.All(damage.Outcomes!, outcome => Assert.False(outcome.BypassedArmor));
+        });
     }
 
     [Fact]

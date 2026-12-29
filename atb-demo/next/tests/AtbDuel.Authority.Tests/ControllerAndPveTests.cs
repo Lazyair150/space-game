@@ -89,6 +89,50 @@ public sealed class ControllerAndPveTests
     }
 
     [Fact]
+    public void Baseline_ai_advances_into_a_legal_adjacent_cell_when_no_enemy_is_in_range()
+    {
+        using var session = AuthorityFixtures.NewSession(
+            seed: 31,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 1, baseTick: 2, maxHp: 20),
+            AuthorityFixtures.Unit(2, PlayerSide.Player1, 6, baseTick: 5, maxHp: 20));
+        session.BindController(PlayerSide.Player0, new LocalHumanController());
+        session.BindController(PlayerSide.Player1, new BaselineAiController("ai-advance"));
+        AuthorityFixtures.Begin(session);
+
+        var advanced = false;
+        for (var i = 0; i < 40 && !advanced; i++)
+        {
+            var view = session.GetView(ViewerScope.Spectator);
+            if (view.Battle.PendingUnitId == 2)
+            {
+                var invocation = session.InvokeController(PlayerSide.Player1);
+                Assert.NotNull(invocation.Ack);
+                Assert.True(invocation.Ack.Accepted, $"{invocation.Ack.Reject}/{invocation.Ack.ActionReject?.Code}");
+                advanced = invocation.Intent?.Plan?.Steps.Any(step =>
+                    step.ActionId == "prep.swap" && step.TargetPositionId == "P1-2") == true;
+                continue;
+            }
+
+            if (view.Battle.PendingUnitId is int pending)
+            {
+                var side = view.Battle.Units.Single(unit => unit.UnitId == pending).Side;
+                Assert.True(session.SubmitIntent(
+                    side,
+                    AuthorityFixtures.PlanIntent(session, side, [], id: $"ai-advance-pass-{i}")).Accepted);
+            }
+            else
+            {
+                Assert.True(session.SubmitIntent(
+                    PlayerSide.Player0,
+                    AuthorityFixtures.Intent(session, PlayerSide.Player0, IntentKind.AdvanceTick, $"ai-advance-tick-{i}")).Accepted);
+            }
+        }
+
+        Assert.True(advanced, "Baseline AI did not advance toward the enemy through a legal adjacent empty cell.");
+        Assert.Equal(5, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Cell);
+    }
+
+    [Fact]
     public void Rebind_controller_is_allowed_only_in_setup_and_does_not_alter_roster_or_revision()
     {
         using var session = AuthorityFixtures.NewSession(

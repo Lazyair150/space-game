@@ -31,8 +31,21 @@ public sealed class ReadModelProjectionTests
             Weapons = weapons,
         };
 
-    private static WeaponDefinition PanelWeapon(string id, int tickModifier, params WeaponDamageComponent[] panel)
-        => new(id, id, "blade", 1, 2, WeaponTargetMode.Single, tickModifier, panel, SkillSlotCapacity: 2);
+    private static WeaponDefinition PanelWeapon(
+        string id,
+        int tickModifier,
+        params WeaponDamageComponent[] panel)
+        => PanelWeapon(id, tickModifier, WeaponAttackKind.Physical, 500, 0, panel);
+
+    private static WeaponDefinition PanelWeapon(
+        string id,
+        int tickModifier,
+        WeaponAttackKind attackKind,
+        int physicalCoefficientBasisPoints,
+        int magicCoefficientBasisPoints,
+        params WeaponDamageComponent[] panel)
+        => new(id, id, "blade", 1, 2, WeaponTargetMode.Single, tickModifier, panel,
+            attackKind, physicalCoefficientBasisPoints, magicCoefficientBasisPoints, SkillSlotCapacity: 2);
 
     private static WeaponEquipment Slot(string instanceId, WeaponDefinition definition, int ordinal = 1)
         => WeaponComposition.Slot(new WeaponInstanceId(instanceId), definition, ordinal);
@@ -80,14 +93,15 @@ public sealed class ReadModelProjectionTests
             new WeaponDamageComponent(DamageChannel.Strike, 2),
             new WeaponDamageComponent(DamageChannel.Fire, 5));
         var definitionB = PanelWeapon("w-panel", -1,
+            WeaponAttackKind.Magic, 0, 500,
             new WeaponDamageComponent(DamageChannel.Wood, 9));
         using var sessionA = AuthorityFixtures.CreateSession(Setup(
-            WorldlessUnit(1, PlayerSide.Player0, 3, WorldlessRole(2, 10, "role-a", "Role A"),
+            WorldlessUnit(1, PlayerSide.Player0, 3, WorldlessRole(10, 10, "role-a", "Role A"),
                 WeaponComposition.Of(Slot("weapon:a", definitionA), null)),
             WorldlessUnit(2, PlayerSide.Player1, 4, WorldlessRole(100, 10, "role-a", "Role A"),
                 WeaponComposition.Empty)));
         using var sessionB = AuthorityFixtures.CreateSession(Setup(
-            WorldlessUnit(1, PlayerSide.Player0, 3, WorldlessRole(2, 10, "role-a", "Role A"),
+            WorldlessUnit(1, PlayerSide.Player0, 3, WorldlessRole(10, 10, "role-a", "Role A"),
                 WeaponComposition.Of(Slot("weapon:a", definitionB), null)),
             WorldlessUnit(2, PlayerSide.Player1, 4, WorldlessRole(100, 10, "role-a", "Role A"),
                 WeaponComposition.Empty)));

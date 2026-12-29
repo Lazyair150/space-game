@@ -208,6 +208,15 @@ public static class ContentValidation
         {
             errors.Add(new("weapon.attackKind.invalid", path + ".attackKind", "Weapon attackKind is invalid."));
         }
+        if (weapon.PatternWidth <= 0)
+            errors.Add(new("weapon.patternWidth.invalid", path + ".patternWidth", "Weapon attack pattern width must be positive."));
+        if (weapon.PatternWidth > MaxHitCount)
+            errors.Add(new("weapon.patternWidth.tooLarge", path + ".patternWidth", "Weapon attack pattern width exceeds the supported bound."));
+        if (weapon.Affected is { } affected && !Enum.IsDefined(affected))
+            errors.Add(new("weapon.affected.invalid", path + ".affected", "Weapon affected side is invalid."));
+        if (!weapon.RequiresOccupant && weapon.TargetMode == WeaponTargetMode.Single)
+            errors.Add(new("weapon.pattern.single.requiresOccupant", path + ".requiresOccupant",
+                "A single-target weapon pattern requires an occupant; only Group/Random patterns may be cast on empty cells."));
         if (weapon.PhysicalCoefficientBasisPoints < 0)
             errors.Add(new("weapon.coefficient.invalid", path + ".physicalCoefficientBasisPoints", "Weapon physical coefficient cannot be negative."));
         if (weapon.PhysicalCoefficientBasisPoints > MaxCombatInput)
@@ -270,11 +279,6 @@ public static class ContentValidation
             }
         }
 
-        if (weapon.TargetMode == WeaponTargetMode.Group && weapon.HitCount != 1)
-        {
-            errors.Add(new("weapon.hitCount.targetMode", path + ".hitCount",
-                "Group attacks resolve every segment against every legal target; this mode currently requires HitCount = 1."));
-        }
         if (weapon.SegmentMultipliersBasisPoints is { } multipliers)
         {
             if (multipliers.Count != weapon.HitCount)
@@ -367,10 +371,19 @@ public static class ContentValidation
             if (!Enum.IsDefined(tier.Effect)) errors.Add(new("skill.powerTier.effect.invalid", tierPath + ".effect", "Power tier effect is invalid."));
             if (!Enum.IsDefined(tier.TargetSide)) errors.Add(new("skill.powerTier.targetSide.invalid", tierPath + ".targetSide", "Power tier targetSide is invalid."));
             if (!Enum.IsDefined(tier.TargetMode)) errors.Add(new("skill.powerTier.targetMode.invalid", tierPath + ".targetMode", "Power tier targetMode is invalid."));
-            if (tier.Effect == SkillEffect.Damage && (tier.TargetSide != SkillTargetSide.Enemy || tier.AllowSelf))
-                errors.Add(new("skill.powerTier.combo.invalid", tierPath, "Damage levels must target enemies and cannot allow self."));
-            if (tier.Effect == SkillEffect.Heal && tier.TargetSide != SkillTargetSide.Ally)
-                errors.Add(new("skill.powerTier.combo.invalid", tierPath, "Heal levels must target allies."));
+            if (tier.PatternWidth <= 0) errors.Add(new("skill.powerTier.patternWidth.invalid", tierPath + ".patternWidth", "Power tier attack pattern width must be positive."));
+            if (tier.PatternWidth > MaxHitCount) errors.Add(new("skill.powerTier.patternWidth.tooLarge", tierPath + ".patternWidth", "Power tier attack pattern width exceeds the supported bound."));
+            if (tier.Affected is { } affected && !Enum.IsDefined(affected))
+                errors.Add(new("skill.powerTier.affected.invalid", tierPath + ".affected", "Power tier affected side is invalid."));
+            var effectiveAffected = tier.EffectiveAffected;
+            if (tier.Effect == SkillEffect.Damage
+                && (effectiveAffected == PatternAffectedSide.Ally || (tier.AllowSelf && effectiveAffected != PatternAffectedSide.Both)))
+                errors.Add(new("skill.powerTier.combo.invalid", tierPath, "Damage levels must affect enemies (or Both for friendly fire) and cannot allow self unless Both."));
+            if (tier.Effect == SkillEffect.Heal && effectiveAffected != PatternAffectedSide.Ally)
+                errors.Add(new("skill.powerTier.combo.invalid", tierPath, "Heal levels must affect allies."));
+            if (!tier.RequiresOccupant && tier.TargetMode == WeaponTargetMode.Single)
+                errors.Add(new("skill.powerTier.pattern.single.requiresOccupant", tierPath + ".requiresOccupant",
+                    "A single-target power tier requires an occupant; only Group/Random patterns may be cast on empty cells."));
 
             if (tier.Effects is not null)
             {
@@ -425,8 +438,10 @@ public static class ContentValidation
                     errors.Add(new("skill.powerTier.coefficient.invalid", tierPath + ".attributeCoefficientBasisPoints", "Attribute-scaled skills require a positive coefficient."));
                 if (tier.AttributeCoefficientBasisPoints > MaxCombatInput)
                     errors.Add(new("skill.powerTier.coefficient.tooLarge", tierPath + ".attributeCoefficientBasisPoints", $"Skill coefficient must not exceed {MaxCombatInput}."));
-                if (tier.Effect != SkillEffect.Damage || tier.TargetSide != SkillTargetSide.Enemy || tier.AllowSelf)
-                    errors.Add(new("skill.powerTier.attack.combo", tierPath, "Attribute-scaled skill panels must be enemy damage and cannot allow self."));
+                if (tier.Effect != SkillEffect.Damage
+                    || effectiveAffected == PatternAffectedSide.Ally
+                    || (tier.AllowSelf && effectiveAffected != PatternAffectedSide.Both))
+                    errors.Add(new("skill.powerTier.attack.combo", tierPath, "Attribute-scaled skill panels must affect enemies (or Both for friendly fire) and cannot allow self unless Both."));
                 var panel = tier.EffectiveEffects;
                 if (panel.Count == 0 || panel.Any(component => component.Channel is null || component.Amount <= 0))
                     errors.Add(new("skill.powerTier.attack.panel", tierPath + ".effects", "Attribute-scaled skill panels require positive damage amounts on explicit damage channels."));

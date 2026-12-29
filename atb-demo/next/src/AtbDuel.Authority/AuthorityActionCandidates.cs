@@ -13,8 +13,10 @@ public sealed record AuthorityActionCandidate
 {
     public required string ActionId { get; init; }
     public int? TargetUnitId { get; init; }
-    /// <summary>由 prep.swap 选择的稳定战场位置；占用位置与空位置共用同一操作。</summary>
+    /// <summary>由 prep.swap 或中心锚定攻击形式选择的稳定战场位置；占用位置与空位置共用同一操作。</summary>
     public string? TargetPositionId { get; init; }
+    /// <summary>该中心格模式实际覆盖的格位坐标；供前端高亮与选角智能判断使用。</summary>
+    public IReadOnlyList<int>? PatternCells { get; init; }
     public ProjectedOrderSkill? Skill { get; init; }
     /// <summary>由 <c>combat.use_skill</c> 计划选中的订单模块个体；其他行动为 null。</summary>
     public int? OptionId { get; init; }
@@ -127,6 +129,34 @@ public sealed partial class AuthoritySession
                                 out var token, out var projectedSkill))
                             continue;
 
+                        var resolvedSkill = AuthoritySkillCatalog.ResolveOrderSkill(
+                            _setup.Skills, _skillInstances, skillDomain, orderModuleId,
+                            skillInstanceId, orderInstance.Id);
+                        if (resolvedSkill is not null && IsPatternTargeted(resolvedSkill.Targeting))
+                        {
+                            foreach (var (positionId, cells) in PatternAnchors(resolvedSkill.Targeting, simulation.ActorId))
+                            {
+                                if (TryAdvance(simulation, actionId, target: null, orderModuleId, token,
+                                        skillInstanceId, orderInstance.Id, targetPositionId: positionId) is null)
+                                    continue;
+                                result.Add(new AuthorityActionCandidate
+                                {
+                                    ActionId = actionId,
+                                    // 模式行动的身份是中心格锚点；方向与目标由模式解析派生，
+                                    // 不能把锚点格的占位单位当作被选目标（否则射线穿过空格/友军会被误拒）。
+                                    TargetUnitId = null,
+                                    TargetPositionId = positionId,
+                                    PatternCells = cells,
+                                    Skill = projectedSkill,
+                                    OptionId = orderModuleId,
+                                    OptionVersion = token,
+                                    SkillInstanceId = skillInstanceId,
+                                    SkillOrderInstanceId = orderInstance.Id,
+                                });
+                            }
+                            continue;
+                        }
+
                         if (TryAdvance(simulation, actionId, target: null, orderModuleId, token,
                                 skillInstanceId, orderInstance.Id) is not null)
                         {
@@ -170,8 +200,7 @@ public sealed partial class AuthoritySession
                     var sourcePosition = actor is null ? null : state.Positions.FirstOrDefault(position => position.Id == actor.PositionId);
                     if (sourcePosition is null) continue;
                     foreach (var position in state.Positions
-                                 .Where(position => position.Side == actor!.Side
-                                     && sourcePosition.AdjacentPositionIds.Contains(position.Id, StringComparer.Ordinal))
+                                 .Where(position => sourcePosition.AdjacentPositionIds.Contains(position.Id, StringComparer.Ordinal))
                                  .OrderBy(position => position.Slot))
                     {
                         if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion,
@@ -185,6 +214,30 @@ public sealed partial class AuthoritySession
                         });
                     }
                     continue;
+                }
+
+                if (actionId == BaselineActions.CombatAttack)
+                {
+                    var attackProfile = _match.State.Battle.Units
+                        .FirstOrDefault(unit => unit.Id == simulation.ActorId)?.Current?.Profile;
+                    if (attackProfile is not null && IsPatternTargeted(attackProfile.Targeting))
+                    {
+                        foreach (var (positionId, cells) in PatternAnchors(attackProfile.Targeting, simulation.ActorId))
+                        {
+                            if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion,
+                                    targetPositionId: positionId) is null)
+                                continue;
+                            result.Add(new AuthorityActionCandidate
+                            {
+                                ActionId = actionId,
+                                // 同上：武器中心格模式不携带锚点占位单位作为目标约束。
+                                TargetUnitId = null,
+                                TargetPositionId = positionId,
+                                PatternCells = cells,
+                            });
+                        }
+                        continue;
+                    }
                 }
 
                 if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion) is not null)
@@ -265,6 +318,35 @@ public sealed partial class AuthoritySession
         skill = AuthoritySkillCatalog.ToProjectedOrderSkill(resolved);
         token = readout.Stamp.Token;
         return true;
+    }
+
+    private static bool IsPatternTargeted(TargetingPattern pattern) => pattern.IsCenterAnchored;
+
+    /// <summary>列出居中锚点模式可放置的全部格位及其覆盖格坐标（使用战场布局的 Distance 算子）。</summary>
+    private IReadOnlyList<(string PositionId, IReadOnlyList<int> Cells)> PatternAnchors(
+        TargetingPattern pattern, UnitId actorId)
+    {
+        var battle = _match.State.Battle;
+        var battlefield = battle.Battlefield;
+        var origin = battlefield.FindPosition(battle.Units.First(unit => unit.Id == actorId).PositionId);
+        if (origin is null) return [];
+        var anchors = new List<(string, IReadOnlyList<int>)>();
+        foreach (var anchor in battlefield.Positions.OrderBy(position => position.Cell))
+        {
+            if (battlefield.Distance(origin, anchor) > pattern.Reach) continue;
+            var cells = new List<int>(pattern.Offsets.Count);
+            foreach (var offset in pattern.Offsets)
+            {
+                var cell = offset == 0
+                    ? anchor
+                    : battlefield.Step(anchor.Id, Math.Sign(offset), Math.Abs(offset));
+                if (cell is not null && battlefield.Distance(origin, cell) <= pattern.Reach)
+                    cells.Add(cell.Cell);
+            }
+            if (cells.Count == pattern.Offsets.Count)
+                anchors.Add((anchor.Id, cells));
+        }
+        return anchors;
     }
 
     private static SimulationFrame? TryAdvance(

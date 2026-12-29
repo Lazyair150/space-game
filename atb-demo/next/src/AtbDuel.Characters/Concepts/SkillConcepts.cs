@@ -230,10 +230,17 @@ public static class SkillPowerTierResolver
                 errors.Add($"Skill '{definition.Id}' level {tier.Level} targetSide is invalid.");
             if (!Enum.IsDefined(tier.TargetMode))
                 errors.Add($"Skill '{definition.Id}' level {tier.Level} targetMode is invalid.");
-            if (tier.Effect == SkillEffect.Damage && (tier.TargetSide != SkillTargetSide.Enemy || tier.AllowSelf))
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} damage must target enemies and cannot allow self.");
-            if (tier.Effect == SkillEffect.Heal && tier.TargetSide != SkillTargetSide.Ally)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} heal must target allies.");
+            if (tier.PatternWidth <= 0)
+                errors.Add($"Skill '{definition.Id}' level {tier.Level} patternWidth must be positive.");
+            if (tier.Affected is { } affected && !Enum.IsDefined(affected))
+                errors.Add($"Skill '{definition.Id}' level {tier.Level} affected side is invalid.");
+            var effectiveAffected = tier.EffectiveAffected;
+            if (tier.Effect == SkillEffect.Damage
+                && (effectiveAffected == PatternAffectedSide.Ally
+                    || (tier.AllowSelf && effectiveAffected != PatternAffectedSide.Both)))
+                errors.Add($"Skill '{definition.Id}' level {tier.Level} damage must affect enemies (or Both for friendly fire) and cannot allow self unless Both.");
+            if (tier.Effect == SkillEffect.Heal && effectiveAffected != PatternAffectedSide.Ally)
+                errors.Add($"Skill '{definition.Id}' level {tier.Level} heal must affect allies.");
             if (tier.TargetMode == WeaponTargetMode.Single && tier.MaxTargets != 1)
                 errors.Add($"Skill '{definition.Id}' level {tier.Level} single-target mode requires maxTargets = 1.");
         }

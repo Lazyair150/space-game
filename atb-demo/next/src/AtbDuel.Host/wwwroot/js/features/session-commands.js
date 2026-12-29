@@ -84,6 +84,7 @@ const PREP_REJECT_LABELS = {
   StaleRevision: "编成状态已变化，请按最新显示重试",
   AlreadyConsumed: "编成已经用于本局，不能再修改",
   InvalidLoadout: "整备结构无法解析：请检查模块定义引用、实例身份及物理槽位数量",
+  DuplicateOrderRequirement: "同一订单中「形状 + 液性」的组合不能重复，请修改其中一条或删除已有需求",
 };
 
 async function handoffSeat() {

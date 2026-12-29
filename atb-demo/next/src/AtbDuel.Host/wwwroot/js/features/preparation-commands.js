@@ -63,10 +63,15 @@ export function createPreparationCommands(dependencies) {
     if (!view || isBusy()) return;
     setBusy(true);
     try {
-      setState( await requestJson(API.createSkillInstance, {
+      const response = await requestJson(API.createSkillInstance, {
         revision: view.revision,
         definitionId,
-      }));
+      });
+      if (response?.state) setState(response.state);
+      if (response?.accepted === false) {
+        setPrepNotice("创建技能卷轴未接受：" + (response.reject ?? "未知原因"));
+        return;
+      }
       setPrepEditing({});
       setPrepNotice("已向当前玩家席位的独立技能库存添加卷轴；原有实例及订单配置未改变。");
     } catch (error) {
@@ -83,10 +88,15 @@ export function createPreparationCommands(dependencies) {
     if (!window.confirm("从当前玩家席位的技能库存中删除这份卷轴？该实例会从所有角色/武器安装槽位卸下；同定义的其他卷轴不受影响。")) return;
     setBusy(true);
     try {
-      setState( await requestJson(API.deleteSkillInstance, {
+      const response = await requestJson(API.deleteSkillInstance, {
         revision: view.revision,
         skillInstanceId,
-      }));
+      });
+      if (response?.state) setState(response.state);
+      if (response?.accepted === false) {
+        setPrepNotice("删除技能卷轴未接受：" + (response.reject ?? "未知原因"));
+        return;
+      }
       setPrepEditing({});
       setPrepNotice("已从玩家席位库存删除该技能实例，并从所有安装槽位卸下；其他同定义实例及其订单保持不变。");
     } catch (error) {

@@ -27,7 +27,7 @@ public sealed class StateOntologyTests
         var match = KernelMatch.Create(
             3,
             [
-                UnitSeed.Battle(1, KernelSide.Player0, actorCell, 1, 10, currentWeapon: Blade, reserveWeapon: reserve),
+                UnitSeed.Battle(1, KernelSide.Player0, actorCell, 2, 10, currentWeapon: Blade, reserveWeapon: reserve),
                 UnitSeed.Battle(4, KernelSide.Player1, targetCell, 100, targetHp),
             ],
             skills: Skills);
@@ -54,18 +54,24 @@ public sealed class StateOntologyTests
         Assert.False(ledger.Query(subject).Exists);
 
         ledger.SetTruth(StateFactKind.Exists, subject, true, "unit", "seeded", 0, StateFactVisibility.Public);
+        Assert.True(ledger.Query(subject).CanAct);
+
         ledger.SetTruth(StateFactKind.Frozen, subject, true, "test", "ice", 1, StateFactVisibility.Public);
         Assert.True(ledger.Query(subject).Exists);
         Assert.True(ledger.Query(subject).Frozen);
-        Assert.True(ledger.Query(subject).CanAct);
+        Assert.False(ledger.Query(subject).CanAct);
 
-        ledger.SetTruth(StateFactKind.Dead, subject, true, "test", "hp-zero", 2, StateFactVisibility.Public);
+        ledger.SetTruth(StateFactKind.Frozen, subject, false, "test", "thaw", 1, StateFactVisibility.Public);
         ledger.SetTruth(StateFactKind.Lost, subject, true, "test", "source-consumed", 2, StateFactVisibility.OwnerPrivate);
+        Assert.False(ledger.Query(subject).CanAct);
+
+        ledger.SetTruth(StateFactKind.Lost, subject, false, "test", "restored", 2, StateFactVisibility.OwnerPrivate);
+        ledger.SetTruth(StateFactKind.Dead, subject, true, "test", "hp-zero", 2, StateFactVisibility.Public);
         var dead = ledger.Query(subject);
         Assert.True(dead.Exists);
         Assert.True(dead.Dead);
         Assert.False(dead.Frozen);
-        Assert.True(dead.Lost);
+        Assert.False(dead.Lost);
         Assert.False(dead.CanAct);
 
         ledger.SetTruth(StateFactKind.Exists, subject, false, "test", "unregistered", 3, StateFactVisibility.Public);

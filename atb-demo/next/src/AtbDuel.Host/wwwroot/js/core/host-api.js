@@ -24,6 +24,16 @@ export const API = Object.freeze({
   importTranscript: "/api/session/import",
 });
 
+const WRITE_REJECT_LABELS = Object.freeze({
+  StaleRevision: "编成状态已变化，请按最新显示重试",
+});
+
+export function writeRejectText(reject) {
+  if (!reject) return "未知原因";
+  const label = WRITE_REJECT_LABELS[reject];
+  return label ? `${label}（${reject}）` : String(reject);
+}
+
 export async function requestJson(url, body) {
   const response = await fetch(url, {
     method: "POST",
@@ -32,7 +42,14 @@ export async function requestJson(url, body) {
     cache: "no-store",
   });
   if (!response.ok) {
-    throw new Error("HTTP " + response.status);
+    let detail = "HTTP " + response.status;
+    try {
+      const error = await response.json();
+      if (error?.error) detail += " · " + error.error;
+    } catch {
+      // 保留仅包含状态信息的错误提示。
+    }
+    throw new Error(detail);
   }
   return response.json();
 }

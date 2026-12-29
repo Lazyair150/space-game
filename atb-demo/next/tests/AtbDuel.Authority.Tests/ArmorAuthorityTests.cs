@@ -18,7 +18,7 @@ public sealed class ArmorAuthorityTests
         0,
         [new WeaponDamageComponent(DamageChannel.Strike, 10)],
         WeaponAttackKind.Physical,
-        0,
+        1000,
         0,
         SkillSlotCapacity: 2);
 
@@ -320,8 +320,8 @@ public sealed class ArmorAuthorityTests
             Assert.Equal(outcome, Assert.Single(projected.DamageOutcomes!));
 
             var exported = session.ExportProjectedReplay(viewer);
-            var replayDamage = Assert.Single(exported.Events
-                .Where(item => item.Kind == ProjectedEventKind.DamageDealt));
+            var replayDamage = Assert.Single(exported.Events,
+                item => item.Kind == ProjectedEventKind.DamageDealt);
             Assert.Equal(outcome, Assert.Single(replayDamage.DamageOutcomes!));
         }
 
@@ -331,8 +331,8 @@ public sealed class ArmorAuthorityTests
         var roundTripped = System.Text.Json.JsonSerializer.Deserialize<ProjectedReplay>(
             AuthorityFixtures.Json(spectatorReplay));
         Assert.NotNull(roundTripped);
-        var roundTrippedDamage = Assert.Single(roundTripped!.Events
-            .Where(item => item.Kind == ProjectedEventKind.DamageDealt));
+        var roundTrippedDamage = Assert.Single(roundTripped!.Events,
+            item => item.Kind == ProjectedEventKind.DamageDealt);
         Assert.Equal(outcome, Assert.Single(roundTrippedDamage.DamageOutcomes!));
     }
 
@@ -359,7 +359,7 @@ public sealed class ArmorAuthorityTests
         var profile = CharacterInstanceProfile.FromDefinition(role) with { PhysicalArmor = 1_000_001 };
         Assert.Throws<ArgumentException>(() => profile.Validate(
             role,
-            new ShapeCatalog(1, []),
+            ShapeCatalog.Create(1, [new ShapeDefinition(new ShapeId("wood"), "木", "木", "#22c55e")]),
             role.WeaponCategories));
     }
 
@@ -375,7 +375,7 @@ public sealed class ArmorAuthorityTests
                     new WeaponDamageComponent(DamageChannel.Strike, 2),
                     new WeaponDamageComponent(DamageChannel.Fire, 3),
                 ],
-                WeaponAttackKind.Physical, 0, 0, SkillSlotCapacity: 2));
+                WeaponAttackKind.Physical, 1000, 0, SkillSlotCapacity: 2));
         var defender = AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 20);
         using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
         {
@@ -471,7 +471,7 @@ public sealed class ArmorAuthorityTests
         var validatedCharacterProfile = (characterProfile with
         {
             ChannelResistanceBasisPoints = editedRoleResistances,
-        }).Validate(role, new ShapeCatalog(1, []), role.WeaponCategories);
+        }).Validate(role, ShapeCatalog.Create(1, [new ShapeDefinition(new ShapeId("wood"), "木", "木", "#22c55e")]), role.WeaponCategories);
         editedRoleResistances[0] = 30_000;
         Assert.Equal(10_000, validatedCharacterProfile.ChannelResistanceBasisPoints![0]);
         Assert.IsNotType<int[]>(validatedCharacterProfile.ChannelResistanceBasisPoints);

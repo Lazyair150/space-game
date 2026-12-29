@@ -198,6 +198,37 @@ public sealed class ConceptSelectionHttpTests
     }
 
     [Fact]
+    public async Task Connected_linear_concepts_expose_arbitrary_asymmetric_lines()
+    {
+        using var host = await HostHttpTests.HostProcess.StartAsync(
+            fixtureMode: false,
+            characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-connected-" + Guid.NewGuid().ToString("N") + ".json"));
+        using var client = host.Client;
+
+        var state = await GetAsync<HostStateDto>(client, "/api/state");
+        var catalog = Assert.IsType<HostPreparationDto>(state.Preparation);
+        var descriptors = HostConceptCatalog.Descriptors
+            .Where(descriptor => descriptor.Slot == HostConceptCatalog.BattlefieldSlot)
+            .Select(descriptor => descriptor.Id)
+            .ToArray();
+        Assert.Contains("connected-4v5", descriptors);
+        Assert.Contains("connected-5v5", descriptors);
+
+        var selected = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
+        {
+            revision = catalog.View.Revision,
+            battlefield = "connected-4v5",
+        });
+        Assert.True(selected.Accepted, selected.Reject);
+        Assert.Equal("connected-4v5", selected.State.Concepts!.Ids[HostConceptCatalog.BattlefieldSlot]);
+        Assert.Equal(9, selected.State.Preparation!.View.Battlefield.Positions.Count);
+        Assert.Equal(4, selected.State.Preparation.View.Battlefield.Positions.Count(position => position.Side == BattlefieldSide.Player0));
+        Assert.Equal(5, selected.State.Preparation.View.Battlefield.Positions.Count(position => position.Side == BattlefieldSide.Player1));
+        Assert.Contains("跨侧连通 是", HostConceptCatalog.Descriptors
+            .Single(descriptor => descriptor.Id == "connected-4v5").Capabilities);
+    }
+
+    [Fact]
     public async Task Concepts_freeze_after_battle_and_survive_transcript_replay()
     {
         using var host = await HostHttpTests.HostProcess.StartAsync(

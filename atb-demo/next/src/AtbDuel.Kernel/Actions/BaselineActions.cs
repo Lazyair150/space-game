@@ -50,18 +50,19 @@ internal sealed class PrepSwapAction : IActionDefinition
         var source = ctx.FindPosition(actor.PositionId);
         if (target is null || source is null || source.OccupantUnitId != actor.Id)
             return ActionRejectCode.TargetNotFound;
-        if (target.Side != actor.Side) return ActionRejectCode.TargetMustBeAlly;
+        // 格位本身不属阵营：跨侧后可进入相邻空格，但敌方占位格禁止进入或交换。
+        var other = target.OccupantUnitId is UnitId occupiedId ? ctx.Find(occupiedId) : null;
+        if (target.OccupantUnitId is not null && other is null) return ActionRejectCode.TargetNotFound;
+        if (other is not null && other.Side != actor.Side) return ActionRejectCode.TargetMustBeAlly;
         if (!ctx.Battle.Battlefield.AreAdjacent(source.Id, target.Id))
             return ActionRejectCode.TargetNotAdjacent;
-        if (target.OccupantUnitId is not UnitId occupantId)
+        if (other is null)
             return step.TargetUnitId is null ? null : ActionRejectCode.TargetNotAllowed;
+        var occupantId = other.Id;
         if (step.TargetUnitId is UnitId selected && selected != occupantId) return ActionRejectCode.TargetNotAllowed;
-        var other = ctx.Find(occupantId);
-        if (other is null) return ActionRejectCode.TargetNotFound;
-        if (ctx.IsDead(other.Id)) return ActionRejectCode.TargetDead;
-        if (ctx.IsFrozen(other.Id)) return ActionRejectCode.TargetFrozen;
-        if (other.Id == actor.Id) return ActionRejectCode.TargetSelfNotAllowed;
-        if (other.Side != actor.Side) return ActionRejectCode.TargetMustBeAlly;
+        if (ctx.IsDead(occupantId)) return ActionRejectCode.TargetDead;
+        if (ctx.IsFrozen(occupantId)) return ActionRejectCode.TargetFrozen;
+        if (occupantId == actor.Id) return ActionRejectCode.TargetSelfNotAllowed;
         return null;
     }
 
@@ -158,26 +159,7 @@ internal sealed class CombatAttackAction : IActionDefinition
             return ActionRejectCode.NoCurrentWeapon;
         }
 
-        if (profile.AttackMode == TargetMode.Single)
-        {
-            return ActionTargeting.ValidateSingleTarget(
-                ctx, actor, step.TargetUnitId, TargetSide.Enemy, profile.Range, allowSelf: false,
-                profile.CanSelectTargetsBehindUnits);
-        }
-
-        if (step.TargetUnitId is not null)
-        {
-            return ActionRejectCode.TargetNotAllowed;
-        }
-
-        // Group/Random attacks pick their own targets, so their legality depends on the SAME
-        // branch state as target selection: range and live enemies after every earlier step.
-        // An empty target set is an illegal action, never a legal no-op that silently skips.
-        return ActionTargeting.LegalTargets(
-            ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false,
-            profile.CanSelectTargetsBehindUnits).Count == 0
-            ? ActionRejectCode.NoLegalTarget
-            : null;
+        return TargetingResolver.CheckLegality(ctx, actor, profile.Targeting, profile.AttackMode, step);
     }
 
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
@@ -188,18 +170,12 @@ internal sealed class CombatAttackAction : IActionDefinition
             return;
         }
 
-        switch (profile.AttackMode)
-        {
-            case TargetMode.Single:
-                ResolveSingle(ctx, actor, step.TargetUnitId, profile);
-                break;
-            case TargetMode.Group:
-                ResolveGroup(ctx, actor, profile);
-                break;
-            case TargetMode.Random:
-                ResolveRandom(ctx, actor, profile);
-                break;
-        }
+        TargetingResolver.Execute(
+            ctx, actor, profile.Targeting, profile.AttackMode,
+            profile.HitCount, maxTargets: 1, step,
+            profile.SegmentMultiplier,
+            (target, multiplier) => ApplyWeaponSegment(ctx, actor, target, profile, multiplier),
+            "AttackTarget", profile.DamagePerHit);
     }
 
     private static void ApplyWeaponSegment(
@@ -224,139 +200,24 @@ internal sealed class CombatAttackAction : IActionDefinition
         ctx.ApplyDamagePacket(actor, target, packet);
     }
 
-    private static void ResolveSingle(ActionContext ctx, UnitState actor, UnitId? targetId, WeaponProfile profile)
-    {
-        var target = targetId is UnitId id ? ctx.Find(id) : null;
-        if (target is null || !ActionTargeting.IsLegalTarget(
-                ctx, actor, target, TargetSide.Enemy, profile.Range, allowSelf: false,
-                profile.CanSelectTargetsBehindUnits))
-            return;
-
-        for (var hit = 0; hit < profile.HitCount; hit++)
-        {
-            if (ctx.IsDead(target.Id))
-                break;
-            ApplyWeaponSegment(ctx, actor, target, profile, profile.SegmentMultiplier(hit));
-        }
-    }
-
-    private static void ResolveGroup(ActionContext ctx, UnitState actor, WeaponProfile profile)
-    {
-        for (var hit = 0; hit < profile.HitCount; hit++)
-        {
-            var targets = ActionTargeting.LegalTargets(
-                ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false,
-                profile.CanSelectTargetsBehindUnits);
-            if (targets.Count == 0)
-            {
-                break;
-            }
-
-            foreach (var target in targets)
-            {
-                ApplyWeaponSegment(ctx, actor, target, profile, profile.SegmentMultiplier(hit));
-            }
-        }
-    }
-
-    private static void ResolveRandom(ActionContext ctx, UnitState actor, WeaponProfile profile)
-    {
-        // Random is resolved once per segment, not once per action. Rebuilding the
-        // candidates after each settlement removes newly-dead targets while retaining
-        // living targets, so a target may be picked repeatedly (sampling with replacement).
-        for (var hit = 0; hit < profile.HitCount; hit++)
-        {
-            var targets = ActionTargeting.LegalTargets(
-                ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false,
-                profile.CanSelectTargetsBehindUnits);
-            if (targets.Count == 0)
-            {
-                break;
-            }
-
-            if (ctx.IsPreview)
-            {
-                ctx.RecordPreview(new PreviewEffect(
-                    PreviewEffectKind.RandomChoice,
-                    actor.Id,
-                    null,
-                    profile.DamagePerHit,
-                    targets.Count));
-                continue;
-            }
-
-            var index = ctx.Rng.NextInt(targets.Count);
-            var picked = targets[index];
-            ctx.Emit(new RandomResolved("AttackTarget", targets.Count, index, picked.Id));
-            ApplyWeaponSegment(ctx, actor, picked, profile, profile.SegmentMultiplier(hit));
-        }
-    }
 }
 
 internal static class SkillEffectResolver
 {
-    internal static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
-    {
-        // MaxTargets is the number of random target slots in each hit segment.
-        // HitCount is segment-major: every slot re-evaluates the live legal set, then
-        // applies exactly this segment. This matches weapon Random semantics and lets
-        // deaths expose rear-line targets before the next draw/segment.
-        for (var hit = 0; hit < skill.HitCount; hit++)
-        {
-            for (var pick = 0; pick < skill.MaxTargets; pick++)
-            {
-                var candidates = ActionTargeting.LegalTargets(
-                    ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
-                    skill.CanSelectTargetsBehindUnits);
-                if (candidates.Count == 0)
-                    break;
-
-                if (ctx.IsPreview)
-                {
-                    // Preview cannot predict random deaths, so each potential segment/slot
-                    // is reported against the unchanged preview state without consuming RNG.
-                    ctx.RecordPreview(new PreviewEffect(
-                        PreviewEffectKind.RandomChoice,
-                        actor.Id,
-                        null,
-                        skill.Value,
-                        candidates.Count));
-                    continue;
-                }
-
-                var index = ctx.Rng.NextInt(candidates.Count);
-                var picked = candidates[index];
-                ctx.Emit(new RandomResolved("SkillTarget", candidates.Count, index, picked.Id));
-                ApplyEffectSegment(ctx, actor, picked, skill, hit);
-            }
-        }
-    }
-
-    internal static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
-    {
-        for (var hit = 0; hit < skill.HitCount; hit++)
-        {
-            if (ctx.IsDead(target.Id))
-                break;
-            ApplyEffectSegment(ctx, actor, target, skill, hit);
-        }
-    }
-
     internal static void ApplyEffectSegment(
-        ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill, int hit)
+        ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill, int segmentMultiplierBasisPoints)
     {
         if (ctx.IsDead(target.Id))
             return;
 
         // Compose the segment without target data. ApplyDamagePacket captures the
         // target's current defense after the previous segment has been submitted.
-        var multiplier = skill.SegmentMultiplier(hit);
         var packet = skill.AttackDamageProfile is { } attackProfile
             ? DamagePacketComposer.ComposeAttack(
                 attackProfile,
                 new CombatantAttack(actor.PhysicalAttack, actor.MagicAttack),
-                multiplier)
-            : DamagePacketComposer.ComposeEffects(skill.EffectiveEffects, multiplier);
+                segmentMultiplierBasisPoints)
+            : DamagePacketComposer.ComposeEffects(skill.EffectiveEffects, segmentMultiplierBasisPoints);
         ctx.ApplyDamagePacket(actor, target, packet);
     }
 }
@@ -420,23 +281,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
         }
 
         ctx.VerifiedOrderPreview = preview with { Skill = FreezeSkillBinding(skill) };
-        if (skill.TargetMode == TargetMode.Single)
-        {
-            return ActionTargeting.ValidateSingleTarget(
-                ctx, actor, step.TargetUnitId, skill.TargetSide, skill.Range, skill.AllowSelf,
-                skill.CanSelectTargetsBehindUnits);
-        }
-
-        if (step.TargetUnitId is not null)
-        {
-            return ActionRejectCode.TargetNotAllowed;
-        }
-
-        return ActionTargeting.LegalTargets(
-            ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
-            skill.CanSelectTargetsBehindUnits).Count == 0
-            ? ActionRejectCode.NoLegalTarget
-            : null;
+        return TargetingResolver.CheckLegality(ctx, actor, skill.Targeting, skill.TargetMode, step);
     }
 
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
@@ -512,6 +357,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
            && left.MaxTargets == right.MaxTargets
            && left.AllowSelf == right.AllowSelf
            && left.CanSelectTargetsBehindUnits == right.CanSelectTargetsBehindUnits
+           && left.Targeting == right.Targeting
            && string.Equals(left.AttributeGrade, right.AttributeGrade, StringComparison.Ordinal)
            && string.Equals(left.SkillInstanceId, right.SkillInstanceId, StringComparison.Ordinal)
            && string.Equals(left.SkillOrderInstanceId, right.SkillOrderInstanceId, StringComparison.Ordinal)
@@ -549,37 +395,14 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             HitCount = spec.HitCount,
             SegmentMultipliersBasisPoints = spec.SegmentMultipliersBasisPoints,
             CanSelectTargetsBehindUnits = spec.CanSelectTargetsBehindUnits,
+            Pattern = spec.Pattern,
             AttributeGrade = spec.AttributeGrade,
         };
-        switch (skill.TargetMode)
-        {
-            case TargetMode.Single:
-                SkillEffectResolver.ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
-                break;
-            case TargetMode.Group:
-                // Group attacks are segment-major, matching weapon attacks. Rebuild the
-                // legal target set after each segment so a defeated front-line unit can
-                // expose a rear-line target to the next segment.
-                for (var hit = 0; hit < skill.HitCount; hit++)
-                {
-                    var targets = ActionTargeting.LegalTargets(
-                        ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf,
-                        skill.CanSelectTargetsBehindUnits);
-                    if (targets.Count == 0)
-                    {
-                        break;
-                    }
-
-                    foreach (var each in targets)
-                    {
-                        SkillEffectResolver.ApplyEffectSegment(ctx, actor, each, skill, hit);
-                    }
-                }
-
-                break;
-            case TargetMode.Random:
-                SkillEffectResolver.ResolveRandom(ctx, actor, skill);
-                break;
-        }
+        TargetingResolver.Execute(
+            ctx, actor, skill.Targeting, skill.TargetMode,
+            skill.HitCount, skill.MaxTargets, step,
+            skill.SegmentMultiplier,
+            (target, multiplier) => SkillEffectResolver.ApplyEffectSegment(ctx, actor, target, skill, multiplier),
+            "SkillTarget", skill.Value);
     }
 }

@@ -93,6 +93,7 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
             Skills = new Dictionary<string, SkillDefinition> { [ScaleFixtures.OrderSkillId] = ScaleFixtures.OrderSkill },
             SkillInventory = new SkillLibrary(units.Select(unit =>
                 ScaleFixtures.OrderSkillInstance(unit.UnitId, $"f4-order-{unit.UnitId}"))),
+            BackendFactory = V3DomainBackendFactory.Default,
         });
         session.BindController(PlayerSide.Player0, new LocalHumanController("f4-probe-p0"));
         session.BindController(PlayerSide.Player1, new LocalHumanController("f4-probe-p1"));

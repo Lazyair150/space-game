@@ -114,6 +114,7 @@ internal static class ScaleFixtures
             Skills = new Dictionary<string, SkillDefinition> { [OrderSkillId] = OrderSkill },
             SkillInventory = new SkillLibrary(units.Select(unit =>
                 OrderSkillInstance(unit.UnitId, $"scale-order-{unit.UnitId}"))),
+            BackendFactory = V3DomainBackendFactory.Default,
         });
         session.BindController(PlayerSide.Player0, new LocalHumanController());
         session.BindController(PlayerSide.Player1, new LocalHumanController("scale-local-p1"));

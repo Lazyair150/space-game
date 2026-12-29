@@ -82,3 +82,53 @@ test("manual tick pauses auto tick and restores busy flag", async () => {
   assert.equal(busy, false);
   assert.deepEqual(requests, [{ url: "/api/intent", payload: { kind: "AdvanceTick" } }]);
 });
+
+test("board click accepts center-cell pattern buttons carrying data-combat-position", () => {
+  const battleUi = {
+    syncing: false, submitting: false, history: [],
+    composer: { order: "PrepFirst", prep: null, combat: null },
+  };
+  const commands = createBattleCommands({
+    getState: () => ({ view: { status: "Active" } }),
+    setState: () => {},
+    getBusy: () => false,
+    setBusy: () => {},
+    battleUi,
+    render: () => {},
+    renderActionPanel: () => {},
+    updateBattleControls: () => {},
+    isPublicView: () => false,
+    isAwaitingHandoff: () => false,
+    cancelAutoTick: () => {},
+    resetComposerState: () => {},
+    buildComposerSteps: () => [],
+    describeComposerError: String,
+    pushComposerHistory: () => {},
+    prepOptionContext: () => ({ candidates: [] }),
+    requestJson: async () => ({ accepted: true, state: { availableActions: [], draft: { view: null } } }),
+    API: { draft: "/api/draft", intent: "/api/intent" },
+    setNotice: () => {},
+  });
+  const button = {
+    dataset: {
+      combatPosition: "P1-1",
+      combatAction: "combat.use_skill",
+      combatTarget: "",
+      skillInstance: "skill-1",
+      skillPlan: "order-1",
+      orderId: "101",
+      orderVersion: "token-1",
+    },
+  };
+  commands.onBoardClick({ target: { closest: selector => selector.includes("data-combat-position") ? button : null } });
+
+  assert.deepEqual(battleUi.composer.combat, {
+    kind: "Skill",
+    targetUnitId: null,
+    targetPositionId: "P1-1",
+    skillInstanceId: "skill-1",
+    skillOrderInstanceId: "order-1",
+    optionId: 101,
+    optionVersion: "token-1",
+  });
+});

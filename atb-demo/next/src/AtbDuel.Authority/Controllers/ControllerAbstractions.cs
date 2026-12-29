@@ -122,8 +122,9 @@ public sealed class ScriptedController : IPlayerController
 
 /// <summary>
 /// Deterministic baseline PvE/PvP AI: uses only the controller's own legal projection.
-/// It either executes the first feasible own order readout, attacks the first enemy within
-/// the baseline adjacency reach, or passes the action; outside an action window it requests
+/// It executes the first feasible own order readout, attacks the first enemy within
+/// the baseline adjacency reach, advances into a legal adjacent empty cell toward the nearest
+/// enemy when no attack is available, or passes the action; outside an action window it requests
 /// the next global tick. Illegal conditions are never assumed — anything rejected is rejected
 /// by the same authority path as human intents.
 /// </summary>
@@ -220,6 +221,48 @@ public sealed class BaselineAiController : IPlayerController
                         {
                             ActionId = attack.ActionId,
                             TargetUnitId = attack.TargetUnitId,
+                        },
+                    ],
+                });
+        }
+
+        // Under position-holding movement rules nobody is pulled forward at round settlement.
+        // A legal adjacent step into an empty ally cell lets the baseline AI close distance
+        // instead of stalling when ranged attacks cannot reach the enemy line.
+        var enemies = battle.Units.Where(unit => unit.Side != context.Seat && !unit.Dead).ToArray();
+        var currentDistance = enemies.Length == 0
+            ? int.MaxValue
+            : enemies.Min(enemy => Math.Abs(pendingUnit.Cell - enemy.Cell));
+        var move = context.AvailableActions
+            .Where(candidate => candidate.ActionId == "prep.swap"
+                && candidate.TargetPositionId is not null
+                && candidate.TargetUnitId is null)
+            .Select(candidate => (
+                Candidate: candidate,
+                Distance: enemies.Length == 0
+                    ? int.MaxValue
+                    : enemies.Min(enemy => Math.Abs(
+                        (battle.Positions.FirstOrDefault(position => position.Id == candidate.TargetPositionId)?.Cell
+                            ?? pendingUnit.Cell) - enemy.Cell))))
+            .Where(entry => entry.Distance < currentDistance)
+            .OrderBy(entry => entry.Distance)
+            .ThenBy(entry => entry.Candidate.TargetPositionId, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (move.Candidate is not null)
+        {
+            return Intent(
+                intentId,
+                IntentKind.SubmitPlan,
+                battle.Revision,
+                context.Seat,
+                plan: new ActionPlan
+                {
+                    Steps =
+                    [
+                        new ActionPlanStep
+                        {
+                            ActionId = move.Candidate.ActionId,
+                            TargetPositionId = move.Candidate.TargetPositionId,
                         },
                     ],
                 });

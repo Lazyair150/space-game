@@ -41,8 +41,11 @@ internal readonly record struct StateFactReadout(
     bool Dead,
     bool Lost)
 {
-    /// <summary>Exists=false dominates; dead dominates frozen. Lost never revives or kills.</summary>
-    public bool CanAct => Exists && !Dead;
+    /// <summary>
+    /// True only for an existing subject that is neither dead, frozen nor lost.
+    /// Query resolves Frozen as false when Dead is true, so Dead dominates Frozen.
+    /// </summary>
+    public bool CanAct => Exists && !Dead && !Frozen && !Lost;
 }
 
 /// <summary>
@@ -303,7 +306,7 @@ internal static class ActionSourceDeriver
     {
         var actor = state.Battle.Find(actorId);
         var actorFact = state.Facts.Query(StateSubjects.Unit(actorId));
-        if (actor is null || !actorFact.CanAct || actorFact.Frozen)
+        if (actor is null || !actorFact.CanAct)
         {
             return [];
         }
@@ -364,7 +367,7 @@ internal static class ActionSourceDeriver
                              .OrderBy(record => record.Subject, StringComparer.Ordinal))
                 {
                     var fact = state.Facts.Query(record.Subject);
-                    if (fact.CanAct && !fact.Frozen && !fact.Lost && record.Skill is not null)
+                    if (fact.CanAct && record.Skill is not null)
                     {
                         Add(action.ActionId, "skill-order", subject: record.Subject,
                             skill: record.Skill);

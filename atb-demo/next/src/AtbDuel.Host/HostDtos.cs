@@ -243,6 +243,21 @@ public sealed class HostSkillInstanceTransferRequest
     public string SkillInstanceId { get; init; } = "";
 }
 
+/// <summary>
+/// 统一写命令响应。修订过期是「输掉版本竞争」而不是请求错误，因此它不是异常：
+/// 命令以 HTTP 200 返回明确的拒绝码和最新状态投影，让客户端保留未保存的编辑内容
+/// 并用当前修订号重试。真正的错误按性质分层：请求契约 400、业务冲突 409、
+/// 未知异常 500。
+/// </summary>
+public sealed record HostWriteResponse(
+    bool Accepted,
+    string? Reject,
+    HostStateDto State)
+{
+    /// <summary>修订过期的拒绝码；与 HTTP 错误码分离。</summary>
+    public const string StaleRevision = "StaleRevision";
+}
+
 public sealed record HostCharacterTransferResponse(
     bool Accepted,
     string? Reject,
@@ -359,7 +374,12 @@ public sealed record HostCatalogWeaponDto(
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
     bool HitCountInheritedFromCategory = false,
     bool SegmentMultipliersInheritedFromCategory = false,
-    bool CanSelectTargetsBehindUnits = true);
+    bool CanSelectTargetsBehindUnits = true,
+    int PatternWidth = 1,
+    string Affected = "Enemy",
+    bool RequiresOccupant = true,
+    string Blocker = "None",
+    bool CenterAnchored = false);
 
 public sealed record HostCatalogDamageComponentDto(string Channel, int Amount);
 
@@ -381,7 +401,12 @@ public sealed record HostCatalogSkillLevelDto(
     int AttributeCoefficientBasisPoints = 0,
     int HitCount = 1,
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
-    bool CanSelectTargetsBehindUnits = true);
+    bool CanSelectTargetsBehindUnits = true,
+    int PatternWidth = 1,
+    string Affected = "Enemy",
+    bool RequiresOccupant = true,
+    string Blocker = "None",
+    bool CenterAnchored = false);
 
 public sealed record HostCatalogSkillDto(
     string Id,

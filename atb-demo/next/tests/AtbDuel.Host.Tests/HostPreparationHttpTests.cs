@@ -52,7 +52,7 @@ public sealed class HostPreparationHttpTests
                     JsonOptions,
                     TestContext.Current.CancellationToken);
                 createSibling.EnsureSuccessStatusCode();
-                var withSibling = await createSibling.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
+                var withSibling = await ReadWriteStateAsync(createSibling);
                 var sibling = withSibling!.CharacterCollection!.Characters
                     .Single(item => item.CharacterInstanceId != characterInstanceId && item.RoleId == character.RoleId);
                 var siblingBaseTick = sibling.Profile!.BaseTick;
@@ -73,7 +73,7 @@ public sealed class HostPreparationHttpTests
                     JsonOptions,
                     TestContext.Current.CancellationToken);
                 response.EnsureSuccessStatusCode();
-                var updated = await response.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
+                var updated = await ReadWriteStateAsync(response);
                 var updatedCharacter = updated!.CharacterCollection!.Characters
                     .Single(item => item.CharacterInstanceId == character.CharacterInstanceId);
                 Assert.Equal(expectedBaseTick, updatedCharacter.Profile!.BaseTick);
@@ -223,13 +223,19 @@ public sealed class HostPreparationHttpTests
         Assert.Null(incomplete.State.View);
 
         var preferredRoleId = ChooseRoster(state, seatIndex: 0, reverseRoles: false)[0].RoleId;
-        var staleCreate = await client.PostAsJsonAsync("/api/collection/create", new
+        using var staleCreate = await client.PostAsJsonAsync("/api/collection/create", new
         {
             revision = preparation.View.Revision - 1,
             roleId = preferredRoleId,
             name = "must not be created",
-        });
-        Assert.Equal(HttpStatusCode.Conflict, staleCreate.StatusCode);
+        }, JsonOptions, TestContext.Current.CancellationToken);
+        // 修订过期是「输掉版本竞争」：不是请求错误，因此是 200 + 拒绝码 + 最新投影。
+        Assert.Equal(HttpStatusCode.OK, staleCreate.StatusCode);
+        var staleBody = await staleCreate.Content.ReadFromJsonAsync<HostWriteResponse>(
+            JsonOptions, TestContext.Current.CancellationToken);
+        Assert.NotNull(staleBody);
+        Assert.False(staleBody!.Accepted);
+        Assert.Equal(HostWriteResponse.StaleRevision, staleBody.Reject);
         var afterStaleCreate = await GetAsync<HostStateDto>(client, "/api/state");
         Assert.Equal(initialCollection.Characters.Count, afterStaleCreate.CharacterCollection!.Characters.Count);
         Assert.Equal(preparation.View.Revision, afterStaleCreate.Preparation!.View.Revision);
@@ -1555,7 +1561,7 @@ public sealed class HostPreparationHttpTests
                 armorInstanceId = armor.InstanceId,
             });
             Assert.Equal(HttpStatusCode.Conflict, deletion.Status);
-            Assert.Contains("still installed", deletion.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("installed", deletion.Body, StringComparison.OrdinalIgnoreCase);
             var after = await GetAsync<HostStateDto>(client, "/api/state");
             Assert.Contains(after.CharacterCollection!.Armors!, item => item.InstanceId == armor.InstanceId);
         }
@@ -1615,13 +1621,27 @@ public sealed class HostPreparationHttpTests
         return picks.ToArray();
     }
 
-    private static object ToSelection(Pick pick) => new
+    /// <summary>
+    /// 准备期阵容选择载荷。具名 record 而不是匿名类型：调用方需要在
+    /// 复制选择的同时改写防具装配（<c>with</c>）。
+    /// </summary>
+    private sealed record SelectionPayload
     {
-        characterInstanceId = pick.CharacterInstanceId,
-        roleId = pick.RoleId,
-        cell = pick.Cell,
-        currentWeaponId = pick.CurrentWeaponId,
-        reserveWeaponId = pick.ReserveWeaponId,
+        public string CharacterInstanceId { get; init; } = string.Empty;
+        public string RoleId { get; init; } = string.Empty;
+        public int Cell { get; init; }
+        public string? CurrentWeaponId { get; init; }
+        public string? ReserveWeaponId { get; init; }
+        public IReadOnlyList<string>? ArmorIds { get; init; }
+    }
+
+    private static SelectionPayload ToSelection(Pick pick) => new()
+    {
+        CharacterInstanceId = pick.CharacterInstanceId,
+        RoleId = pick.RoleId,
+        Cell = pick.Cell,
+        CurrentWeaponId = pick.CurrentWeaponId,
+        ReserveWeaponId = pick.ReserveWeaponId,
     };
 
     private static void AssertPreparingView(
@@ -1709,9 +1729,32 @@ public sealed class HostPreparationHttpTests
         using var response = await client.PostAsJsonAsync(path, payload, JsonOptions, TestContext.Current.CancellationToken);
         var raw = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(response.IsSuccessStatusCode, $"POST {path} -> {(int)response.StatusCode}: {raw}");
+        if (typeof(T) == typeof(HostStateDto))
+        {
+            using var document = JsonDocument.Parse(raw);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("accepted", out _)
+                && document.RootElement.TryGetProperty("state", out _))
+            {
+                var write = JsonSerializer.Deserialize<HostWriteResponse>(raw, JsonOptions);
+                Assert.NotNull(write);
+                Assert.True(write!.Accepted, $"POST {path} rejected: {write.Reject}");
+                return (T)(object)write.State;
+            }
+        }
         var value = JsonSerializer.Deserialize<T>(raw, JsonOptions);
         Assert.NotNull(value);
         return value!;
+    }
+
+    private static async Task<HostStateDto> ReadWriteStateAsync(HttpResponseMessage response)
+    {
+        var raw = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, $"POST write -> {(int)response.StatusCode}: {raw}");
+        var write = JsonSerializer.Deserialize<HostWriteResponse>(raw, JsonOptions);
+        Assert.NotNull(write);
+        Assert.True(write!.Accepted, $"POST write rejected: {write.Reject}");
+        return write.State;
     }
 
     private static Task<HostPreparationResponse> PostPreparationAsync(HttpClient client, object payload)

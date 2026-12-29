@@ -62,7 +62,12 @@ internal sealed record OrderSkillSpec(
     public int HitCount { get; init; } = 1;
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
     public bool CanSelectTargetsBehindUnits { get; init; } = true;
+    public TargetingPattern? Pattern { get; init; }
     public string? AttributeGrade { get; init; }
+
+    /// <summary>统一目标选取原型；缺省由旧字段推导。</summary>
+    public TargetingPattern Targeting => Pattern
+        ?? TargetingPattern.FromLegacy(TargetSide, Range, AllowSelf, CanSelectTargetsBehindUnits);
 }
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)

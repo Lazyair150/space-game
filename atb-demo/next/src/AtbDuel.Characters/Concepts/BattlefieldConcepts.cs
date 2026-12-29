@@ -241,5 +241,51 @@ public sealed class BattlefieldDefinition
             });
     }
 
+    /// <summary>
+    /// 任意长度、任意非对称席位数的连通直线战场：全部格位按 Cell 线序串联（含中线），
+    /// 因此战斗中可跨侧进入空格，敌占格由内核按占位单位阵营拒绝。
+    /// 初始布阵仍按双方靠近中线的前排顺序排布，保持公平约定。
+    /// </summary>
+    public static BattlefieldDefinition ConnectedLinear(int player0Slots, int player1Slots, string? id = null)
+    {
+        if (player0Slots <= 0 || player1Slots <= 0)
+            throw new ArgumentOutOfRangeException(nameof(player0Slots), "Both sides require at least one position.");
+
+        var total = player0Slots + player1Slots;
+        var positions = new List<BattlefieldPositionDefinition>(total);
+        for (var slot = 1; slot <= player0Slots; slot++)
+        {
+            var adjacent = new List<string>(2);
+            if (slot > 1) adjacent.Add(StablePositionId(BattlefieldSide.Player0, slot - 1));
+            if (slot < player0Slots) adjacent.Add(StablePositionId(BattlefieldSide.Player0, slot + 1));
+            else adjacent.Add(StablePositionId(BattlefieldSide.Player1, 1));
+            positions.Add(new BattlefieldPositionDefinition(
+                StablePositionId(BattlefieldSide.Player0, slot), BattlefieldSide.Player0, slot, slot, adjacent));
+        }
+        for (var slot = 1; slot <= player1Slots; slot++)
+        {
+            var adjacent = new List<string>(2);
+            if (slot > 1) adjacent.Add(StablePositionId(BattlefieldSide.Player1, slot - 1));
+            else adjacent.Add(StablePositionId(BattlefieldSide.Player0, player0Slots));
+            if (slot < player1Slots) adjacent.Add(StablePositionId(BattlefieldSide.Player1, slot + 1));
+            positions.Add(new BattlefieldPositionDefinition(
+                StablePositionId(BattlefieldSide.Player1, slot), BattlefieldSide.Player1, slot, player0Slots + slot, adjacent));
+        }
+
+        return new BattlefieldDefinition(
+            id ?? $"connected-linear-{player0Slots}v{player1Slots}",
+            positions,
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = Enumerable.Range(1, player0Slots)
+                    .Reverse()
+                    .Select(slot => StablePositionId(BattlefieldSide.Player0, slot))
+                    .ToArray(),
+                [BattlefieldSide.Player1] = Enumerable.Range(1, player1Slots)
+                    .Select(slot => StablePositionId(BattlefieldSide.Player1, slot))
+                    .ToArray(),
+            });
+    }
+
     private static string StablePositionId(BattlefieldSide side, int slot) => $"P{(int)side}-{slot}";
 }

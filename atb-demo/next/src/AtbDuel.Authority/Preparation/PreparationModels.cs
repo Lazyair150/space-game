@@ -42,6 +42,7 @@ public enum PreparationRejectCode
     OrderLiquidMismatch,
     UnknownArmor,
     DuplicateArmor,
+    DuplicateOrderRequirement,
 }
 
 /// <summary>One editable producer module instance in a prepared loadout.</summary>

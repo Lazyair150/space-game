@@ -261,14 +261,19 @@ function onActionPanelClick(event) {
   }
   if (button.dataset.combatKind) {
     const kind = button.dataset.combatKind;
-    const targetId = (kind === "Attack" || kind === "Skill") && button.dataset.combatTarget !== undefined
+    const targetId = (kind === "Attack" || kind === "Skill")
+      && button.dataset.combatTarget !== undefined && button.dataset.combatTarget !== ""
       ? Number(button.dataset.combatTarget)
+      : null;
+    const targetPositionId = (kind === "Attack" || kind === "Skill") && button.dataset.combatPosition
+      ? button.dataset.combatPosition
       : null;
     const current = composer.combat;
     const same = kind === "None"
       ? current == null
       : current?.kind === kind
         && (current?.targetUnitId ?? null) === targetId
+        && (current?.targetPositionId ?? null) === targetPositionId
         && (kind !== "Skill" || (current?.skillInstanceId === button.dataset.skillInstance
           && current?.skillOrderInstanceId === button.dataset.skillPlan
           && current?.optionId === Number(button.dataset.orderId)
@@ -280,21 +285,55 @@ function onActionPanelClick(event) {
       composer.combat = {
         kind,
         targetUnitId: targetId,
+        targetPositionId,
         skillInstanceId: button.dataset.skillInstance ?? "",
         skillOrderInstanceId: button.dataset.skillPlan ?? "",
         optionId: Number(button.dataset.orderId),
         optionVersion: button.dataset.orderVersion ?? "",
       };
-    } else composer.combat = { kind, targetUnitId: targetId };
+    } else composer.combat = { kind, targetUnitId: targetId, targetPositionId };
     void syncComposer();
   }
 }
 
 function onBoardClick(event) {
   if (isPublicView()) return;
-  const target = event.target?.closest?.("[data-board-position]");
+  const target = event.target?.closest?.("[data-board-position], [data-combat-position]");
   if (!target || battleUi.syncing || battleUi.submitting) return;
-  const positionId = target.dataset.boardPosition;
+  const positionId = target.dataset.boardPosition ?? target.dataset.combatPosition;
+  const combatPositionId = target.dataset.combatPosition;
+  if (combatPositionId) {
+    const actionId = target.dataset.combatAction ?? "combat.attack";
+    const current = battleUi.composer.combat;
+    if (current?.kind === (actionId === "combat.use_skill" ? "Skill" : "Attack")
+        && current.targetPositionId === combatPositionId
+        && (current.skillInstanceId ?? "") === (target.dataset.skillInstance ?? "")
+        && (current.skillOrderInstanceId ?? "") === (target.dataset.skillPlan ?? "")) return;
+    pushComposerHistory();
+    if (actionId === "combat.use_skill") {
+      battleUi.composer.combat = {
+        kind: "Skill",
+        targetUnitId: target.dataset.combatTarget !== undefined && target.dataset.combatTarget !== ""
+          ? Number(target.dataset.combatTarget)
+          : null,
+        targetPositionId: combatPositionId,
+        skillInstanceId: target.dataset.skillInstance ?? "",
+        skillOrderInstanceId: target.dataset.skillPlan ?? "",
+        optionId: Number(target.dataset.orderId),
+        optionVersion: target.dataset.orderVersion ?? "",
+      };
+    } else {
+      battleUi.composer.combat = {
+        kind: "Attack",
+        targetUnitId: target.dataset.combatTarget !== undefined && target.dataset.combatTarget !== ""
+          ? Number(target.dataset.combatTarget)
+          : null,
+        targetPositionId: combatPositionId,
+      };
+    }
+    void syncComposer();
+    return;
+  }
   const candidate = (prepOptionContext().candidates ?? []).find(item =>
     item.actionId === "prep.swap" && item.targetPositionId === positionId);
   if (!candidate) {

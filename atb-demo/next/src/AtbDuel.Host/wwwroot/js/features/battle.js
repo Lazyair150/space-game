@@ -86,10 +86,34 @@ function renderBoard() {
   const positionActions = new Map(prepCandidates
     .filter((candidate) => candidate.actionId === "prep.swap" && candidate.targetPositionId)
     .map((candidate) => [candidate.targetPositionId, candidate]));
+  const combatCandidates = combatOptionContext().candidates ?? [];
+  const combatPositionActions = new Map(combatCandidates
+    .filter((candidate) => candidate.targetPositionId
+      && (candidate.actionId === "combat.attack" || candidate.actionId === "combat.use_skill"))
+    .map((candidate) => [candidate.targetPositionId, candidate]));
+  const composer = getBattleUi().composer;
+  const selectedCombatCandidate = combatCandidates.find((candidate) => {
+    const anchor = candidate.targetPositionId ?? null;
+    if (composer.combat?.kind === "Attack" && candidate.actionId === "combat.attack") {
+      return (candidate.targetUnitId ?? null) === (composer.combat.targetUnitId ?? null)
+        && anchor === (composer.combat.targetPositionId ?? null);
+    }
+    if (composer.combat?.kind === "Skill" && candidate.actionId === "combat.use_skill") {
+      return candidate.skillInstanceId === composer.combat.skillInstanceId
+        && candidate.skillOrderInstanceId === composer.combat.skillOrderInstanceId
+        && (candidate.targetUnitId ?? null) === (composer.combat.targetUnitId ?? null)
+        && anchor === (composer.combat.targetPositionId ?? null);
+    }
+    return false;
+  });
+  const highlightedCells = new Set(selectedCombatCandidate?.patternCells ?? []);
   const canChoosePosition = battle.pendingUnitId != null
     && getState().view.status === "Active"
     && !isAwaitingHandoff()
     && !getBattleUi().syncing && !getBattleUi().submitting;
+  const patternButton = (action) => action
+    ? `<button type="button" class="position-action pattern" data-combat-position="${htmlEscape(action.targetPositionId)}" data-combat-action="${htmlEscape(action.actionId)}"${action.targetUnitId != null ? ` data-combat-target="${action.targetUnitId}"` : ""}${action.skillInstanceId ? ` data-skill-instance="${htmlEscape(action.skillInstanceId)}" data-skill-plan="${htmlEscape(action.skillOrderInstanceId ?? "")}" data-order-id="${action.optionId ?? ""}" data-order-version="${htmlEscape(action.optionVersion ?? "")}"` : ""}>${action.actionId === "combat.use_skill" ? "以此格施放技能" : "以此格为攻击中心"}</button>`
+    : "";
   const parts = [];
   for (const position of positions) {
     const cell = position.cell;
@@ -99,8 +123,9 @@ function renderBoard() {
       const action = canChoosePosition ? positionActions.get(position?.id) : null;
       const actionButton = action
         ? `<button type="button" class="position-action move" data-board-position="${htmlEscape(action.targetPositionId)}">移动到此空位</button>`
-        : "";
-      parts.push(`<div class="cell ${sideClass} empty ${action ? "position-target move-target" : ""}" data-position-id="${htmlEscape(position?.id ?? "")}"><span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? "—")}</span><span>空位</span>${actionButton}</div>`);
+        : patternButton(canChoosePosition ? combatPositionActions.get(position.id) : null);
+      const highlight = highlightedCells.has(cell) ? "pattern-target" : "";
+      parts.push(`<div class="cell ${sideClass} empty ${action ? "position-target move-target" : ""} ${highlight}" data-position-id="${htmlEscape(position?.id ?? "")}"><span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? "—")}</span><span>空位</span>${actionButton}</div>`);
       continue;
     }
     const roleText = roleDisplayName(unit.roleId, unit.roleName);
@@ -132,8 +157,9 @@ function renderBoard() {
     const positionAction = canChoosePosition ? positionActions.get(position?.id) : null;
     const positionActionButton = positionAction
       ? `<button type="button" class="position-action swap" data-board-position="${htmlEscape(positionAction.targetPositionId)}">与此角色交换位置</button>`
-      : "";
-    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""} ${positionAction ? "position-target swap-target" : ""}" data-position-id="${htmlEscape(position?.id ?? unit.positionId ?? "")}">
+      : patternButton(canChoosePosition ? combatPositionActions.get(position.id) : null);
+    const highlight = highlightedCells.has(cell) ? "pattern-target" : "";
+    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""} ${positionAction ? "position-target swap-target" : ""} ${highlight}" data-position-id="${htmlEscape(position?.id ?? unit.positionId ?? "")}">
       <span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? unit.positionId ?? "")}</span>
       <div class="unit-card ${unit.dead ? "dead" : ""}">
         <div class="unit-top"><span class="unit-name">${htmlEscape(roleText)}</span><span class="unit-owner">${sideLabel(unit.side)}</span></div>
@@ -438,11 +464,15 @@ function renderBoard() {
       const seen = new Set();
       for (const candidate of attackCandidates) {
         const targetId = candidate.targetUnitId ?? null;
-        const key = `attack:${targetId ?? "auto"}`;
+        const anchorId = candidate.targetPositionId ?? null;
+        const key = `attack:${targetId ?? "auto"}:${anchorId ?? "auto"}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const active = composer.combat?.kind === "Attack" && (composer.combat.targetUnitId ?? null) === targetId;
-        if (targetId == null) {
+        const active = composer.combat?.kind === "Attack"
+          && (composer.combat.targetUnitId ?? null) === targetId
+          && (composer.combat.targetPositionId ?? null) === anchorId;
+        const anchorAttr = anchorId ? ` data-combat-position="${htmlEscape(anchorId)}"` : "";
+        if (targetId == null && anchorId == null) {
           const ownActor = combatCtx.view?.ownUnits?.find((unit) => unit.unitId === pendingId);
           const mode = ownActor?.currentWeapon?.targetMode ?? "Single";
           const modeLabel = mode === "Random"
@@ -450,7 +480,11 @@ function renderBoard() {
             : mode === "Group" ? "群体攻击（射程内全部敌人）" : "攻击";
           combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Attack"${disabled}>${modeLabel}</button>`;
         } else {
-          combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Attack" data-combat-target="${targetId}"${disabled}>攻击 → ${htmlEscape(unitLabelFor(targetId, combatCtx.view))}</button>`;
+          const label = targetId != null
+            ? `攻击 → ${htmlEscape(unitLabelFor(targetId, combatCtx.view))}`
+            : `攻击 → 中心格 ${htmlEscape(anchorId)}`;
+          const targetAttr = targetId != null ? ` data-combat-target="${targetId}"` : "";
+          combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Attack"${targetAttr}${anchorAttr}${disabled}>${label}</button>`;
         }
       }
     }
@@ -460,21 +494,35 @@ function renderBoard() {
       const seenSkill = new Set();
       for (const candidate of skillCandidates) {
         const targetId = candidate.targetUnitId ?? null;
+        const anchorId = candidate.targetPositionId ?? null;
         const skill = candidate.skill;
-        const key = `skill:${candidate.skillInstanceId ?? "?"}:${candidate.skillOrderInstanceId ?? "?"}:${targetId ?? "auto"}`;
+        const key = `skill:${candidate.skillInstanceId ?? "?"}:${candidate.skillOrderInstanceId ?? "?"}:${targetId ?? "auto"}:${anchorId ?? "auto"}`;
         if (seenSkill.has(key)) continue;
         seenSkill.add(key);
         const active = composer.combat?.kind === "Skill"
           && composer.combat.skillInstanceId === candidate.skillInstanceId
           && composer.combat.skillOrderInstanceId === candidate.skillOrderInstanceId
-          && (composer.combat.targetUnitId ?? null) === targetId;
+          && (composer.combat.targetUnitId ?? null) === targetId
+          && (composer.combat.targetPositionId ?? null) === anchorId;
         const effectWord = skill?.effect === "Heal" ? "治疗" : "伤害";
-        const skillLabel = skill ? `${skill.name}（${effectWord} ${skill.value} · 射程 ${skill.range}）` : "主动技能";
+        const patternParts = skill ? [
+          (skill.centerAnchored === true || skill.patternWidth > 1) ? "中心格锚定" : null,
+          skill.patternWidth > 1 ? `形式宽度 ${skill.patternWidth}` : null,
+          skill.affected === "Both" ? "友伤" : null,
+          skill.requiresOccupant === false ? "可施放空格" : null,
+          skill.blocker === "FirstEligible" ? "射线首个阻拦" : null,
+        ].filter(Boolean) : [];
+        const patternInfo = patternParts.length ? ` · ${patternParts.join(" · ")}` : "";
+        const skillLabel = skill ? `${skill.name}（${effectWord} ${skill.value} · 射程 ${skill.range}${patternInfo}）` : "主动技能";
         const orderInfo = findSkillOrderInstance(combatCtx.view, candidate.skillInstanceId, candidate.skillOrderInstanceId);
         const planLabel = orderInfo?.order ? ` · 订单需求 ${orderInfo.order.totalJars} Jar · 触发 Lv.${orderInfo.order.resolvedLevel}` : "";
         const choiceLabel = `技能·${skillLabel}（订单 ${candidate.skillOrderInstanceId ?? "-"}${planLabel}）`;
-        const label = targetId == null ? choiceLabel : `${choiceLabel} → ${unitLabelFor(targetId, combatCtx.view)}`;
-        combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Skill" data-skill-instance="${htmlEscape(candidate.skillInstanceId ?? "")}" data-skill-plan="${htmlEscape(candidate.skillOrderInstanceId ?? "")}" data-order-id="${candidate.optionId ?? ""}" data-order-version="${htmlEscape(candidate.optionVersion ?? "")}"${targetId != null ? ` data-combat-target="${targetId}"` : ""}${disabled}>${htmlEscape(label)}</button>`;
+        const label = targetId != null
+          ? `${choiceLabel} → ${unitLabelFor(targetId, combatCtx.view)}`
+          : anchorId != null ? `${choiceLabel} → 中心格 ${anchorId}` : choiceLabel;
+        const targetAttr = targetId != null ? ` data-combat-target="${targetId}"` : "";
+        const anchorAttr = anchorId != null ? ` data-combat-position="${htmlEscape(anchorId)}"` : "";
+        combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Skill" data-skill-instance="${htmlEscape(candidate.skillInstanceId ?? "")}" data-skill-plan="${htmlEscape(candidate.skillOrderInstanceId ?? "")}" data-order-id="${candidate.optionId ?? ""}" data-order-version="${htmlEscape(candidate.optionVersion ?? "")}"${targetAttr}${anchorAttr}${disabled}>${htmlEscape(label)}</button>`;
       }
     }
   
@@ -512,5 +560,5 @@ function renderBoard() {
     </div>`;
   }
 
-  return { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel, resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError };
+  return { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel };
 }

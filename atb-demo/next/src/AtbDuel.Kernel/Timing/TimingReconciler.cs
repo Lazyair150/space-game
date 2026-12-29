@@ -153,6 +153,15 @@ internal sealed class RoundSettlementPipeline
 
         // 4. VictoryResolution: outcome policy decides; GameOver terminates the pipeline.
         var outcome = _policies.Outcome.Resolve(settlement);
+        if (outcome == KernelOutcome.Ongoing
+            && !battle.Units.Any(u => ctx.Facts.Query(StateSubjects.Unit(u.Id)) is
+                { Exists: true, Dead: false, Frozen: false }))
+        {
+            // No unfrozen survivor remains, so no future tick can ever select a pending actor.
+            // Terminate as a draw instead of leaving the match stuck in an unplayable round.
+            outcome = KernelOutcome.Draw;
+        }
+
         battle.Outcome = outcome;
         settlement.Outcome = outcome;
         var gameOver = outcome != KernelOutcome.Ongoing;

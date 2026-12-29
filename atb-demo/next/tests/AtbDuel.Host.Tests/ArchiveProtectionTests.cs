@@ -47,7 +47,7 @@ public sealed class ArchiveProtectionTests
             Assert.Throws<HostConflictException>(() => store.CreateArmorInstance(owner, pack.ArmorLibrary[0].Id, persist: false));
             Assert.Throws<HostConflictException>(() => store.RemoveWeaponInstance(owner, new WeaponInstanceId("weapon:missing"), persist: false));
             Assert.Throws<HostConflictException>(() => store.RemoveArmorInstance(owner, new ArmorInstanceId("armor:missing"), persist: false));
-            Assert.Throws<HostConflictException>(() => store.RemoveSkillInstance(owner, store.GetSkillInventory(owner).Instances[0].Id));
+            Assert.Throws<HostConflictException>(() => store.RemoveSkillInstance(owner, store.GetSkillInventory(owner).Instances.First().Id));
             // 原档案未被改写。
             Assert.Equal("{\"schemaVersion\":999,\"characters\":[]}", File.ReadAllText(path));
             Assert.NotNull(other);

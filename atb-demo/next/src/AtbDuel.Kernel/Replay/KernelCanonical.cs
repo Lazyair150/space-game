@@ -171,6 +171,21 @@ internal static class KernelCanonical
             foreach (var multiplier in multipliers)
                 w.WriteInt(multiplier);
         }
+        WriteNonLegacyPattern(w, profile.HasNonLegacyPattern, profile.Pattern);
+    }
+
+    /// <summary>追加写入非旧式目标选取原型；旧内容不写任何字节，保持 v1 摘要稳定。</summary>
+    private static void WriteNonLegacyPattern(CanonicalWriter w, bool present, TargetingPattern? pattern)
+    {
+        w.WriteBool(present);
+        if (present && pattern is not null)
+        {
+            w.WriteInt(pattern.Width);
+            w.WriteInt((int)pattern.Affected);
+            w.WriteInt((int)pattern.Blocker);
+            w.WriteBool(pattern.RequiresOccupant);
+            w.WriteInt((int)pattern.Anchor);
+        }
     }
 
     private static void WriteSkillProfile(CanonicalWriter w, SkillProfile skill)
@@ -197,6 +212,7 @@ internal static class KernelCanonical
                 w.WriteInt(effect.Amount);
             }
         }
+        WriteNonLegacyPattern(w, skill.HasNonLegacyPattern, skill.Pattern);
     }
 
     private static void WriteCommand(CanonicalWriter w, KernelCommandRecord command)

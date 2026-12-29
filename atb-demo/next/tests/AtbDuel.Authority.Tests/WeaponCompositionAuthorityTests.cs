@@ -22,7 +22,7 @@ public sealed class WeaponCompositionAuthorityTests
             Seed = 31,
             Units =
             [
-                AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10) with
+                AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 10, maxHp: 10) with
                 {
                     Weapons = composition,
                     CharacterSkillInstanceIds = [],
@@ -181,7 +181,7 @@ public sealed class WeaponCompositionAuthorityTests
         {
             Units =
             [
-                AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10) with
+                AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 10, maxHp: 10) with
                 {
                     Weapons = composition,
                     CharacterSkillInstanceIds = [],

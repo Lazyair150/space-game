@@ -116,7 +116,7 @@ public sealed class DamageSettlementTests
         var result = DamageSettlement.Resolve(packet, Defense(0, 0));
 
         Assert.Equal(CombatChannelRules.Scale, result.HpLossFixed);
-        Assert.Equal("Strike:0:1:0;Wood:0:1:0", result.Describe());
+        Assert.Equal("Strike:0:1:1;Wood:0:1:1", result.Describe());
         Assert.All(result.Outcomes, outcome =>
         {
             Assert.Equal(CombatChannelRules.Scale / 2, outcome.OverflowFixed);
@@ -141,7 +141,7 @@ public sealed class DamageSettlementTests
                 outcome.BypassedArmor)));
 
         Assert.Equal(1, damage.Amount);
-        Assert.Equal("Strike:0:1:0;Wood:0:1:0", damage.Detail);
+        Assert.Equal("Strike:0:1:1;Wood:0:1:1", damage.Detail);
         Assert.Equal(2, damage.Outcomes!.Count);
         Assert.Equal(CombatChannelRules.Scale / 2, damage.Outcomes[0].OverflowFixed);
         Assert.Equal(CombatChannelRules.Scale / 2, damage.Outcomes[1].OverflowFixed);
@@ -162,7 +162,7 @@ public sealed class DamageSettlementTests
         // Neither channel individually reaches half a point, but together they round to 1 HP.
         Assert.Equal(9_800L, belowHalfPerChannel.HpLossFixed);
         Assert.Equal(1, belowHalfPerChannel.HpLossRounded);
-        Assert.Equal("Strike:0:0:0;Wood:0:0:0", belowHalfPerChannel.Describe());
+        Assert.Equal("Strike:0:0:1;Wood:0:0:1", belowHalfPerChannel.Describe());
 
         var aboveHalfPerChannel = DamageSettlement.Resolve(
             new DamagePacket(
@@ -176,7 +176,7 @@ public sealed class DamageSettlementTests
         // Each legacy per-channel detail rounds to 1, but the actual aggregate is only 1.02 HP.
         Assert.Equal(10_200L, aboveHalfPerChannel.HpLossFixed);
         Assert.Equal(1, aboveHalfPerChannel.HpLossRounded);
-        Assert.Equal("Strike:0:1:0;Wood:0:1:0", aboveHalfPerChannel.Describe());
+        Assert.Equal("Strike:0:1:1;Wood:0:1:1", aboveHalfPerChannel.Describe());
     }
 
     [Fact]
@@ -329,7 +329,7 @@ public sealed class DamageSettlementTests
             1,
             [UnitSeed.Battle(1, KernelSide.Player0, 3, 1, magicArmor: 1_000_001)]));
 
-        var excessiveResistance = Enumerable.Repeat(CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray();
+        var excessiveResistance = Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray();
         excessiveResistance[(int)CombatChannel.Fire] = 1_000_001;
         Assert.Throws<ArgumentException>(() => KernelMatch.Create(
             1,
@@ -487,8 +487,8 @@ public sealed class DamageSettlementTests
         Assert.Equal(physicalForward.PhysicalArmorSpentFixed, physicalReverse.PhysicalArmorSpentFixed);
         Assert.Equal(physicalForward.HpLossFixed, physicalReverse.HpLossFixed);
         Assert.Equal(
-            physicalForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).Reverse(),
-            physicalReverse.Outcomes.Select(outcome => outcome.ArmorSpentFixed));
+            physicalForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).ToArray(),
+            physicalReverse.Outcomes.Select(outcome => outcome.ArmorSpentFixed).ToArray());
 
         var magicPacket = new DamagePacket(
         [
@@ -514,8 +514,8 @@ public sealed class DamageSettlementTests
         Assert.Equal(magicForward.MagicArmorSpentFixed, magicReverse.MagicArmorSpentFixed);
         Assert.Equal(magicForward.HpLossFixed, magicReverse.HpLossFixed);
         Assert.Equal(
-            magicForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).Reverse(),
-            magicReverse.Outcomes.Select(outcome => outcome.ArmorSpentFixed));
+            magicForward.Outcomes.Select(outcome => outcome.ArmorSpentFixed).ToArray(),
+            magicReverse.Outcomes.Select(outcome => outcome.ArmorSpentFixed).ToArray());
     }
 
     [Fact]

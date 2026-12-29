@@ -51,7 +51,7 @@ public sealed class ContentToolV2Tests
     public void Base_combat_demo_uses_grade_table_category_combo_defaults_and_skill_attack_profiles()
     {
         var document = LoadPack();
-        Assert.Equal("2.12.1", document.Version);
+        Assert.Equal("2.13.0", document.Version);
         Assert.Equal(
             new[] { 900, 800, 700, 600, 500, 400 },
             document.AttackAttributeGrades.OrderBy(item => item.Grade)
@@ -109,7 +109,7 @@ public sealed class ContentToolV2Tests
         var original = document.Skills[0];
         var updated = original with
         {
-            PowerTiers = original.PowerTiers.Select(tier => tier with
+            PowerTiers = original.PowerTiers!.Select(tier => tier with
             {
                 Effect = SkillEffect.Damage,
                 TargetSide = SkillTargetSide.Enemy,
@@ -118,6 +118,7 @@ public sealed class ContentToolV2Tests
                 AllowSelf = false,
                 Effects = [new SkillEffectComponent(DamageChannel.Fire, tier.Value)],
                 AttackKind = SkillAttackKind.Magic,
+                AttributeGrade = null,
                 AttributeCoefficientBasisPoints = 750,
                 HitCount = 2,
                 SegmentMultipliersBasisPoints = [6000, 4000],
@@ -133,7 +134,7 @@ public sealed class ContentToolV2Tests
 
         var parsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(modified));
         Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
-        var restored = parsed.Document!.Skills.Single(item => item.Id == original.Id).PowerTiers[0];
+        var restored = parsed.Document!.Skills.Single(item => item.Id == original.Id).PowerTiers![0];
         Assert.Equal(SkillAttackKind.Magic, restored.AttackKind);
         Assert.Equal(750, restored.AttributeCoefficientBasisPoints);
         Assert.Equal(2, restored.HitCount);
@@ -272,7 +273,7 @@ public sealed class ContentToolV2Tests
         };
         var originalSkill = document.Skills[0] with
         {
-            PowerTiers = document.Skills[0].PowerTiers.Select(tier => tier with
+            PowerTiers = document.Skills[0].PowerTiers!.Select(tier => tier with
             {
                 Effect = SkillEffect.Damage,
                 TargetSide = SkillTargetSide.Enemy,
@@ -289,7 +290,11 @@ public sealed class ContentToolV2Tests
         {
             Pack = document.Pack with
             {
-                AttackAttributeGrades = [new AttackAttributeGradeDefinition(AttackAttributeGrade.S, syntheticCoefficient)],
+                AttackAttributeGrades = document.AttackAttributeGrades
+                    .Select(mapping => mapping.Grade == AttackAttributeGrade.S
+                        ? new AttackAttributeGradeDefinition(AttackAttributeGrade.S, syntheticCoefficient)
+                        : mapping)
+                    .ToArray(),
                 Weapons = document.Weapons.Select(item => item.Id == originalWeapon.Id ? originalWeapon : item).ToArray(),
                 Skills = document.Skills.Select(item => item.Id == originalSkill.Id ? originalSkill : item).ToArray(),
             },
@@ -299,7 +304,7 @@ public sealed class ContentToolV2Tests
         var parsed = ContentPackV2Codec.Parse(json);
         Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
         Assert.Equal(syntheticCoefficient, parsed.Document!.Weapons.Single(item => item.Id == originalWeapon.Id).PhysicalCoefficientBasisPoints);
-        Assert.All(parsed.Document.Skills.Single(item => item.Id == originalSkill.Id).PowerTiers,
+        Assert.All(parsed.Document.Skills.Single(item => item.Id == originalSkill.Id).PowerTiers!,
             tier => Assert.Equal(syntheticCoefficient, tier.AttributeCoefficientBasisPoints));
         Assert.Equal(AttackAttributeGrade.S, parsed.Document.Weapons.Single(item => item.Id == originalWeapon.Id).AttributeGrade);
 
@@ -307,11 +312,14 @@ public sealed class ContentToolV2Tests
         {
             Pack = modified.Pack with
             {
-                AttackAttributeGrades =
-                [
-                    new AttackAttributeGradeDefinition(AttackAttributeGrade.S, 1000),
-                    new AttackAttributeGradeDefinition(AttackAttributeGrade.A, 2000),
-                ],
+                AttackAttributeGrades = modified.AttackAttributeGrades
+                    .Select(mapping => mapping.Grade switch
+                    {
+                        AttackAttributeGrade.S => new AttackAttributeGradeDefinition(AttackAttributeGrade.S, 1000),
+                        AttackAttributeGrade.A => new AttackAttributeGradeDefinition(AttackAttributeGrade.A, 2000),
+                        _ => mapping,
+                    })
+                    .ToArray(),
             },
         };
         var invalidParsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(invalidOrder));
@@ -344,8 +352,9 @@ public sealed class ContentToolV2Tests
             tier => Assert.True(tier.CanSelectTargetsBehindUnits));
         Assert.All(document.Skills.Single(item => item.Id == "sk_role_spear").PowerTiers!,
             tier => Assert.False(tier.CanSelectTargetsBehindUnits));
+        // sk_sig_c03「裂地」已迁移为中心格锚定的射线形态：首个受影响敌人截断。
         Assert.All(document.Skills.Single(item => item.Id == "sk_sig_c03").PowerTiers!,
-            tier => Assert.True(tier.CanSelectTargetsBehindUnits));
+            tier => Assert.False(tier.CanSelectTargetsBehindUnits));
     }
 
     [Fact]
@@ -355,7 +364,7 @@ public sealed class ContentToolV2Tests
         var originalWeapon = document.Weapons[0] with { CanSelectTargetsBehindUnits = false };
         var originalSkill = document.Skills[0] with
         {
-            PowerTiers = document.Skills[0].PowerTiers
+            PowerTiers = document.Skills[0].PowerTiers!
                 .Select(tier => tier with { CanSelectTargetsBehindUnits = false })
                 .ToArray(),
         };
@@ -371,9 +380,47 @@ public sealed class ContentToolV2Tests
         var parsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(modified));
         Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
         Assert.False(parsed.Document!.Weapons.Single(item => item.Id == originalWeapon.Id).CanSelectTargetsBehindUnits);
-        Assert.All(parsed.Document.Skills.Single(item => item.Id == originalSkill.Id).PowerTiers,
+        Assert.All(parsed.Document.Skills.Single(item => item.Id == originalSkill.Id).PowerTiers!,
             tier => Assert.False(tier.CanSelectTargetsBehindUnits));
     }
 
+    [Fact]
+    public void Migrated_content_patterns_round_trip_with_center_anchoring_and_friendly_fire()
+    {
+        var document = LoadPack();
+        var parsed = ContentPackV2Codec.Parse(ContentPackV2Codec.Serialize(document));
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => error.Code + "@" + error.Path)));
+        var reparsed = parsed.Document!;
 
+        var slider = reparsed.Weapons.Single(item => item.Id == "w17");
+        Assert.True(slider.CenterAnchored);
+        Assert.Equal(3, slider.PatternWidth);
+        Assert.Equal(PatternAffectedSide.Enemy, slider.EffectiveAffected);
+        Assert.True(slider.RequiresOccupant);
+
+        var meteor = reparsed.Skills.Single(item => item.Id == "sk_sig_c08");
+        Assert.All(meteor.PowerTiers!, tier =>
+        {
+            Assert.True(tier.CenterAnchored);
+            Assert.Equal(3, tier.PatternWidth);
+            Assert.Equal(PatternAffectedSide.Both, tier.EffectiveAffected);
+            Assert.False(tier.RequiresOccupant);
+        });
+
+        var ray = reparsed.Skills.Single(item => item.Id == "sk_sig_c03");
+        Assert.All(ray.PowerTiers!, tier =>
+        {
+            Assert.True(tier.CenterAnchored);
+            Assert.Equal(1, tier.PatternWidth);
+            Assert.False(tier.CanSelectTargetsBehindUnits);
+        });
+
+        var heal = reparsed.Skills.Single(item => item.Id == "sk_role_hidden");
+        Assert.All(heal.PowerTiers!, tier =>
+        {
+            Assert.True(tier.CenterAnchored);
+            Assert.Equal(3, tier.PatternWidth);
+            Assert.Equal(PatternAffectedSide.Ally, tier.EffectiveAffected);
+        });
+    }
 }

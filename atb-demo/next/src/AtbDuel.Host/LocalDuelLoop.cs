@@ -51,26 +51,26 @@ public sealed class LocalDuelLoop : IDisposable
 
     public HostStateDto Reset(ulong? seed) => Invoke(service => service.Reset(seed));
 
-    public HostStateDto CreateCharacter(HostCharacterCreateRequest request) => Invoke(service => service.CreateCharacter(request));
-    public HostStateDto UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
+    public HostWriteResponse CreateCharacter(HostCharacterCreateRequest request) => Invoke(service => service.CreateCharacter(request));
+    public HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
         => Invoke(service => service.UpdateCharacterProfile(request));
-    public HostStateDto CreateWeaponInstance(HostWeaponInstanceCreateRequest request)
+    public HostWriteResponse CreateWeaponInstance(HostWeaponInstanceCreateRequest request)
         => Invoke(service => service.CreateWeaponInstance(request));
-    public HostStateDto DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request)
+    public HostWriteResponse DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request)
         => Invoke(service => service.DeleteWeaponInstance(request));
-    public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
+    public HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
         => Invoke(service => service.UpdateWeaponProfile(request));
-    public HostStateDto CreateArmorInstance(HostArmorInstanceCreateRequest request)
+    public HostWriteResponse CreateArmorInstance(HostArmorInstanceCreateRequest request)
         => Invoke(service => service.CreateArmorInstance(request));
-    public HostStateDto UpdateArmorProfile(HostArmorProfileUpdateRequest request)
+    public HostWriteResponse UpdateArmorProfile(HostArmorProfileUpdateRequest request)
         => Invoke(service => service.UpdateArmorProfile(request));
-    public HostStateDto DeleteArmorInstance(HostArmorInstanceDeleteRequest request)
+    public HostWriteResponse DeleteArmorInstance(HostArmorInstanceDeleteRequest request)
         => Invoke(service => service.DeleteArmorInstance(request));
 
-    public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
+    public HostWriteResponse CreateSkillInstance(HostSkillInstanceCreateRequest request)
         => Invoke(service => service.CreateSkillInstance(request));
 
-    public HostStateDto DeleteSkillInstance(HostSkillInstanceDeleteRequest request)
+    public HostWriteResponse DeleteSkillInstance(HostSkillInstanceDeleteRequest request)
         => Invoke(service => service.DeleteSkillInstance(request));
 
     public HostStateDto TransferSkillInstance(HostSkillInstanceTransferRequest request)

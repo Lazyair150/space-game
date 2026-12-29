@@ -72,9 +72,8 @@ internal static class LocalDuelBattleUseCases
                 return mapResult(operation, session.OpenActionDraft(activeSeat));
 
             case HostDraftOperation.AppendStep:
-                if (request.Step is null)
-                    return reject(operation, HostDraftRejectCode.MalformedRequest);
-                return mapResult(operation, session.TryAppendActionDraftStep(activeSeat, draftId!, request.Step));
+                // 空步骤由 Authority 判定为 MalformedStep；Host 不再提前改写拒绝码。
+                return mapResult(operation, session.TryAppendActionDraftStep(activeSeat, draftId!, request.Step!));
 
             case HostDraftOperation.Rollback:
                 if (request.Depth is not { } depth)

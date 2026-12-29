@@ -22,8 +22,8 @@ internal interface IHostReplayTarget
     PreparationSession CreatePreparation();
     void RestoreSkillInventories(PreparationSession? preparation, PlayerCharacterCollectionStore collection);
     HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request);
-    HostStateDto UpdateCharacterProfile(HostCharacterProfileUpdateRequest request);
-    HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request);
+    HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request);
+    HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request);
     HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request);
     HostPreparationResponse ApplyPreparation(HostPreparationRequest request);
     HostIntentResponse SubmitForSeat(PlayerSide seat, HostIntentRequest request);

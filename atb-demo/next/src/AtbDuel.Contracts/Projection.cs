@@ -258,6 +258,27 @@ public sealed record ProjectedWeapon
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
     public bool CanSelectTargetsBehindUnits { get; init; } = true;
     public string? AttributeGrade { get; init; }
+    public int PatternWidth { get; init; } = 1;
+    public ProjectedPatternAffectedSide Affected { get; init; } = ProjectedPatternAffectedSide.Enemy;
+    public bool RequiresOccupant { get; init; } = true;
+    public ProjectedBlockerRule Blocker { get; init; } = ProjectedBlockerRule.None;
+    /// <summary>是否以中心格为锚选取目标；false 表示旧式全向自由选角。</summary>
+    public bool CenterAnchored { get; init; }
+}
+
+/// <summary>受影响阵营：Enemy/Ally 为旧二分，Both 表达友伤或双向作用。</summary>
+public enum ProjectedPatternAffectedSide
+{
+    Enemy = 0,
+    Ally = 1,
+    Both = 2,
+}
+
+/// <summary>射线阻拦规则：None 可越过，FirstEligible 由首个受影响单位截断。</summary>
+public enum ProjectedBlockerRule
+{
+    None = 0,
+    FirstEligible = 1,
 }
 
 /// <summary>
@@ -449,6 +470,12 @@ public sealed record ProjectedOrderSkill
     public int AttributeCoefficientBasisPoints { get; init; }
     public int HitCount { get; init; } = 1;
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
+    public int PatternWidth { get; init; } = 1;
+    public ProjectedPatternAffectedSide Affected { get; init; } = ProjectedPatternAffectedSide.Enemy;
+    public bool RequiresOccupant { get; init; } = true;
+    public ProjectedBlockerRule Blocker { get; init; } = ProjectedBlockerRule.None;
+    /// <summary>是否以中心格为锚选取目标；false 表示旧式全向自由选角。</summary>
+    public bool CenterAnchored { get; init; }
 }
 
 /// <summary>Owner-private derived monitor readout. The token is an opaque cache stamp, not authority.</summary>

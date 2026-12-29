@@ -267,4 +267,51 @@ public sealed class SkillEquipmentTests
         };
         Assert.NotEmpty(SkillPowerTierResolver.Validate(unordered));
     }
+
+    [Fact]
+    public void Skill_level_validation_uses_pattern_affected_side_instead_of_legacy_target_side()
+    {
+        SkillDefinition MakeDefinition(SkillPowerTierDefinition tier) => new(
+            "skill:pattern", "测试技能", "test", SkillKind.Weapon, null,
+            [
+                tier with { Level = 1, MinimumTotalJars = 2, Value = 5 },
+                tier with { Level = 2, MinimumTotalJars = 4, Value = 7 },
+                tier with { Level = 3, MinimumTotalJars = 6, Value = 9 },
+            ]);
+
+        var friendlyFire = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Group, false,
+            PatternWidth: 2, Affected: PatternAffectedSide.Both, RequiresOccupant: false));
+        Assert.Empty(SkillPowerTierResolver.Validate(friendlyFire));
+        Assert.Empty(ContentValidation.Validate(friendlyFire));
+
+        var friendlyFireWithSelf = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, true,
+            PatternWidth: 3, Affected: PatternAffectedSide.Both));
+        Assert.Empty(SkillPowerTierResolver.Validate(friendlyFireWithSelf));
+        Assert.Empty(ContentValidation.Validate(friendlyFireWithSelf));
+
+        var allyDamage = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+            Affected: PatternAffectedSide.Ally));
+        Assert.NotEmpty(SkillPowerTierResolver.Validate(allyDamage));
+        Assert.NotEmpty(ContentValidation.Validate(allyDamage));
+
+        var badWidth = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+            PatternWidth: 0));
+        Assert.NotEmpty(SkillPowerTierResolver.Validate(badWidth));
+        Assert.NotEmpty(ContentValidation.Validate(badWidth));
+
+        var badAffected = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+            Affected: (PatternAffectedSide)99));
+        Assert.NotEmpty(SkillPowerTierResolver.Validate(badAffected));
+        Assert.NotEmpty(ContentValidation.Validate(badAffected));
+
+        var singleWithoutOccupant = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+            CenterAnchored: true, RequiresOccupant: false));
+        Assert.NotEmpty(ContentValidation.Validate(singleWithoutOccupant));
+    }
 }

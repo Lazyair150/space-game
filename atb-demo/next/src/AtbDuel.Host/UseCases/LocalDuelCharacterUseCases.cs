@@ -10,7 +10,7 @@ namespace AtbDuel.Host;
 /// </summary>
 internal static class LocalDuelCharacterUseCases
 {
-    public static HostStateDto CreateCharacter(
+    public static HostWriteResponse CreateCharacter(
         HostCharacterCreateRequest request,
         PreparationSession? preparation,
         PlayerCharacterCollectionStore collection,
@@ -20,7 +20,7 @@ internal static class LocalDuelCharacterUseCases
         if (preparation is null || preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
             throw new InvalidOperationException("Characters can only be added to the active player's collection during preparation.");
         if (request.Revision is not { } revision || revision != preparation.Revision)
-            throw new InvalidOperationException("Preparation revision is stale.");
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
 
         var owner = activeSeat();
         var checkpoint = preparation.CaptureCheckpoint();
@@ -39,10 +39,10 @@ internal static class LocalDuelCharacterUseCases
         }
 
         // Skill instances belong to the seat inventory; creating a character never duplicates them.
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto UpdateCharacterProfile(
+    public static HostWriteResponse UpdateCharacterProfile(
         HostCharacterProfileUpdateRequest request,
         PreparationSession? preparation,
         PlayerCharacterCollectionStore collection,
@@ -53,7 +53,7 @@ internal static class LocalDuelCharacterUseCases
         if (preparation is null || preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
             throw new InvalidOperationException("Character profiles can only be edited during preparation.");
         if (request.Revision is not { } revision || revision != preparation.Revision)
-            throw new InvalidOperationException("Preparation revision is stale.");
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
 
         var owner = activeSeat();
         if (string.IsNullOrWhiteSpace(request.CharacterInstanceId)
@@ -69,7 +69,7 @@ internal static class LocalDuelCharacterUseCases
         preparation.RegisterCharacterProfile(owner, updated.CharacterInstanceId, updated.RoleId, updated.Profile!);
         preparation.AdvanceRevisionForExternalMutation();
         transcript.RecordCharacterProfileUpdate(updated.CharacterInstanceId, previousProfile, updated.Profile!);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
     public static HostCharacterTransferResponse TransferCharacter(

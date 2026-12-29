@@ -33,9 +33,18 @@ internal sealed record WeaponProfile(
     int PhysicalCoefficientBasisPoints = 0,
     int MagicCoefficientBasisPoints = 0,
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
-    bool CanSelectTargetsBehindUnits = true)
+    bool CanSelectTargetsBehindUnits = true,
+    TargetingPattern? Pattern = null)
 {
     public string? AttributeGrade { get; init; }
+
+    /// <summary>统一目标选取原型；缺省由旧字段推导，保证旧内容与旧回放语义不变。</summary>
+    public TargetingPattern Targeting => Pattern
+        ?? TargetingPattern.FromLegacy(TargetSide.Enemy, Range, false, CanSelectTargetsBehindUnits);
+
+    /// <summary>仅当显式模式偏离旧字段推导语义时才写入回放摘要，保证旧 v1 字节不变。</summary>
+    public bool HasNonLegacyPattern => Pattern is { } pattern
+        && pattern != TargetingPattern.FromLegacy(TargetSide.Enemy, Range, false, CanSelectTargetsBehindUnits);
 
     public int SegmentMultiplier(int segmentIndex)
         => SegmentMultipliersBasisPoints is { Count: > 0 } list && segmentIndex >= 0 && segmentIndex < list.Count
@@ -84,7 +93,16 @@ internal sealed record SkillProfile(
     public int HitCount { get; init; } = 1;
     public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
     public bool CanSelectTargetsBehindUnits { get; init; } = true;
+    public TargetingPattern? Pattern { get; init; }
     public string? AttributeGrade { get; init; }
+
+    /// <summary>统一目标选取原型；缺省由旧字段推导，保证旧内容与旧回放语义不变。</summary>
+    public TargetingPattern Targeting => Pattern
+        ?? TargetingPattern.FromLegacy(TargetSide, Range, AllowSelf, CanSelectTargetsBehindUnits);
+
+    /// <summary>仅当显式模式偏离旧字段推导语义时才写入回放摘要，保证旧 v1 字节不变。</summary>
+    public bool HasNonLegacyPattern => Pattern is { } pattern
+        && pattern != TargetingPattern.FromLegacy(TargetSide, Range, AllowSelf, CanSelectTargetsBehindUnits);
 
     public int SegmentMultiplier(int segmentIndex)
         => SegmentMultipliersBasisPoints is { Count: > 0 } values

@@ -116,7 +116,9 @@ internal sealed class FirstFallOutcomePolicy : IRoundOutcomePolicy
     {
         if (ctx.P0Fallen == ctx.P1Fallen)
         {
-            return KernelOutcome.Ongoing;
+            // Symmetric casualties continue only while both sides still have survivors.
+            // A mutual wipe leaves no combatant, so fall back to elimination (draw).
+            return new EliminationOutcomePolicy().Resolve(ctx.Timing);
         }
 
         return ctx.P0Fallen ? KernelOutcome.Player1Win : KernelOutcome.Player0Win;

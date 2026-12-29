@@ -3,10 +3,10 @@ namespace AtbDuel.Characters;
 /// <summary>回合结束时如何重新排列存活单位。</summary>
 public enum MovementMode
 {
-    /// <summary>标准规则：按前排优先的己方阵位顺序，将存活单位向敌方方向压紧。</summary>
+    /// <summary>可选规则：按前排优先的己方阵位顺序，将存活单位向敌方方向压紧。</summary>
     CompactFrontFirst = 0,
 
-    /// <summary>保持位置：移除死亡单位，存活单位保留原有战场格。</summary>
+    /// <summary>标准规则：移除死亡单位，存活单位保留原有战场格；角色与格位保持解耦。</summary>
     HoldPositions = 1,
 }
 
@@ -30,7 +30,9 @@ public sealed class MovementDefinition
     public string Id { get; }
     public MovementMode Mode { get; }
 
-    public static MovementDefinition Standard { get; } = new("compact-front-first", MovementMode.CompactFrontFirst);
+    public static MovementDefinition CompactFrontFirst { get; } = new("compact-front-first", MovementMode.CompactFrontFirst);
 
     public static MovementDefinition HoldPositions { get; } = new("hold-positions", MovementMode.HoldPositions);
+
+    public static MovementDefinition Standard { get; } = HoldPositions;
 }

@@ -155,7 +155,7 @@ public sealed class RuleStrategyAuthorityTests
     }
 
     [Fact]
-    public void Hold_positions_ruleset_keeps_survivor_cells_after_round_settlement()
+    public void Movement_concept_governs_whether_survivors_keep_their_cells_after_round_settlement()
     {
         using var standard = CreateSession(
             RuleSetDefinition.Standard,
@@ -165,17 +165,51 @@ public sealed class RuleStrategyAuthorityTests
         ReachPending(standard, 3);
         SubmitAttack(standard, PlayerSide.Player1, 1);
         DriveUntilSettlement(standard);
-        Assert.Equal(3, standard.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 2).Cell);
+        Assert.Equal(2, standard.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 2).Cell);
 
-        using var hold = CreateSession(
-            new RuleSetDefinition(movement: MovementDefinition.HoldPositions),
+        using var compact = CreateSession(
+            new RuleSetDefinition(movement: MovementDefinition.CompactFrontFirst),
             p0FrontBaseTick: 50,
             p1FrontBaseTick: 1,
             p0FrontMaxHp: 2);
-        ReachPending(hold, 3);
-        SubmitAttack(hold, PlayerSide.Player1, 1);
-        DriveUntilSettlement(hold);
-        Assert.Equal(2, hold.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 2).Cell);
+        ReachPending(compact, 3);
+        SubmitAttack(compact, PlayerSide.Player1, 1);
+        DriveUntilSettlement(compact);
+        Assert.Equal(3, compact.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 2).Cell);
+    }
+
+    [Fact]
+    public void Standard_ruleset_preserves_arbitrary_one_vs_one_deployment_and_prep_movement()
+    {
+        using var session = AuthorityFixtures.CreateSession(new AuthoritySetup
+        {
+            Seed = 91,
+            Units =
+            [
+                AuthorityFixtures.Unit(1, PlayerSide.Player0, 1, baseTick: 2, maxHp: 20),
+                AuthorityFixtures.Unit(2, PlayerSide.Player1, 6, baseTick: 5, maxHp: 20),
+            ],
+            RuleSet = RuleSetDefinition.Standard,
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal),
+        });
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "movement-deploy-start");
+
+        ReachPending(session, 1);
+        var move = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session,
+                PlayerSide.Player0,
+                [new ActionPlanStep { ActionId = "prep.swap", TargetPositionId = "P0-2" }],
+                id: "movement-swap"));
+        Assert.True(move.Accepted, $"{move.Reject}/{move.ActionReject?.Code}");
+        Assert.Equal(2, session.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 1).Cell);
+
+        DriveUntilSettlement(session);
+        var settled = session.GetView(ViewerScope.Spectator);
+        Assert.Equal(2, settled.Battle.Units.Single(u => u.UnitId == 1).Cell);
+        Assert.Equal(6, settled.Battle.Units.Single(u => u.UnitId == 2).Cell);
     }
 
     [Fact]

@@ -1,11 +1,28 @@
+// Composition root: owns only browser projection state, feature wiring and boot.
+// All preparation, battle, domain, collection, replay and shell logic lives in
+// js/features/*; no feature business logic is duplicated here.
 import { $, el, button, setNotice } from "/js/core/dom.js";
 import { sideName, orderStageLabel, liquidLabel, producerOutputLabel, capacityLabel, htmlEscape } from "/js/core/format.js";
-import { createReplayFeature } from "/js/features/replay.js";
-import { createDomainFeature } from "/js/features/domain.js";
-import { createPreparationFeature, prepShapeId, prepShapeValue, prepShapeName, prepLiquidName, prepNextKey, prepResetLoadout, prepUnwrapSelections, prepNewOrderId, prepSkillOrdersWire, prepOrderLevelSummary, prepCategoryText, prepRequirementText, prepChannelName, prepSkillLevelsText } from "/js/features/preparation.js";
-import { createBattleFeature } from "/js/features/battle.js";
 import { API, requestJson, fetchReadOnlyReplay } from "/js/core/host-api.js";
-import { state, setState } from "/js/core/app-store.js";
+import { getState, setState } from "/js/core/app-store.js";
+import {
+  prepShapeId, prepShapeValue, prepShapeName, prepLiquidName, prepCategoryText,
+  prepRequirementText, prepChannelName, prepSkillLevelsText,
+  prepProducerWire, prepWorkbenchWire, prepNewOrderId,
+} from "/js/features/preparation.js";
+import { createApplicationShell } from "/js/features/application-shell.js";
+import { createBattleCommands } from "/js/features/battle-commands.js";
+import { createBattleComposer } from "/js/features/battle-composer.js";
+import { createBattleFeature } from "/js/features/battle.js";
+import { createCharacterCollection } from "/js/features/character-collection.js";
+import { createDomainFeature } from "/js/features/domain.js";
+import { createPreparationCommands } from "/js/features/preparation-commands.js";
+import { createPreparationEditor } from "/js/features/preparation-editor.js";
+import { createPreparationFeature } from "/js/features/preparation.js";
+import { createReplayFeature } from "/js/features/replay.js";
+import { createSessionCommands } from "/js/features/session-commands.js";
+import { CONCEPT_SLOTS, createSessionMeta } from "/js/features/session-meta.js";
+
 const EVENT_LABELS = {
   RoundStarted: "回合开始",
   TickAdvanced: "时间推进",
@@ -40,1935 +57,30 @@ const STATUS_LABELS = {
 };
 
 const MODULE_KINDS = { Producer: "生产器", Workbench: "工作台", Order: "订单" };
-
-const DRAFT_REJECT_LABELS = {
-  SessionNotActive: "会话不在可行动状态",
-  NoPendingActor: "当前没有待行动单位",
-  NotYourTurn: "还没有轮到你",
-  DraftNotOpen: "草稿不存在或已失效",
-  DraftNotOwned: "这不是你的草稿",
-  InvalidDepth: "回退位置无效",
-  MalformedStep: "行动步骤无效",
-  SeatNotBound: "座位未绑定",
-  NotAuthorized: "未授权这样做",
-  MalformedRequest: "草稿请求格式无效",
-  UnknownOperation: "未知的草稿操作",
-  EmptyDraft: "空草稿不能确认",
-};
-
-let busy = false;
-let apiVersion = "-";
-let lastSeed = null;
-let handoff = null;
-let prepNotice = "";
-let prototypeCatalogFilters = { query: "", category: "all" };
-let prepActiveTab = "individuals";
-let prepCompositionSubTab = "identity";
-let battleActiveTab = "battle";
-let conceptCatalog = [];
-let prepEditing = {};
-let formationEditing = {};
-let orderTargets = {};
-let skillTargets = {};
-let metaInfo = null;
-let publicViewMode = false;
-
-function isPublicView() {
-  // 遥测投影已由 Host 按观察者范围裁剪，
-  // 包括观战者。除视图标记和本地切换状态外，
-  // 还应以该投影作为界面权限锁定的权威依据。
-  return publicViewMode
-    || state?.view?.viewer === "Spectator"
-    || state?.telemetry?.viewer === "Spectator";
-}
-
 const EXECUTION_STATE_LABELS = ["已创建", "已锁罐", "就绪", "等待工作台", "作业中", "门控", "已交付", "已中止", "失败", "提交故障"];
-function metaModeText() {
-  if (!metaInfo) return "-";
-  return metaInfo.hotSeat ? "双人热座战斗" : "PvE（对手 AI）";
-}
 
-function updateMetaDisplay() {
-  const content = $("metaContent");
-  const mode = $("metaMode");
-  if (content) content.textContent = metaInfo?.content?.contentVersion ?? "-";
-  if (mode) {
-    mode.textContent = metaModeText();
-    mode.className = "pill accent" + (!metaInfo ? "" : metaInfo.hotSeat ? " hot" : " pve");
-    if (metaInfo) {
-      mode.title = [metaInfo.title, metaInfo.scenario, metaInfo.note].filter(Boolean).join(" · ");
-    }
-  }
-  updateConceptPill();
-}
-
-const CONCEPT_SLOTS = [
-  { id: "battlefield", label: "场地", field: "battlefield" },
-  { id: "phaseGraph", label: "阶段图", field: "phaseGraph" },
-  { id: "tempo", label: "节奏", field: "tempo" },
-  { id: "visibility", label: "可见性", field: "visibility" },
-  { id: "ruleSet", label: "规则策略集", field: "ruleSet" },
-  { id: "protocol", label: "准备协议", field: "protocol" },
-];
-
-function conceptOptions(slot) {
-  return conceptCatalog.filter((item) => item.slot === slot);
-}
-
-function conceptDescriptor(slot, id) {
-  return conceptOptions(slot).find((item) => item.id === id) ?? null;
-}
-
-function updateConceptPill() {
-  const pill = $("conceptPill");
-  if (!pill) return;
-  const ids = state?.concepts?.ids;
-  if (!ids) { pill.textContent = "概念 —"; return; }
-  const parts = ["battlefield", "phaseGraph", "ruleSet"].map((slot) => {
-    const label = CONCEPT_SLOTS.find((item) => item.id === slot)?.label ?? slot;
-    return `${label}:${ids[slot] ?? "—"}`;
-  });
-  pill.textContent = `概念 ${parts.join(" · ")}`;
-  pill.title = Object.entries(state?.concepts?.signatures ?? {})
-    .map(([slot, signature]) => `${CONCEPT_SLOTS.find((item) => item.id === slot)?.label ?? slot} (${slot}): ${signature}`)
-    .join("\n");
-}
-
-function queuePreparationHandoff(seat, fromSeat, seed, purpose = "draft") {
-  handoff = { seat, fromSeat, seed, purpose };
-  setState( null);
-  prepEditing = {};
-  formationEditing = {};
-  prepActiveTab = "collection";
-  prepCompositionSubTab = "identity";
-  orderTargets = {};
-  skillTargets = {};
-  prepNotice = "";
-}
-
-async function submitConceptSelection(slot, id) {
-  if (busy || !state?.preparation) return;
-  const previousActingSeat = state.preparation.view?.actingSeat ?? null;
-  busy = true;
-  try {
-    const payload = { revision: state.preparation.view.revision, [slot]: id };
-    const result = await requestJson(API.concepts, payload);
-    if (!result.accepted) {
-      prepNotice = `概念替换未接受：${result.reject ?? "未知原因"}`;
-      busy = false;
-      render();
-      return;
-    }
-    setState( result.state);
-    prepEditing = {};
-    formationEditing = {};
-    orderTargets = {};
-    skillTargets = {};
-    prepNotice = "";
-    busy = false;
-    const nextActingSeat = state?.preparation?.view?.actingSeat ?? null;
-    if (slot === "protocol" && previousActingSeat && nextActingSeat && nextActingSeat !== previousActingSeat) {
-      queuePreparationHandoff(nextActingSeat, previousActingSeat, state.seed, "draft");
-      render();
-      return;
-    }
-    render();
-    setNotice(`已切换${CONCEPT_SLOTS.find((item) => item.id === slot)?.label ?? slot}概念：${id}`, true);
-  } catch (error) {
-    busy = false;
-    prepNotice = "概念替换失败：" + error.message;
-    render();
-  }
-}
-
-const PREP_REJECT_LABELS = {
-  None: "无",
-  NotCurrentSeat: "现在不是这个席位的编成阶段",
-  RosterLocked: "阵容已经锁定",
-  NotReady: "还未满足开战条件",
-  InvalidSlot: "槽位无效",
-  UnknownRole: "角色不存在",
-  UnknownWeapon: "武器不存在",
-  UnknownCharacter: "找不到该角色个体或它不属于当前玩家",
-  DuplicateCharacter: "同一个角色个体不能在本局重复上场",
-  CharacterRoleMismatch: "角色个体与所选角色模板不匹配",
-  DuplicateWeapon: "当前武器与备用武器必须使用两个不同的武器个体",
-  SkillNotFound: "找不到该技能实例",
-  SkillKindMismatch: "技能类型与技能槽不匹配",
-  ExclusiveSkillMismatch: "技能定义带有角色专属标签；该标签不构成配置限制",
-  OrderBelowMinimumTier: "订单需求未达到技能最低触发等级（仅影响运行时触发）",
-  OrderLiquidMismatch: "订单需求液性与当前资源域不匹配（运行时无法交付）",
-  SkillSlotCapacityExceeded: "技能槽容量不足",
-  SkillAlreadyInstalled: "同一技能实例不能重复安装到多个槽位",
-  CellOutOfRange: "格位超出本席范围",
-  CellOccupied: "格位已被本席其他单位占用",
-  PositionUnassigned: "有参战角色尚未安排战场位置",
-  IncompleteRoster: "至少需要一名角色才能锁定",
-  StaleRevision: "编成状态已变化，请按最新显示重试",
-  AlreadyConsumed: "编成已经用于本局，不能再修改",
-  InvalidLoadout: "整备结构无法解析：请检查模块定义引用、实例身份及物理槽位数量",
+// Single mutable UI projection holder shared by features through injected
+// getters/setters. Never duplicate these fields inside feature modules.
+const ui = {
+  busy: false,
+  apiVersion: "-",
+  lastSeed: null,
+  handoff: null,
+  prepNotice: "",
+  prototypeCatalogFilters: { query: "", category: "all" },
+  prepActiveTab: "individuals",
+  prepCompositionSubTab: "identity",
+  battleActiveTab: "battle",
+  conceptCatalog: [],
+  prepEditing: {},
+  formationEditing: {},
+  orderTargets: {},
+  skillTargets: {},
+  metaInfo: null,
+  publicViewMode: false,
 };
 
-async function handoffSeat() {
-  if (busy || publicViewMode) return;
-  busy = true;
-  try {
-    const next = await requestJson(API.handoff, {});
-    setState( next);
-    lastSeed = state.seed ?? lastSeed;
-    setNotice("");
-    render();
-  } catch (error) {
-    setNotice("交接失败：" + error.message);
-  } finally {
-    busy = false;
-    updateBattleControls();
-  }
-}
-
-async function submitIntent(payload) {
-  if (busy || isPublicView()) return;
-  busy = true;
-  try {
-    const result = await requestJson(API.intent, payload);
-    setState( result.state);
-    render();
-    if (!result.ack.accepted) {
-      const reject = result.ack.reject ? String(result.ack.reject) : "Rejected";
-      const action = result.ack.actionReject
-        ? ` / ${result.ack.actionReject.code}${
-            result.ack.actionReject.stepIndex >= 0 ? `（步骤 ${result.ack.actionReject.stepIndex + 1}）` : ""
-          }`
-        : "";
-      setNotice(`意图被拒绝：${reject}${action}`);
-    } else {
-      setNotice("");
-    }
-  } catch (error) {
-    setNotice("请求失败：" + error.message);
-  } finally {
-    busy = false;
-    updateBattleControls();
-  }
-}
-
-function rejectDescription(reject, actionReject) {
-  const rejectText = reject ? String(reject) : "Rejected";
-  if (!actionReject) return rejectText;
-  const step = actionReject.stepIndex >= 0 ? `（步骤 ${actionReject.stepIndex + 1}）` : "";
-  return `${rejectText} / ${actionReject.code}${step}`;
-}
-
-async function submitDraft(payload) {
-  if (busy || isPublicView()) return null;
-  busy = true;
-  try {
-    const result = await requestJson(API.draft, payload);
-    setState( result.state);
-    render();
-    if (result.reject) {
-      const label = DRAFT_REJECT_LABELS[result.reject] ?? String(result.reject);
-      const action = result.actionReject?.code ? ` / ${rejectDescription(null, result.actionReject)}` : "";
-      setNotice(`草稿被拒绝：${label}（${result.reject}）${action}`);
-    } else if (result.ack && !result.ack.accepted) {
-      setNotice(`确认被拒绝：${rejectDescription(result.ack.reject, result.ack.actionReject)}（草稿仍保留）`);
-    } else if (!result.accepted) {
-      setNotice(`草稿被拒绝：${rejectDescription(null, result.actionReject)}`);
-    } else {
-      setNotice("");
-    }
-    return result;
-  } catch (error) {
-    setNotice("草稿请求失败：" + error.message);
-    return null;
-  } finally {
-    busy = false;
-    updateBattleControls();
-  }
-}
-
-async function appendDraftStep(step) {
-  if (busy) return;
-  if (state?.draft) {
-    await submitDraft({ operation: "AppendStep", draftId: state.draft.draftId, step });
-    return;
-  }
-  const opened = await submitDraft({ operation: "Open" });
-  if (!opened?.accepted || !opened.state?.draft) return;
-  await submitDraft({ operation: "AppendStep", draftId: opened.state.draft.draftId, step });
-}
-
-async function rollbackDraft(depth) {
-  if (busy || !state?.draft) return;
-  await submitDraft({ operation: "Rollback", draftId: state.draft.draftId, depth });
-}
-
-async function cancelDraft() {
-  if (busy || !state?.draft) return;
-  await submitDraft({ operation: "Cancel", draftId: state.draft.draftId });
-}
-
-async function confirmDraft() {
-  if (busy || !state?.draft) return;
-  await submitDraft({ operation: "Confirm", draftId: state.draft.draftId });
-}
-
-function showPrepSurface(seed) {
-  $("battleRoot").classList.add("hidden");
-  $("prepRoot").classList.remove("hidden");
-  setNotice("");
-  $("apiVersionPill").textContent = `API ${metaInfo?.apiVersion ?? apiVersion ?? "-"}`;
-  $("apiVersionPill").title = metaInfo
-    ? `内容 ${metaInfo.content?.contentVersion ?? "-"} · ${metaInfo.content?.contentHash ?? ""}`
-    : "";
-  $("phasePill").textContent = `准备协议 ${state?.preparation?.view?.stage ?? "—"}`;
-  $("phasePill").className = "pill accent";
-  $("roundPill").textContent = "回合 —";
-  $("tickPill").textContent = "Tick —";
-  $("revisionPill").textContent = seed == null ? "Rev —" : `种子 ${seed}`;
-  const stageSeat = state?.preparation?.view?.actingSeat
-    ?? state?.preparation?.view?.initialActingSeat
-    ?? handoff?.seat
-    ?? "Player0";
-  $("viewerPill").textContent = `视角 ${sideLabel(stageSeat)} · 编成`;
-  updateMetaDisplay();
-}
-
-function seatDisplayName(seat) {
-  if (seat === "Player0") return "玩家一（P0）";
-  if (seat === "Player1") return "玩家二（P1）";
-  return String(seat);
-}
-
-function showNoticeForCurrentSurface(message, ok = false) {
-  if (state && !state.preparation) {
-    setNotice(message, ok);
-    return;
-  }
-  prepNotice = message || "";
-  if (state || handoff) render();
-  else renderHandoff();
-}
-
-function prepRejectText(result) {
-  if (result.reject && result.reject !== "None") {
-    const label = PREP_REJECT_LABELS[result.reject] ?? String(result.reject);
-    return `${label}（${result.reject}）`;
-  }
-  if (result.ack && !result.ack.accepted) {
-    return rejectDescription(result.ack.reject, result.ack.actionReject);
-  }
-  return "未接受（没有提供原因）";
-}
-
-async function submitPreparation(payload) {
-  if (busy) return null;
-  const previousActingSeat = state?.preparation?.view?.actingSeat ?? null;
-  busy = true;
-  let result;
-  try {
-    result = await requestJson(API.preparation, payload);
-  } catch (error) {
-    prepNotice = "准备请求失败：" + error.message;
-    busy = false;
-    render();
-    return null;
-  }
-  busy = false;
-  const nextView = result.state?.preparation?.view ?? null;
-  if (!result.accepted) {
-    prepNotice = `准备操作被拒绝：${prepRejectText(result)}`;
-    render();
-    return result;
-  }
-  if (payload.operation === "Lock" && previousActingSeat && nextView) {
-    const nextActingSeat = nextView.actingSeat ?? null;
-    const draftingHandoff = nextActingSeat && nextActingSeat !== previousActingSeat;
-    const confirmationSeat = nextView.initialActingSeat ?? null;
-    const confirmationHandoff = !nextActingSeat
-      && nextView.canStartBattle
-      && confirmationSeat
-      && confirmationSeat !== previousActingSeat;
-    const targetSeat = draftingHandoff ? nextActingSeat : confirmationHandoff ? confirmationSeat : null;
-    if (targetSeat) {
-      lastSeed = result.state.seed;
-      queuePreparationHandoff(
-        targetSeat,
-        previousActingSeat,
-        result.state.seed,
-        draftingHandoff ? "draft" : "confirm"
-      );
-      render();
-      return result;
-    }
-  }
-
-  setState( result.state);
-  if (payload.operation === "BeginBattle") battleActiveTab = "battle";
-  lastSeed = state.seed ?? lastSeed;
-  if (payload.operation !== "ConfigureSkillOrders") prepEditing = {};
-  formationEditing = {};
-  orderTargets = {};
-  skillTargets = {};
-  prepNotice = "";
-  render();
-  if (result.ack && !result.ack.accepted) {
-    setNotice(`开始战斗被拒绝：${rejectDescription(result.ack.reject, result.ack.actionReject)}`);
-  }
-  return result;
-}
-
-async function resumeForPreparationSeat() {
-  if (busy || !handoff) return;
-  busy = true;
-  try {
-    const response = await fetch(API.state);
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const next = await response.json();
-    const view = next?.preparation?.view;
-    const canDraft = view?.actingSeat === handoff.seat;
-    const canConfirm = view?.actingSeat == null
-      && view?.canStartBattle
-      && view?.initialActingSeat === handoff.seat;
-    if (!canDraft && !canConfirm) {
-      throw new Error(`当前准备协议尚未将控制权交给${seatDisplayName(handoff.seat)}`);
-    }
-    setState( next);
-    publicViewMode = false;
-    lastSeed = state.seed ?? lastSeed;
-    handoff = null;
-    prepEditing = {};
-    formationEditing = {};
-    prepActiveTab = canConfirm ? "concepts" : "collection";
-    prepCompositionSubTab = "identity";
-    skillTargets = {};
-    orderTargets = {};
-    prepNotice = "";
-    busy = false;
-    render();
-  } catch (error) {
-    busy = false;
-    prepNotice = "无法接手准备会话：" + error.message;
-    render();
-  }
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-function prepSkillEquipmentEditor(prep, editor, role) {
-  const section = el("section", "loadout-section");
-  section.hidden = false;
-  const inventory = prepSeatSkillInventory(prep);
-  const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
-  const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
-  const groups = [
-    { label: "角色技能槽", kind: "Character", capacity: role.skillSlotCapacity ?? 1, property: "characterSkillInstanceIds" },
-    { label: "当前武器技能槽", kind: "Weapon", capacity: currentWeapon?.skillSlotCapacity ?? 0, property: "currentWeaponSkillInstanceIds" },
-    { label: "备用武器技能槽", kind: "Weapon", capacity: reserveWeapon?.skillSlotCapacity ?? 0, property: "reserveWeaponSkillInstanceIds" },
-  ];
-  const head = el("div", "loadout-head");
-  const installedCount = groups.reduce((sum, group) => sum + (editor[group.property] ?? []).length, 0);
-  head.appendChild(el("b", "", `技能槽与订单配置 · 已安装 ${installedCount}`));
-  section.appendChild(head);
-  section.appendChild(el("div", "loadout-sub", `当前玩家席位拥有 ${inventory.length} 个独立技能实例。技能库存归玩家席位所有；角色与武器槽位只引用库存中的实例。一个技能实例同一时间只能安装在一个槽位，卸下后仍留在玩家库存中。每个技能实例的订单槽由你手动配置需求；交付订单时按需求总 Jar 数达到的最高等级触发 Lv.1/2/3 效果。`));
-  const taggedSkills = (prep.skills ?? []).filter((skill) => Array.isArray(skill.exclusiveRoleIds) && skill.exclusiveRoleIds.length);
-  section.appendChild(el("div", "loadout-sub", taggedSkills.length
-    ? `技能定义带有角色专属/推荐标签（${taggedSkills.length} 项）；标签只描述内容设计，不限制你安装。`
-    : "技能定义未设置专属角色标签；安装由槽位类型和容量决定。"));
-
-  const createScrollRow = el("div", "loadout-item");
-  const createScrollHead = el("div", "loadout-item-head");
-  createScrollHead.appendChild(el("strong", "", "从技能定义仓库创建卷轴"));
-  createScrollHead.appendChild(el("span", "loadout-sub", "选择定义即可创建一份全新的独立实例，不要求已有同名卷轴。"));
-  createScrollRow.appendChild(createScrollHead);
-  const createScrollSelect = document.createElement("select");
-  createScrollSelect.setAttribute("aria-label", "选择技能定义");
-  for (const definition of (prep.skills ?? [])) {
-    const option = document.createElement("option");
-    option.value = definition.id;
-    option.textContent = `${definition.name}（${definition.id}）`;
-    createScrollSelect.appendChild(option);
-  }
-  createScrollRow.appendChild(createScrollSelect);
-  createScrollRow.appendChild(button("创建技能卷轴", async () => {
-    if (!createScrollSelect.value) return;
-    await createSkillInstance(createScrollSelect.value);
-  }, "primary small"));
-  section.appendChild(createScrollRow);
-
-  for (const group of groups) {
-    const card = el("div", "loadout-item");
-    const ids = [...(editor[group.property] ?? [])];
-    const groupHead = el("div", "loadout-item-head");
-    groupHead.appendChild(el("strong", "", group.label));
-    groupHead.appendChild(el("span", "mono muted", `${ids.length} / ${group.capacity}`));
-    card.appendChild(groupHead);
-    if (group.capacity < 1) {
-      card.appendChild(el("div", "loadout-empty", "该个体没有可安装技能的槽位。"));
-    } else {
-      for (let slotIndex = 0; slotIndex < group.capacity; slotIndex++) {
-        const currentId = ids[slotIndex] ?? "";
-        const options = [{ value: "", label: "空槽" }].concat(
-          inventory.filter((skill) => skill.kind === group.kind).map((skill) => {
-            const otherSlot = groups.some((other) => (editor[other.property] ?? []).some((id, index) =>
-              id === skill.instanceId && !(other.property === group.property && index === slotIndex)));
-            const exclusiveRoleIds = group.kind === "Character" ? prepExclusiveSkillRoles(prep, skill.definitionId) : [];
-            const ruleLabel = exclusiveRoleIds.length
-              ? `（定义标签：${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}；不限制安装）`
-              : "";
-            return {
-              value: skill.instanceId,
-              disabled: false,
-              label: `${skill.name}${ruleLabel} · ${skill.definitionId} · ${(skill.orders ?? []).length} 个订单${otherSlot ? "（将从原槽位移入此槽）" : ""}`,
-            };
-          })
-        );
-        card.appendChild(prepSelect(`槽位 ${slotIndex + 1}`, currentId, options, (value) => {
-          const next = [...(editor[group.property] ?? [])];
-          if (value === "") next.splice(slotIndex, 1);
-          else next[slotIndex] = value;
-          editor[group.property] = next.filter(Boolean);
-          render();
-        }));
-      }
-    }
-    section.appendChild(card);
-  }
-
-  const orderHead = el("div", "loadout-head");
-  orderHead.appendChild(el("b", "", "技能实例的订单槽（手动配置需求）"));
-  section.appendChild(orderHead);
-  section.appendChild(el("div", "loadout-sub", "订单属于技能实例本身：每份订单实例可以启用/停用，需求由你逐条配置形状、液性与数量。订单交付成功后才触发技能；总 Jar 数只决定触发等级，不消耗技能实例。"));
-  if (!inventory.length) {
-    section.appendChild(el("div", "loadout-empty", "当前没有拥有的技能实例。"));
-    return section;
-  }
-  for (const skill of inventory) {
-    const card = el("div", "loadout-item");
-    card.dataset.skillInstanceId = skill.instanceId;
-    const cardHead = el("div", "loadout-item-head");
-    cardHead.appendChild(el("strong", "", `${skill.name} · ${skill.kind === "Character" ? "角色技能" : "武器技能"}`));
-    cardHead.appendChild(el("span", "mono muted", `${skill.definitionId} · ${skill.instanceId}`));
-    cardHead.appendChild(button("再创建同定义卷轴", async () => {
-      await createSkillInstance(skill.definitionId);
-    }, "ghost small"));
-    cardHead.appendChild(button("删除此卷轴", async () => {
-      await deleteSkillInstance(skill.instanceId);
-    }, "ghost small"));
-    card.appendChild(cardHead);
-    const exclusiveRoleIds = prepExclusiveSkillRoles(prep, skill.definitionId);
-    card.appendChild(el("div", "loadout-sub", exclusiveRoleIds.length
-      ? `定义标签：${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}（信息标签，不限制安装）。`
-      : "定义未标注专属角色标签。"));
-    const tiers = [...(skill.definition?.powerTiers ?? [])].sort((a, b) => a.level - b.level);
-    card.appendChild(el("div", "loadout-sub skill-tier-archive", "技能等级定义：" + tiers.map((tier) =>
-      `Lv.${tier.level} ≥ ${tier.minimumTotalJars} Jar · ${tier.effect === "Heal" ? "治疗" : "伤害"} ${tier.value} · 射程 ${tier.range} · ${tier.targetMode}/${tier.maxTargets} · ${tier.targetSide}${tier.allowSelf ? "（可对自己）" : ""}`
-    ).join("；")));
-    const orders = skill.orders ?? [];
-    if (!orders.length) card.appendChild(el("div", "loadout-empty", "订单槽为空：尚未配置订单，技能当前不会触发。"));
-    for (const order of orders) {
-      const row = el("div", "loadout-item skill-order-card");
-      const rowHead = el("div", "loadout-item-head");
-      rowHead.appendChild(el("strong", "", `订单实例 ${order.id}`));
-      rowHead.appendChild(el("span", "mono muted", `总需求 ${order.totalJars} Jar · ${prepOrderLevelSummary(order)}`));
-      row.appendChild(rowHead);
-      row.appendChild(prepCheck("启用此订单", order.enabled !== false, async (checked) => {
-        const wire = prepSkillOrdersWire(skill);
-        await configureSkillOrders(skill.instanceId, wire.map((item) => item.id === order.id ? { ...item, enabled: checked } : item));
-      }));
-      (order.requirements ?? []).forEach((req, reqIndex) => {
-        const reqRow = el("div", "requirement-row");
-        const shapeValue = prepShapeId(req.shape);
-        reqRow.appendChild(prepSelect("形状", shapeValue, (prep.shapes ?? []).map((shape) => ({ value: shape.id, label: shape.name })), async (value) => {
-          const wire = prepSkillOrdersWire(skill);
-          const target = wire.find((item) => item.id === order.id);
-          target.requirements[reqIndex].shape = prepShapeValue(value);
-          await configureSkillOrders(skill.instanceId, wire);
-        }));
-        reqRow.appendChild(prepSelect("液性", req.liquid, [{ value: "Yin", label: "阴液" }, { value: "Yang", label: "阳液" }, { value: "Empty", label: "空罐" }], async (value) => {
-          const wire = prepSkillOrdersWire(skill);
-          const target = wire.find((item) => item.id === order.id);
-          target.requirements[reqIndex].liquid = value;
-          await configureSkillOrders(skill.instanceId, wire);
-        }));
-        const countLabel = el("label", "prep-field");
-        countLabel.appendChild(el("span", "", "数量"));
-        const countInput = document.createElement("input");
-        countInput.type = "number";
-        countInput.min = "1";
-        countInput.step = "1";
-        countInput.value = String(req.count ?? 1);
-        countInput.addEventListener("change", async () => {
-          const count = Number(countInput.value);
-          if (!Number.isInteger(count) || count < 1) { countInput.value = String(req.count ?? 1); return; }
-          const wire = prepSkillOrdersWire(skill);
-          const target = wire.find((item) => item.id === order.id);
-          target.requirements[reqIndex].count = count;
-          await configureSkillOrders(skill.instanceId, wire);
-        });
-        countLabel.appendChild(countInput);
-        reqRow.appendChild(countLabel);
-        reqRow.appendChild(button("移除需求", async () => {
-          if ((order.requirements ?? []).length <= 1) { prepNotice = "每份订单至少保留一条资源需求。"; render(); return; }
-          const wire = prepSkillOrdersWire(skill);
-          const target = wire.find((item) => item.id === order.id);
-          target.requirements.splice(reqIndex, 1);
-          await configureSkillOrders(skill.instanceId, wire);
-        }, "ghost small"));
-        row.appendChild(reqRow);
-      });
-      row.appendChild(el("div", "loadout-sub", `${prepOrderLevelSummary(order)}；交付成功后才结算技能效果。`));
-      row.appendChild(button("＋ 添加需求", async () => {
-        const wire = prepSkillOrdersWire(skill);
-        const target = wire.find((item) => item.id === order.id);
-        const used = new Set(target.requirements.map((item) => prepShapeId(item.shape) + "|" + item.liquid));
-        let nextRequirement = null;
-        for (const liquid of ["Yin", "Yang", "Empty"]) {
-          const shape = (prep.shapes ?? []).find((item) => !used.has(item.id + "|" + liquid));
-          if (shape) { nextRequirement = { shape, liquid }; break; }
-        }
-        if (!nextRequirement) { prepNotice = "所有形状与液性的组合都已配置，请修改现有需求。"; render(); return; }
-        target.requirements.push({
-          shape: prepShapeValue(nextRequirement.shape.id),
-          liquid: nextRequirement.liquid,
-          count: 1,
-        });
-        await configureSkillOrders(skill.instanceId, wire);
-      }, "secondary small"));
-      row.appendChild(button("删除订单", async () => {
-        const wire = prepSkillOrdersWire(skill).filter((item) => item.id !== order.id);
-        await configureSkillOrders(skill.instanceId, wire);
-      }, "ghost small"));
-      card.appendChild(row);
-    }
-    card.appendChild(button("＋ 添加订单实例", async () => {
-      const wire = prepSkillOrdersWire(skill);
-      const shape = (prep.shapes ?? [])[0];
-      if (!shape) return;
-      // 新订单从刻意保持最小化的草稿开始；角色资源域的
-      // 液性和技能威力阈值都不会预先替玩家决定订单内容。
-      wire.push({
-        id: prepNewOrderId(wire),
-        enabled: true,
-        requirements: [{ shape: prepShapeValue(shape.id), liquid: "Yin", count: 1 }],
-      });
-      await configureSkillOrders(skill.instanceId, wire);
-    }, "secondary small"));
-    section.appendChild(card);
-  }
-  return section;
-}
-
-function prepEditorManagers(slot, editor, role, activeTab = "resources") {
-  const prep = state.preparation;
-  const wrap = el("div", "loadout-stack");
-  if (!role) {
-    wrap.appendChild(absentBox("请先选择角色个体；组成默认全部为空（徒手、空甲、无模块），可按需从库装配。"));
-    return wrap;
-  }
-  const world = role.world ?? null;
-  const roleShape = world?.shape ? prepShapeId(world.shape) : ((prep.shapes ?? [])[0]?.id ?? null);
-  if (!world) {
-    wrap.appendChild(el("div", "loadout-sub", "当前角色没有资源域。生产器和工作台配置仍可独立保存；本场运行没有资源域承载这些模块，因此不会装入本场运行时，配置会保留供后续使用。"));
-  }
-  const skillEquipment = prepSkillEquipmentEditor(prep, editor, role);
-  skillEquipment.hidden = activeTab !== "skills";
-  wrap.appendChild(skillEquipment);
-
-  // ── 生产器 ────────────────────────────────────────────────
-  const prod = el("section", "loadout-section");
-  prod.hidden = activeTab !== "resources";
-  const prodHead = el("div", "loadout-head");
-  prodHead.appendChild(el("b", "", `生产器 · ${editor.producers.length}`));
-  prodHead.appendChild(button("清空", () => { editor.producers = []; render(); }, "ghost small"));
-  prod.appendChild(prodHead);
-  prod.appendChild(el("div", "loadout-sub", "每个生产器实例独立保存产物液性与参数；空罐不装液。新实例从生产器库选取，可覆盖参数、暂停或删除。"));
-  if (!editor.producers.length) prod.appendChild(absentBox("无生产器模块：当前角色尚未安装生产器实例。"));
-  for (const item of editor.producers) {
-    const row = el("div", "loadout-item");
-    const rowHead = el("div", "loadout-item-head");
-    rowHead.appendChild(el("strong", "", `实例 ${item.key}`));
-    rowHead.appendChild(el("span", "mono muted", item.definitionId));
-    row.appendChild(rowHead);
-    row.appendChild(editor.producers.length && prepCheck("启用（取消即暂停）", item.enabled !== false, (checked) => { item.enabled = checked; render(); }));
-    const grid = el("div", "loadout-fields");
-    grid.appendChild(prepNumber("周期 tick", item.intervalTicks, (value) => { item.intervalTicks = value; }, 1));
-    grid.appendChild(prepNumber("每周期产量", item.amountPerCycle, (value) => { item.amountPerCycle = value; }, 0));
-    grid.appendChild(prepNumber("缓冲容量", item.bufferCapacity, (value) => { item.bufferCapacity = value; }, 0));
-    grid.appendChild(prepSelect("产物", item.outputKind, [{ value: "EmptyJar", label: "空罐" }, { value: "Liquid", label: "散装液" }, { value: "Jar", label: "预装罐" }], (value) => {
-      item.outputKind = value;
-      item.shape = value === "Jar" || value === "EmptyJar" ? prepShapeValue(item.shape ?? roleShape) : null;
-      item.liquid = value === "EmptyJar" ? "Empty" : (item.liquid === "Empty" ? "Yin" : (item.liquid ?? "Yin"));
-      render();
-    }));
-    if (item.outputKind === "Jar" || item.outputKind === "EmptyJar") {
-      grid.appendChild(prepSelect("罐形状", prepShapeId(item.shape) || roleShape, (prep.shapes ?? []).map((shape) => ({ value: shape.id, label: shape.name })), (value) => { item.shape = prepShapeValue(value); render(); }));
-    }
-    if (item.outputKind !== "EmptyJar") {
-      grid.appendChild(prepSelect("产出液性", item.liquid ?? "Yin", [{ value: "Yin", label: "阴液" }, { value: "Yang", label: "阳液" }], (value) => { item.liquid = value; render(); }));
-    }
-    row.appendChild(grid);
-    row.appendChild(el("div", "loadout-sub", item.outputKind === "EmptyJar" ? "空罐：产出时不带液体；只按形状与工作台／改形规则配合。" : `该生产器实例产出：${prepLiquidName(item.liquid ?? "Yin")}`));
-    row.appendChild(button("删除此生产器", () => { editor.producers.splice(editor.producers.indexOf(item), 1); render(); }, "ghost small"));
-    prod.appendChild(row);
-  }
-  const producerOptions = (prep.producers ?? []).map((item) => ({
-    value: item.definitionId,
-    label: `${item.definitionId} · ${producerOutputLabel(item.outputKind)}${item.shape ? " " + prepShapeName(prep, item.shape) : ""} · 周期${item.intervalTicks}/产${item.amountPerCycle}/缓冲${item.bufferCapacity}`,
-    disabled: false,
-  }));
-  prod.appendChild(prepLibraryAdd(
-    prep, "生产器库", producerOptions,
-    "＋ 从生产器库添加", (definitionId) => {
-      const source = (prep.producers ?? []).find((item) => item.definitionId === definitionId);
-      if (!source) return;
-      const item = JSON.parse(JSON.stringify(source));
-      item.liquid = item.outputKind === "EmptyJar" ? "Empty" : (item.liquid ?? "Yin");
-      item.enabled = true;
-      item.shape = item.outputKind === "Jar" || item.outputKind === "EmptyJar" ? prepShapeValue(prepShapeId(item.shape) || roleShape) : null;
-      item.key = prepNextKey("p", editor.producers);
-      editor.producers.push(item);
-      prepNotice = "";
-      render();
-    }, false
-  ));
-  wrap.appendChild(prod);
-
-  // ── 工作台 ────────────────────────────────────────────────
-  const bench = el("section", "loadout-section");
-  bench.hidden = activeTab !== "resources";
-  const benchHead = el("div", "loadout-head");
-  benchHead.appendChild(el("b", "", `工作台 · ${editor.workbenches.length}`));
-  benchHead.appendChild(button("清空", () => { editor.workbenches = []; render(); }, "ghost small"));
-  bench.appendChild(benchHead);
-  bench.appendChild(el("div", "loadout-sub", "每单位至多一主一副；每个实例独立设置容量、接受液性、存液液性与形状集合。与资源域不匹配时由运行阶段判断。"));
-  if (!editor.workbenches.length) bench.appendChild(absentBox("无工作台模块：当前角色尚未安装工作台实例。"));
-  for (const item of editor.workbenches) {
-    const row = el("div", "loadout-item");
-    const rowHead = el("div", "loadout-item-head");
-    rowHead.appendChild(el("strong", "", `实例 ${item.key}`));
-    rowHead.appendChild(el("span", "mono muted", item.definitionId));
-    row.appendChild(rowHead);
-    row.appendChild(prepCheck("启用", item.enabled !== false, (checked) => { item.enabled = checked; render(); }));
-    const grid = el("div", "loadout-fields");
-    grid.appendChild(prepSelect("占据槽", item.slot, [{ value: "Main", label: "主工作台" }, { value: "Secondary", label: "副工作台" }], (value) => { item.slot = value; render(); }));
-    grid.appendChild(prepNumber("罐容量", item.jarCapacity, (value) => { item.jarCapacity = value; }, 0));
-    grid.appendChild(prepNumber("液容量", item.liquidCapacity, (value) => { item.liquidCapacity = value; }, 0));
-    grid.appendChild(prepNumber("已存液量", item.storedLiquidCount, (value) => { item.storedLiquidCount = value; }, 0));
-    row.appendChild(grid);
-    grid.appendChild(prepSelect("存液液性", item.storedLiquidType ?? "Yin", [{ value: "Yin", label: "阴液" }, { value: "Yang", label: "阳液" }, { value: "Empty", label: "空" }], (value) => { item.storedLiquidType = value; render(); }));
-    row.appendChild(el("div", "loadout-sub", "接受液性（可多选，也可不接受任何液性）"));
-    for (const accepted of ["Yin", "Yang"]) {
-      row.appendChild(prepCheck(accepted === "Yin" ? "接受阴液" : "接受阳液", (item.acceptedLiquids ?? []).includes(accepted), (checked) => {
-        const current = new Set(item.acceptedLiquids ?? []);
-        if (checked) current.add(accepted); else current.delete(accepted);
-        item.acceptedLiquids = [...current];
-        render();
-      }));
-    }
-    row.appendChild(el("div", "loadout-sub", "主形状（可留空；留空时不处理任何形状）"));
-    row.appendChild(prepShapeChecks(prep, item.mainShapes ?? [], (shapeId, checked) => {
-      const current = (item.mainShapes ?? []).map(prepShapeId);
-      if (checked) {
-        item.mainShapes = current.includes(shapeId) ? current : current.concat(shapeId);
-        item.extraShapes = (item.extraShapes ?? []).map(prepShapeId).filter((id) => id !== shapeId);
-      } else {
-        item.mainShapes = current.filter((id) => id !== shapeId);
-      }
-      render();
-    }));
-    row.appendChild(el("div", "loadout-sub", "额外形状（不能与主形状重复）"));
-    row.appendChild(prepShapeChecks(prep, item.extraShapes ?? [], (shapeId, checked) => {
-      const current = (item.extraShapes ?? []).map(prepShapeId);
-      if (checked) {
-        if ((item.mainShapes ?? []).map(prepShapeId).includes(shapeId)) {
-          prepNotice = "额外形状不能与主形状重复，请先把该形状从主形状移除。"; render(); return;
-        }
-        item.extraShapes = current.concat(shapeId);
-      } else {
-        item.extraShapes = current.filter((id) => id !== shapeId);
-      }
-      render();
-    }));
-    row.appendChild(button("删除此工作台", () => { editor.workbenches.splice(editor.workbenches.indexOf(item), 1); render(); }, "ghost small"));
-    bench.appendChild(row);
-  }
-  const workbenchOptions = (prep.workbenches ?? []).map((item) => ({
-    value: item.definitionId,
-    label: `${item.definitionId} · 主[${(item.mainShapes ?? []).map((s) => prepShapeName(prep, s)).join("/")}] `,
-    disabled: false,
-  }));
-  if (editor.workbenches.length < 2) {
-    bench.appendChild(prepLibraryAdd(
-      prep, "工作台库", workbenchOptions,
-      "＋ 从工作台库添加", (definitionId) => {
-        const source = (prep.workbenches ?? []).find((item) => item.definitionId === definitionId);
-        if (!source) return;
-        if (editor.workbenches.length >= 2) { prepNotice = "每单位至多一主一副两个工作台。"; render(); return; }
-        const item = JSON.parse(JSON.stringify(source));
-        const used = editor.workbenches.map((entry) => entry.slot);
-        item.slot = !used.includes("Main") ? "Main" : (item.slot === "Secondary" ? "Secondary" : (!used.includes("Secondary") ? "Secondary" : item.slot));
-        item.acceptedLiquids = [...(item.acceptedLiquids ?? [])];
-        item.storedLiquidType = item.storedLiquidType ?? "Yin";
-        item.enabled = true;
-        item.key = prepNextKey("w", editor.workbenches);
-        editor.workbenches.push(item);
-        prepNotice = "";
-        render();
-      }, false
-    ));
-  }
-  if (editor.workbenches.length === 0) bench.appendChild(absentBox("空工作台组成：无罐成形／处理能力，合法态。"));
-  wrap.appendChild(bench);
-
-  return wrap;
-}
-
-
-function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
-  const editor = prepEditing[slot.slotIndex];
-  const card = el("div", "roster-slot " + (seatNumber === 0 ? "p0" : "p1"));
-  const title = el("div", "slot-title");
-  title.appendChild(el("b", "", `槽位 ${slot.slotIndex + 1}`));
-  title.appendChild(el("span", "", `单位 #${slot.cell ?? battlefieldDefaultCell(view.battlefield, seatNumber, slot.slotIndex)}`));
-  card.appendChild(title);
-
-  if (!editor && slot.roleId) {
-    const saved = el("div", "slot-saved");
-    saved.appendChild(el("div", ""));
-    saved.lastChild.appendChild(el("strong", "", slot.roleName ?? slot.roleId));
-    saved.appendChild(el("div", "", "角色个体已保存 · 等待战场布阵"));
-    const identity = el("details", "detail-disclosure");
-    identity.appendChild(el("summary", "", "查看身份与部署标识"));
-    identity.appendChild(el("div", "loadout-detail", `模板 ID：${slot.roleId}`));
-    identity.appendChild(el("div", "loadout-detail", `个体 ID：${slot.characterInstanceId ?? slot.roleInstanceId ?? "—"}`));
-    identity.appendChild(el("div", "loadout-detail", `席位：${sideName(seatNumber === 0 ? "Player0" : "Player1")} · 部署槽位：${slot.slotIndex + 1}`));
-    saved.appendChild(identity);
-    saved.appendChild(slot.currentWeaponId
-      ? el("div", "", `当前武器：${slot.currentWeaponName ?? slot.currentWeaponId}`)
-      : absentBox("徒手（空武器槽）合法态"));
-    saved.appendChild(slot.reserveWeaponId
-      ? el("div", "private", `备用武器：${slot.reserveWeaponName ?? slot.reserveWeaponId}（仅本席可见）`)
-      : absentBox("无备用武器 · 空组成合法"));
-    const summary = prepLoadoutSummary(prep, slot);
-    saved.appendChild(el("div", "role-skill-hint", summary.line));
-    const effective = slot.effectiveAttributes;
-    if (effective) {
-      const effectiveDetails = el("details", "detail-disclosure");
-      effectiveDetails.appendChild(el("summary", "", "查看组合有效属性与修正来源"));
-      effectiveDetails.appendChild(el("div", "loadout-detail",
-        `生命上限 ${effective.maxHp} · 物理攻击 ${effective.physicalAttack} · 法术攻击 ${effective.magicAttack}`));
-      effectiveDetails.appendChild(el("div", "loadout-detail",
-        `角色基础节拍 ${effective.baseTick} + 当前武器修正 ${effective.currentWeaponTickModifier} = 有效读条目标 ${effective.effectiveTickTarget}`));
-      if (effective.currentWeapon) {
-        effectiveDetails.appendChild(el("div", "loadout-detail",
-          `读条修正来源：${effective.currentWeapon.name}（${effective.currentWeapon.instanceId}）`));
-      }
-      effectiveDetails.appendChild(el("div", "loadout-detail",
-        `物理甲池 ${effective.physicalArmor} · 法术甲池 ${effective.magicArmor}`));
-      for (const armor of effective.armorSources ?? []) {
-        effectiveDetails.appendChild(el("div", "loadout-detail",
-          `防御来源：${armor.name}（${armor.instanceId}）· 物理 ${armor.physicalArmor} · 法术 ${armor.magicArmor}`));
-      }
-      for (const resistance of effective.channelResistances ?? []) {
-        const source = resistance.sourceArmorInstanceIds?.length
-          ? ` · 来源 ${resistance.sourceArmorInstanceIds.join("、")}`
-          : "";
-        effectiveDetails.appendChild(el("div", "loadout-detail",
-          `${resistance.channel} 抗性 ${resistance.basisPoints}${source}`));
-      }
-      if (effective.resourceShapeId || effective.resourceLiquid) {
-        effectiveDetails.appendChild(el("div", "loadout-detail",
-          `资源域：${effective.resourceShapeId ?? "未配置"} · ${effective.resourceLiquid ?? "未配置"} · 初始资源区容量 ${effective.resourceZoneInitialCapacity ?? 0}`));
-        const jarStocks = effective.resourceJarStocks ?? [];
-        if (jarStocks.length) {
-          for (const stock of jarStocks) {
-            effectiveDetails.appendChild(el("div", "loadout-detail",
-              `初始 JAR：${prepShapeName(prep, stock.shapeId)} · ${stock.liquid} × ${stock.count}`));
-          }
-        } else {
-          effectiveDetails.appendChild(el("div", "loadout-detail", "初始 JAR 库存：空"));
-        }
-      }
-      effectiveDetails.appendChild(el("div", "loadout-detail",
-        `已安装技能实例：${(effective.installedSkillInstanceIds ?? []).length}（技能效果在触发时结算，不作为常驻属性加算）`));
-
-      const sourceDetails = el("details", "detail-disclosure");
-      sourceDetails.appendChild(el("summary", "", "查看模板默认值与个体本体属性"));
-      const characterTemplate = effective.characterTemplateDefaults;
-      const characterIndividual = effective.characterIndividualValues;
-      if (characterTemplate && characterIndividual) {
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `角色模板：${characterTemplate.name} · HP ${characterTemplate.maxHp} · 节拍 ${characterTemplate.baseTick} · 物攻 ${characterTemplate.physicalAttack} · 法攻 ${characterTemplate.magicAttack} · 技能槽 ${characterTemplate.skillSlotCapacity} · 武器类别 ${(characterTemplate.weaponCategories ?? []).join("、")}`));
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `角色个体：HP ${characterIndividual.maxHp} · 节拍 ${characterIndividual.baseTick} · 物攻 ${characterIndividual.physicalAttack} · 法攻 ${characterIndividual.magicAttack} · 技能槽 ${characterIndividual.skillSlotCapacity} · 武器类别 ${(characterIndividual.weaponCategories ?? []).join("、")}`));
-        const templateWorld = characterTemplate.world;
-        const individualWorld = characterIndividual.resourceWorld;
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `角色资源模板：${templateWorld ? prepShapeName(prep, templateWorld.shape.value ?? templateWorld.shape) + " · " + templateWorld.liquid + " · 容量 " + templateWorld.resourceZoneInitialCapacity : "无资源域"}`));
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `角色资源个体：${individualWorld ? prepShapeName(prep, individualWorld.shapeId) + " · " + individualWorld.liquid + " · 容量 " + individualWorld.resourceZoneInitialCapacity : "无资源域"}`));
-        for (const stock of individualWorld?.jarStocks ?? []) {
-          sourceDetails.appendChild(el("div", "loadout-detail",
-            `角色个体库存：${prepShapeName(prep, stock.shapeId)} · ${stock.liquid} × ${stock.count}`));
-        }
-      }
-
-      const formatWeaponPanel = panel => (panel ?? [])
-        .map(component => component.channel + ":" + component.amount)
-        .join(" / ") || "无";
-      const formatSegmentMultipliers = values => (values ?? [])
-        .map(value => (value / 10000).toFixed(2))
-        .join(" / ") || "默认 1.00";
-      for (const source of effective.weaponProfileSources ?? []) {
-        const template = source.templateDefaults;
-        const individual = source.individualValues;
-        const effectiveWeapon = source.effectiveValues;
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `${source.slot}（${source.instanceId}）模板：${template.name} · 类别 ${template.category} · 技能槽 ${template.skillSlotCapacity} · ${template.hitCount} 段 · 射程 ${template.range} · Tick ${template.tickModifier} · ${template.attackKind} · 物/法系数 ${template.physicalCoefficientBasisPoints}/${template.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(template.damagePanel)} · 段倍率 ${formatSegmentMultipliers(template.segmentMultipliersBasisPoints)}`));
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `${source.slot}个体：${individual.name} · 技能槽 ${individual.skillSlotCapacity} · ${individual.hitCount} 段 · 射程 ${individual.range} · Tick ${individual.tickModifier} · ${individual.attackKind} · 物/法系数 ${individual.physicalCoefficientBasisPoints}/${individual.magicCoefficientBasisPoints} · 面板 ${formatWeaponPanel(individual.damagePanel)} · 段倍率 ${formatSegmentMultipliers(individual.segmentMultipliersBasisPoints)}`));
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `${source.slot}最终生效：${effectiveWeapon.name} · 类别 ${effectiveWeapon.category} · ${effectiveWeapon.hitCount} 段 · 射程 ${effectiveWeapon.range} · Tick ${effectiveWeapon.tickModifier} · ${effectiveWeapon.attackKind} · 面板 ${formatWeaponPanel(effectiveWeapon.damagePanel)} · 段倍率 ${formatSegmentMultipliers(effectiveWeapon.segmentMultipliersBasisPoints)}`));
-      }
-
-      const formatArmorResistances = values => (values ?? [])
-        .map(value => value.channel + ":" + value.bonusBasisPoints)
-        .join(" / ") || "无";
-      for (const source of effective.armorProfileSources ?? []) {
-        const template = source.templateDefaults;
-        const individual = source.individualValues;
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `防具模板（${source.instanceId}）：${template.name} · 物防 ${template.physicalArmor} · 法防 ${template.magicArmor} · 通道 ${formatArmorResistances(template.channelResistances)}`));
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `防具个体（${source.instanceId}）：${individual.name} · 物防 ${individual.physicalArmor} · 法防 ${individual.magicArmor} · 通道 ${formatArmorResistances(individual.channelResistances)}`));
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `防具最终生效（${source.instanceId}）：物防 ${source.effectiveValues.physicalArmor} · 法防 ${source.effectiveValues.magicArmor} · 通道 ${formatArmorResistances(source.effectiveValues.channelResistances)}`));
-      }
-
-      for (const source of effective.installedSkillSources ?? []) {
-        const skill = source.skill;
-        const tiers = (skill.definition.powerTiers ?? []).map(tier =>
-          `Lv.${tier.level} ≥${tier.minimumTotalJars} JAR · ${tier.effect} ${tier.value} · ${tier.targetSide} · ${tier.maxTargets}目标 · 射程${tier.range}`).join("；");
-        const orders = (skill.orders ?? []).map(order =>
-          `${order.id}：${order.totalJars} JAR · 已启用 ${order.enabled ? "是" : "否"} · 触发 Lv.${order.resolvedLevel}`).join("；") || "尚无订单";
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          `${source.slot}：${skill.name}（${skill.instanceId} · ${skill.kind}）· ${tiers} · ${orders}`));
-      }
-      if ((effective.installedSkillSources ?? []).length) {
-        sourceDetails.appendChild(el("div", "loadout-detail",
-          "技能是订单触发效果；当前规则没有可通用叠加的常驻属性修正，因此不计入常驻攻击、防御或节拍加算。"));
-      }
-      saved.appendChild(effectiveDetails);
-      saved.appendChild(sourceDetails);
-    }
-    if (summary.detail.length) {
-      const loadoutIdentity = el("details", "detail-disclosure");
-      loadoutIdentity.appendChild(el("summary", "", "查看模块模板身份"));
-      for (const id of summary.detail) loadoutIdentity.appendChild(el("div", "loadout-detail mono", id));
-      saved.appendChild(loadoutIdentity);
-    }
-    card.appendChild(saved);
-    const controls = el("div", "slot-controls");
-    controls.appendChild(button("修改此槽位", () => startEditingSlot(slot, seatNumber), "secondary small"));
-    controls.appendChild(button("清空此槽位", () => submitPreparation({ operation: "ClearSlot", revision: view.revision, slotIndex: slot.slotIndex }), "ghost small"));
-    card.appendChild(controls);
-    return card;
-  }
-
-  if (!editor) return card;
-  const role = (prep.roles ?? []).find((item) => item.id === editor.roleId) ?? null;
-  const selectableWeapons = prep.weapons ?? [];
-  const form = el("div", "slot-form");
-  const rosterFields = el("div", "prep-tab-fields");
-  rosterFields.hidden = activeTab !== "identity";
-  const ownedCharacters = state.characterCollection?.characters ?? [];
-  const assignedElsewhere = new Set((state.preparation?.view?.draftSlots ?? [])
-    .filter((item) => item.slotIndex !== slot.slotIndex && item.characterInstanceId)
-    .map((item) => item.characterInstanceId));
-  const characterOptions = [{ value: "", label: "选择我的角色个体" }].concat(
-    ownedCharacters.map((item) => ({
-      value: item.characterInstanceId,
-      label: `${item.name} · ${item.roleName} · ${item.characterInstanceId.slice(-8)}`,
-      disabled: assignedElsewhere.has(item.characterInstanceId) && item.characterInstanceId !== editor.characterInstanceId,
-    }))
-  );
-  rosterFields.appendChild(prepSelect("我的角色个体（引用收藏中的原实例）", editor.characterInstanceId, characterOptions, (value) => {
-    const character = ownedCharacters.find((item) => item.characterInstanceId === value);
-    if (!character) {
-      editor.characterInstanceId = "";
-      editor.roleId = "";
-      prepNotice = "";
-      render();
-      return;
-    }
-
-    const nextRole = (prep.roles ?? []).find((item) => item.id === character.roleId);
-    if (!nextRole) {
-      prepNotice = "收藏中的角色模板已不存在，不能加入本场队伍。";
-      render();
-      return;
-    }
-
-    editor.characterInstanceId = character.characterInstanceId;
-    editor.roleId = character.roleId;
-    if (character.loadout) {
-      const savedEditor = prepEditorFromSlot({
-        ...character.loadout,
-        characterInstanceId: character.characterInstanceId,
-        roleId: character.roleId,
-        slotIndex: slot.slotIndex,
-        cell: slot.cell,
-      }, nextRole, seatNumber, prep, view.battlefield);
-      Object.assign(editor, savedEditor);
-    } else {
-      prepResetLoadout(editor);
-    }
-    prepNotice = "";
-    render();
-  }, true));
-  if (role) {
-    const owned = (state.characterCollection?.characters ?? []).find((item) => item.characterInstanceId === editor.characterInstanceId);
-    rosterFields.appendChild(buildPrototypeCard(prep, role, editor.characterInstanceId, owned?.name ?? role.name));
-  }
-  rosterFields.appendChild(el("div", "prep-tab-hint", "这里只确认角色个体与其只读原型。武器、防具、技能实例与资源模块在其独立的组成面板中编辑；阵地节点在「部署与阵位」单独安排。"));
-  form.appendChild(rosterFields);
-
-  const armorFields = el("div", "prep-tab-fields");
-  armorFields.hidden = activeTab !== "armor";
-  if (role) {
-    const armorBox = el("div", "loadout-section");
-    armorBox.appendChild(el("strong", "", "防具组成（空组成＝0 甲池 / 7 通道 10000 基线，合法）"));
-    const ownedArmors = state.characterCollection?.armors ?? [];
-    const selectedArmors = new Set(editor.armorInstanceIds ?? []);
-    if (!selectedArmors.size) armorBox.appendChild(absentBox("空甲：未装备防具个体 · 0 甲池 / 全通道基线"));
-    for (const armor of ownedArmors) {
-      const profile = armor.profile ?? {};
-      const label = el("label", "loadout-sub");
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = selectedArmors.has(armor.instanceId);
-      checkbox.addEventListener("change", () => {
-        const next = new Set(editor.armorInstanceIds ?? []);
-        if (checkbox.checked) next.add(armor.instanceId); else next.delete(armor.instanceId);
-        editor.armorInstanceIds = Array.from(next);
-        render();
-      });
-      const res = (profile.channelResistances ?? []).map((entry) => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无";
-      label.appendChild(checkbox);
-      label.appendChild(document.createTextNode(` ${profile.name ?? armor.name}（${armor.instanceId}） · 模板 ${armor.definitionId} · 物理甲 ${profile.physicalArmor ?? 0} · 魔法甲 ${profile.magicArmor ?? 0} · 抗性 ${res}`));
-      armorBox.appendChild(label);
-    }
-    if (!ownedArmors.length) armorBox.appendChild(absentBox("防具个体库存为空。请先在「我的角色个体库」创建防具个体。"))
-    armorFields.appendChild(armorBox);
-  } else {
-    armorFields.appendChild(absentBox("请先选择角色个体，再编辑其防具组成。"));
-  }
-  form.appendChild(armorFields);
-
-  const weaponFields = el("div", "prep-tab-fields");
-  weaponFields.hidden = activeTab !== "weapons";
-  const allowedWeaponCategories = new Set(role?.weaponCategories ?? []);
-  const ownedWeaponInstances = state.characterCollection?.weapons ?? [];
-  const compatibleWeaponInstances = role
-    ? ownedWeaponInstances.filter((weapon) => allowedWeaponCategories.has(weapon.category))
-    : [];
-  weaponFields.appendChild(el("div", "role-skill-hint", role
-    ? (allowedWeaponCategories.size
-      ? `该角色允许使用的武器类型：${Array.from(allowedWeaponCategories).join("、")}。其他类型不会作为装备候选。`
-      : "该角色没有配置可使用的武器类型；当前只能保持徒手。")
-    : "请先选择角色个体，再显示符合其武器类型限制的候选。"));
-  if (!editor.currentWeaponId) weaponFields.appendChild(absentBox("徒手：当前武器槽为空（不装备武器，合法）"));
-  if (!editor.reserveWeaponId) weaponFields.appendChild(absentBox("备用武器槽为空（无隐藏预备，合法）"));
-  const buildWeaponOptions = (selectedInstanceId) => {
-    const options = [{ value: "", label: "空武器槽" }].concat(
-      compatibleWeaponInstances.map((weapon) => ({
-        value: weapon.instanceId,
-        label: `${weapon.name}（${weapon.category} · ${weapon.instanceId.slice(-8)}）`,
-      }))
-    );
-    if (selectedInstanceId && !options.some((option) => option.value === selectedInstanceId)) {
-      const existing = ownedWeaponInstances.find((weapon) => weapon.instanceId === selectedInstanceId);
-      if (existing) options.push({
-        value: existing.instanceId,
-        label: `${existing.name}（${existing.category} · 当前不兼容）`,
-        disabled: true,
-      });
-    }
-    return options;
-  };
-  const weaponOptions = buildWeaponOptions(editor.currentWeaponInstanceId);
-  const reserveOptions = buildWeaponOptions(editor.reserveWeaponInstanceId);
-  const currentWeapon = selectableWeapons.find((weapon) => weapon.id === editor.currentWeaponId);
-  const reserveWeapon = selectableWeapons.find((weapon) => weapon.id === editor.reserveWeaponId);
-  const currentWeaponInstance = ownedWeaponInstances.find((weapon) => weapon.instanceId === editor.currentWeaponInstanceId);
-  const reserveWeaponInstance = ownedWeaponInstances.find((weapon) => weapon.instanceId === editor.reserveWeaponInstanceId);
-  if (currentWeapon && !allowedWeaponCategories.has(currentWeapon.category)) {
-    weaponFields.appendChild(absentBox(`当前武器类型“${currentWeapon.category}”不符合角色限制，请替换或清空。`));
-  }
-  if (reserveWeapon && !allowedWeaponCategories.has(reserveWeapon.category)) {
-    weaponFields.appendChild(absentBox(`备用武器类型“${reserveWeapon.category}”不符合角色限制，请替换或清空。`));
-  }
-  if (!compatibleWeaponInstances.length) {
-    weaponFields.appendChild(absentBox("当前库存没有兼容武器个体。请先到「我的角色个体库」的武器个体库存，从模板创建一个武器实例。"));
-  }
-  weaponFields.appendChild(prepSelect("当前武器个体", editor.currentWeaponInstanceId, weaponOptions, (value) => {
-    const instance = ownedWeaponInstances.find((weapon) => weapon.instanceId === value);
-    editor.currentWeaponInstanceId = instance?.instanceId ?? null;
-    editor.currentWeaponId = instance?.definitionId ?? null;
-    editor.currentWeaponSkillInstanceIds = instance?.skillInstanceIds ?? [];
-    render();
-  }));
-  weaponFields.appendChild(prepSelect("备用武器个体（仅本席可见）", editor.reserveWeaponInstanceId, reserveOptions, (value) => {
-    const instance = ownedWeaponInstances.find((weapon) => weapon.instanceId === value);
-    editor.reserveWeaponInstanceId = instance?.instanceId ?? null;
-    editor.reserveWeaponId = instance?.definitionId ?? null;
-    editor.reserveWeaponSkillInstanceIds = instance?.skillInstanceIds ?? [];
-    render();
-  }));
-  const renderWeaponInstance = (weapon, titleText) => {
-    if (!weapon) return;
-    const definition = selectableWeapons.find((item) => item.id === weapon.definitionId);
-    const detail = el("div", "loadout-item");
-    detail.appendChild(el("strong", "", `${titleText} · ${weapon.name}`));
-    detail.appendChild(el("div", "loadout-sub", `武器实例：${weapon.instanceId} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1} · 已安装技能：${(weapon.skillInstanceIds ?? []).length}`));
-    if (definition) {
-      const panelText = (definition.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ");
-      detail.appendChild(el("div", "loadout-sub", `武器原型属性：${definition.attackKind === "Magic" ? "魔法" : "物理"} · 面板 ${panelText} · 段数 ${definition.hitCount} · 射程 ${definition.range} · 目标模式 ${definition.targetMode}`));
-    }
-    weaponFields.appendChild(detail);
-  };
-  renderWeaponInstance(currentWeaponInstance, "当前武器个体");
-  renderWeaponInstance(reserveWeaponInstance, "备用武器个体");
-  form.appendChild(weaponFields);
-  card.appendChild(form);
-  if (activeTab === "resources" || activeTab === "skills") {
-    card.appendChild(prepEditorManagers(slot, editor, role, activeTab));
-  }
-  const controls = el("div", "slot-controls");
-  controls.appendChild(button("保存此槽位", () => savePrepSlot(slot, editor, view), "small"));
-  if (role) {
-    controls.appendChild(button("清空全部组成", () => {
-      prepResetLoadout(editor);
-      prepNotice = "";
-      render();
-    }, "secondary small"));
-  }
-  if (slot.roleId) {
-    controls.appendChild(button("取消修改", () => { delete prepEditing[slot.slotIndex]; prepNotice = ""; render(); }, "secondary small"));
-  }
-  card.appendChild(controls);
-  return card;
-}
-
-
-
-
-
-
-
-
-
-function buildPrototypeCard(prep, role, characterInstanceId, name) {
-  const box = el("section", "prototype-card");
-  box.appendChild(el("strong", "", `只读原型 · ${name || role.name}`));
-  box.appendChild(el("div", "loadout-sub", `个体 ID：${characterInstanceId || "未创建/未选择"} · 模板 ID：${role.id} · ${role.name}`));
-  box.appendChild(el("div", "loadout-sub", `角色介绍（Persona）：${role.persona || "—"}`));
-  box.appendChild(el("div", "loadout-sub", `允许使用的武器类型：${(role.weaponCategories ?? []).map((id) => prepCategoryText(prep, id)).join("、") || "未配置（只能徒手）"}`));
-  box.appendChild(el("div", "loadout-sub", `基础属性：生命上限 ${role.maxHp} · 基础节拍 ${role.baseTick} · 物理攻击 ${role.physicalAttack ?? 0} · 魔法攻击 ${role.magicAttack ?? 0} · 角色技能槽容量 ${role.skillSlotCapacity ?? 0}`));
-  const exclusiveSkills = prepExclusiveSkillsForRole(prep, role);
-  box.appendChild(el("div", "loadout-sub", exclusiveSkills.length
-    ? `技能定义标签：${exclusiveSkills.map((skill) => `${skill.name}（${skill.id}）`).join("、")}（标签仅供参考，不限制安装）`
-    : "技能定义未标注专属角色标签。"));
-  if (role.world) {
-    box.appendChild(el("div", "loadout-sub", `资源域原型：形状 ${prepShapeName(prep, role.world.shape)} · 液性 ${prepLiquidName(role.liquid ?? role.world.liquid)} · 资源区初始容量 ${role.world.resourceZoneInitialCapacity ?? "—"}`));
-  } else {
-    box.appendChild(absentBox("未启用资源域：该角色模板没有资源系统。"));
-  }
-  box.appendChild(el("div", "loadout-sub", "模板只读；角色个体通过独立装配关系引用武器、防具和技能实例。"));
-  return box;
-}
-
-function buildCharacterProfile(prep, profile) {
-  const { role, characterInstanceId, name, loadout } = profile;
-  if (!role) return el("div", "loadout-empty", "未选择角色模板，无法展示角色档案。");
-  const inventory = prepSeatSkillInventory(prep);
-  const box = el("div", "character-profile");
-  box.appendChild(buildPrototypeCard(prep, role, characterInstanceId, name));
-
-  const world = role.world ?? {};
-  const resource = el("section", "loadout-item");
-  resource.appendChild(el("strong", "", "组成关系 · 生产器与工作台"));
-  if (role.world) {
-    resource.appendChild(el("div", "loadout-sub", `资源域原型：形状 ${prepShapeName(prep, world.shape)} · 液性 ${prepLiquidName(role.liquid ?? world.liquid)} · 资源区初始容量 ${world.resourceZoneInitialCapacity ?? "—"}`));
-  } else {
-    resource.appendChild(absentBox("当前角色没有资源域；已保存的生产器和工作台配置仍然属于角色个体，但当前不能执行资源操作。"));
-  }
-  const producerEntries = (loadout?.producers ?? []).map((item) => ({ enabled: item.enabled !== false, def: item.definition ?? item })).filter((item) => item.def);
-  resource.appendChild(el("div", "loadout-sub", `生产器（${producerEntries.length}）：`));
-  if (!producerEntries.length) resource.appendChild(absentBox("空生产器组成：无资源产出。"));
-  for (const entry of producerEntries) {
-    const p = entry.def;
-    const product = p.outputKind === "EmptyJar" ? `空罐 ${p.shape ? prepShapeName(prep, p.shape) : "?"}` : p.outputKind === "Liquid" ? `散装液 ${prepLiquidName(p.liquid)}` : `预装罐 ${p.shape ? prepShapeName(prep, p.shape) : "?"}·${prepLiquidName(p.liquid)}`;
-    resource.appendChild(el("div", "loadout-sub", `· ${p.definitionId} · ${entry.enabled ? "启用" : "停用"} · 周期 ${p.intervalTicks} tick · 每周期 ${p.amountPerCycle} · 缓冲 ${p.bufferCapacity} · 产出 ${product}`));
-  }
-  const benchEntries = (loadout?.workbenches ?? []).map((item) => ({ enabled: item.enabled !== false, def: item.definition ?? item })).filter((item) => item.def);
-  resource.appendChild(el("div", "loadout-sub", `工作台（${benchEntries.length}）：`));
-  if (!benchEntries.length) resource.appendChild(absentBox("空工作台组成：无罐成形/处理能力。"));
-  for (const entry of benchEntries) {
-    const w = entry.def;
-    resource.appendChild(el("div", "loadout-sub", `· ${w.definitionId} · ${entry.enabled ? "启用" : "停用"} · 槽位 ${w.slot === "Secondary" || w.slot === 1 ? "副" : "主"} · 罐容量 ${w.jarCapacity} · 液容量 ${w.liquidCapacity} · 主形状 [${(w.mainShapes ?? []).map((x) => prepShapeName(prep, x)).join("、")}] · 额外形状 [${(w.extraShapes ?? []).map((x) => prepShapeName(prep, x)).join("、") || "无"}] · 可接受液 [${(w.acceptedLiquids ?? []).map((x) => prepLiquidName(x)).join("、") || "无"}] · 存液 ${prepLiquidName(w.storedLiquidType ?? "未设置")} ${w.storedLiquidCount ?? 0}`));
-  }
-  box.appendChild(resource);
-
-  const weapons = el("section", "loadout-item");
-  weapons.appendChild(el("strong", "", "已装备武器"));
-  const weaponEntries = [
-    { title: "当前武器", id: loadout?.currentWeaponId, instanceId: loadout?.currentWeaponInstanceId || "保存后生成/未保存", skillIds: loadout?.currentWeaponSkillInstanceIds ?? [] },
-    { title: "备用武器（保留，切换后可用）", id: loadout?.reserveWeaponId, instanceId: loadout?.reserveWeaponInstanceId || "保存后生成/未保存", skillIds: loadout?.reserveWeaponSkillInstanceIds ?? [] },
-  ];
-  for (const entry of weaponEntries) {
-    const weapon = prepWeaponDefinition(prep, entry.id);
-    if (!weapon) {
-      weapons.appendChild(absentBox(`${entry.title}：${entry.title === "当前武器" ? "徒手（空武器槽，合法）" : "无备用武器（空组成，合法）"}`));
-      continue;
-    }
-    weapons.appendChild(el("div", "loadout-sub", `${entry.title}：${weapon.name}（${weapon.id}） · 武器个体 ${entry.instanceId}`));
-    const wpanel = describeDamagePanel(weapon);
-    const wkind = weapon.attackKind === "Magic" ? "魔法" : "物理";
-    weapons.appendChild(el("div", "loadout-sub", `  属性：${wkind} · 面板 ${wpanel} · 系数 k ${((weapon.attackKind === "Magic" ? weapon.magicCoefficientBasisPoints : weapon.physicalCoefficientBasisPoints) ?? 0) / 10000} · 段数 ${weapon.hitCount} · 射程 ${weapon.range} · 目标模式 ${weapon.targetMode} · 节拍修正 ${weapon.tickModifier >= 0 ? "+" : ""}${weapon.tickModifier} · 技能槽容量 ${weapon.skillSlotCapacity ?? 0}`));
-    weapons.appendChild(el("div", "loadout-sub", `  已安装武器技能：${entry.skillIds.length ? entry.skillIds.join("、") : "无（空槽）"}`));
-  }
-  box.appendChild(weapons);
-
-  const armorSection = el("section", "loadout-item");
-  armorSection.appendChild(el("strong", "", "已装备防具与承伤池"));
-  const armorIds = loadout?.armorInstanceIds ?? [];
-  const arms = armorIds.map((id) => (state.characterCollection?.armors ?? []).find((item) => item.instanceId === id)).filter(Boolean);
-  if (!arms.length) armorSection.appendChild(absentBox("徒甲：0 甲池 / 7 通道 10000 基线（合法）"));
-  for (const armor of arms) {
-    const profile = armor.profile ?? {};
-    const res = (profile.channelResistances ?? []).map((entry) => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无";
-    armorSection.appendChild(el("div", "loadout-sub", `· ${profile.name ?? armor.name}（${armor.instanceId}） · 物理甲 ${profile.physicalArmor ?? 0} · 魔法甲 ${profile.magicArmor ?? 0} · 抗性加成 ${res}`));
-  }
-  box.appendChild(armorSection);
-
-  const skills = el("section", "loadout-item");
-  skills.appendChild(el("strong", "", "技能槽与订单配置"));
-  const groups = [
-    { label: "角色技能槽", kind: "Character", capacity: role.skillSlotCapacity ?? 0, ids: loadout?.characterSkillInstanceIds ?? [] },
-    { label: "当前武器技能槽", kind: "Weapon", capacity: prepWeaponDefinition(prep, loadout?.currentWeaponId)?.skillSlotCapacity ?? 0, ids: loadout?.currentWeaponSkillInstanceIds ?? [] },
-    { label: "备用武器技能槽", kind: "Weapon", capacity: prepWeaponDefinition(prep, loadout?.reserveWeaponId)?.skillSlotCapacity ?? 0, ids: loadout?.reserveWeaponSkillInstanceIds ?? [] },
-  ];
-  const shown = new Set();
-  for (const group of groups) {
-    skills.appendChild(el("div", "loadout-sub", `${group.label}（${group.ids.length}/${group.capacity}）：${group.ids.length ? "" : "空槽"}`));
-    for (const id of group.ids) {
-      const instance = inventory.find((item) => item.instanceId === id);
-      if (!instance) {
-        skills.appendChild(el("div", "loadout-empty", `· ${id}（未在当前技能库存中找到）`));
-        continue;
-      }
-      if (shown.has(id)) continue;
-      shown.add(id);
-      const definition = instance.definition ?? (prep.skills ?? []).find((item) => item.id === instance.definitionId);
-      const exclusiveRoleIds = prepExclusiveSkillRoles(prep, instance.definitionId);
-      skills.appendChild(el("div", "loadout-sub", `· ${instance.name}（${instance.kind === "Character" ? "角色技能" : "武器技能"}${exclusiveRoleIds.length ? ` · 定义标签 ${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}（不限制安装）` : ""}）`));
-      const skillIdentity = el("details", "detail-disclosure");
-      skillIdentity.appendChild(el("summary", "", "查看技能实例身份"));
-      skillIdentity.appendChild(el("div", "loadout-detail", `实例 ID：${instance.instanceId}`));
-      skillIdentity.appendChild(el("div", "loadout-detail", `模板 ID：${instance.definitionId}`));
-      skills.appendChild(skillIdentity);
-      skills.appendChild(el("div", "loadout-sub", `等级效果：${prepSkillLevelsText(definition)}`));
-      const orders = instance.orders ?? [];
-      if (!orders.length) skills.appendChild(el("div", "loadout-empty", "  订单槽：空（未配置订单，不触发技能）"));
-      else for (const order of orders) {
-        const orderText = `${order.id}${order.enabled === false ? "（已停用）" : ""} · 需求 [${(order.requirements ?? []).map((req) => prepRequirementText(prep, req)).join("，")}] · 合计 ${order.totalJars} Jar · ${order.resolvedLevel > 0 ? `触发 Lv.${order.resolvedLevel}` : "未达 Lv.1 门槛"}`;
-        skills.appendChild(el("div", "loadout-sub", `  订单槽：${orderText}`));
-      }
-    }
-  }
-  const installedIds = new Set(groups.flatMap((group) => group.ids));
-  const uninstalled = inventory.filter((item) => !installedIds.has(item.instanceId));
-  skills.appendChild(el("div", "loadout-sub", `未安装技能个体 ${uninstalled.length} 个`));
-  if (uninstalled.length) {
-    const uninstalledDetails = el("details", "detail-disclosure");
-    uninstalledDetails.appendChild(el("summary", "", "查看未安装技能个体"));
-    for (const item of uninstalled) {
-      const itemRoles = prepExclusiveSkillRoles(prep, item.definitionId);
-      uninstalledDetails.appendChild(el("div", "loadout-detail", `${item.name} · 实例 ID：${item.instanceId} · 模板 ID：${item.definitionId}${itemRoles.length ? " · 定义标签：" + prepExclusiveRoleNames(prep, itemRoles).join("、") + "（信息，不限制安装）" : ""}`));
-    }
-    skills.appendChild(uninstalledDetails);
-  }
-  box.appendChild(skills);
-  return box;
-}
-
-function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
-  const profile = character.profile ?? {
-    maxHp: role.maxHp,
-    baseTick: role.baseTick,
-    weaponCategories: [...(role.weaponCategories ?? [])],
-    skillSlotCapacity: role.skillSlotCapacity ?? 0,
-    physicalAttack: role.physicalAttack ?? 0,
-    magicAttack: role.magicAttack ?? 0,
-    resourceWorld: role.world ? {
-      shapeId: prepShapeId(role.world.shape),
-      liquid: role.world.liquid ?? role.liquid ?? "Yin",
-      resourceZoneInitialCapacity: role.world.resourceZoneInitialCapacity ?? 0,
-      jarStocks: [],
-    } : null,
-  };
-  const editor = el("details", "detail-disclosure character-instance-profile-editor");
-  editor.appendChild(el("summary", "", "编辑角色本体属性"));
-  editor.appendChild(el("div", "loadout-sub", "以下数值属于这个角色个体，不会修改共享角色原型。装备和技能带来的修正会在组合计算中另行处理。"));
-
-  const fields = el("div", "character-create-fields");
-  const numberInput = (label, value, min = 0) => {
-    const wrapper = el("label", "field-label", label);
-    const input = document.createElement("input");
-    input.type = "number";
-    input.step = "1";
-    input.min = String(min);
-    input.value = String(value ?? 0);
-    wrapper.appendChild(input);
-    fields.appendChild(wrapper);
-    return input;
-  };
-  const maxHp = numberInput("基础生命值", profile.maxHp, 1);
-  const baseTick = numberInput("基础行动读条（BaseTick）", profile.baseTick, 1);
-  const physicalAttack = numberInput("基础物理攻击", profile.physicalAttack, 0);
-  const magicAttack = numberInput("基础魔法攻击", profile.magicAttack, 0);
-  const skillSlotCapacity = numberInput("角色技能槽容量", profile.skillSlotCapacity, 0);
-  editor.appendChild(fields);
-
-  const categorySection = el("section", "loadout-item");
-  categorySection.appendChild(el("strong", "", "允许使用的武器类型"));
-  categorySection.appendChild(el("div", "loadout-sub", "这是角色个体的装备约束。未勾选的类型不会出现在装备候选中，Authority 也会拒绝不兼容的提交。"));
-  const selectedCategories = new Set(profile.weaponCategories ?? []);
-  const categoryGrid = el("div", "character-create-fields");
-  const categoryInputs = [];
-  for (const category of prep.weaponCategories ?? []) {
-    const label = el("label", "field-label");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = selectedCategories.has(category.id);
-    label.appendChild(input);
-    label.appendChild(document.createTextNode(" " + category.name + "（" + category.id + "）"));
-    categoryGrid.appendChild(label);
-    categoryInputs.push({ id: category.id, input });
-  }
-  categorySection.appendChild(categoryGrid);
-  editor.appendChild(categorySection);
-
-  let resourceWorld = null;
-  let jarStockInputs = [];
-  if (role.world) {
-    const resourceSection = el("section", "loadout-item");
-    resourceSection.appendChild(el("strong", "", "个体资源区 · 阴阳与五行 JAR"));
-    const currentWorld = profile.resourceWorld ?? {
-      shapeId: prepShapeId(role.world.shape),
-      liquid: role.world.liquid ?? role.liquid ?? "Yin",
-      resourceZoneInitialCapacity: role.world.resourceZoneInitialCapacity ?? 0,
-      jarStocks: [],
-    };
-    const enableLabel = el("label", "field-label", "启用个体资源区");
-    const enableWorld = document.createElement("input");
-    enableWorld.type = "checkbox";
-    enableWorld.checked = profile.resourceWorld !== null;
-    enableLabel.appendChild(enableWorld);
-    resourceSection.appendChild(enableLabel);
-
-    const worldFields = el("div", "character-create-fields");
-    const shapeLabel = el("label", "field-label", "JAR 五行形状");
-    const shapeSelect = document.createElement("select");
-    for (const shape of prep.shapes ?? []) {
-      const option = document.createElement("option");
-      option.value = shape.id;
-      option.textContent = shape.name + "（" + shape.id + "）";
-      shapeSelect.appendChild(option);
-    }
-    shapeSelect.value = prepShapeId(currentWorld.shapeId);
-    shapeLabel.appendChild(shapeSelect);
-    worldFields.appendChild(shapeLabel);
-
-    const liquidLabel = el("label", "field-label", "阴阳液性");
-    const liquidSelect = document.createElement("select");
-    for (const [value, labelText] of [["Yin", "阴液"], ["Yang", "阳液"]]) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = labelText;
-      liquidSelect.appendChild(option);
-    }
-    liquidSelect.value = currentWorld.liquid === 1 ? "Yin" : currentWorld.liquid === 2 ? "Yang" : currentWorld.liquid;
-    liquidLabel.appendChild(liquidSelect);
-    worldFields.appendChild(liquidLabel);
-
-    const capacityLabel = el("label", "field-label", "资源区初始容量");
-    const capacityInput = document.createElement("input");
-    capacityInput.type = "number";
-    capacityInput.step = "1";
-    capacityInput.min = "0";
-    capacityInput.value = String(currentWorld.resourceZoneInitialCapacity ?? 0);
-    capacityLabel.appendChild(capacityInput);
-    worldFields.appendChild(capacityLabel);
-
-    const stockSection = el("section", "loadout-item");
-    stockSection.appendChild(el("strong", "", "五种 JAR 初始库存"));
-    stockSection.appendChild(el("div", "loadout-sub", "分别设置木、火、土、金、水 JAR 的阴液、阳液和空罐数量。总数不得超过资源区初始容量；0 项不会写入库存。"));
-    const stockGrid = el("div", "character-create-fields");
-    const existingStocks = new Map((currentWorld.jarStocks ?? []).map(stock => [
-      stock.shapeId + "|" + stock.liquid, stock.count,
-    ]));
-    jarStockInputs = [];
-    for (const shape of prep.shapes ?? []) {
-      for (const [liquid, liquidName] of [["Yin", "阴液"], ["Yang", "阳液"], ["Empty", "空罐"]]) {
-        const wrapper = el("label", "field-label", shape.name + " JAR · " + liquidName);
-        const input = document.createElement("input");
-        input.type = "number";
-        input.step = "1";
-        input.min = "0";
-        input.dataset.jarShapeId = shape.id;
-        input.dataset.jarLiquid = liquid;
-        input.value = String(existingStocks.get(shape.id + "|" + liquid) ?? 0);
-        wrapper.appendChild(input);
-        stockGrid.appendChild(wrapper);
-        jarStockInputs.push({ shapeId: shape.id, liquid, input });
-      }
-    }
-    stockSection.appendChild(stockGrid);
-    worldFields.appendChild(stockSection);
-    resourceSection.appendChild(worldFields);
-    const syncWorld = () => { worldFields.hidden = !enableWorld.checked; };
-    enableWorld.addEventListener("change", syncWorld);
-    syncWorld();
-    editor.appendChild(resourceSection);
-    resourceWorld = () => enableWorld.checked ? {
-      shapeId: shapeSelect.value,
-      liquid: liquidSelect.value,
-      resourceZoneInitialCapacity: Number(capacityInput.value),
-      jarStocks: jarStockInputs
-        .filter(item => Number(item.input.value) > 0)
-        .map(item => ({
-          shapeId: item.shapeId,
-          liquid: item.liquid,
-          count: Number(item.input.value),
-        })),
-    } : null;
-  } else {
-    editor.appendChild(absentBox("该角色原型没有资源域构造定义；当前保留无资源域状态，不能在个体编辑中凭空创建生产器/工作台体系。"));
-  }
-
-  const save = button(deployed ? "先从阵容中撤下角色再编辑" : "保存角色个体属性", async () => {
-    if (busy || deployed) return;
-    const numericValues = [maxHp, baseTick, physicalAttack, magicAttack, skillSlotCapacity].map(input => Number(input.value));
-    if (numericValues.some(value => !Number.isInteger(value) || !Number.isFinite(value))) {
-      prepNotice = "角色属性必须填写整数。";
-      render();
-      return;
-    }
-    const nextProfile = {
-      maxHp: numericValues[0],
-      baseTick: numericValues[1],
-      physicalAttack: numericValues[2],
-      magicAttack: numericValues[3],
-      skillSlotCapacity: numericValues[4],
-      weaponCategories: categoryInputs.filter(item => item.input.checked).map(item => item.id),
-      resourceWorld: resourceWorld ? resourceWorld() : null,
-    };
-    if (nextProfile.resourceWorld
-      && (!Number.isInteger(nextProfile.resourceWorld.resourceZoneInitialCapacity)
-        || nextProfile.resourceWorld.resourceZoneInitialCapacity < 0)) {
-      prepNotice = "资源区容量必须是大于或等于 0 的整数。";
-      render();
-      return;
-    }
-    if (nextProfile.resourceWorld) {
-      const invalidStockInput = jarStockInputs.some(({ input }) => {
-        const value = input.value.trim() === "" ? 0 : Number(input.value);
-        return !Number.isInteger(value) || value < 0;
-      });
-      const totalJars = jarStockInputs.reduce((sum, { input }) =>
-        sum + (input.value.trim() === "" ? 0 : Number(input.value)), 0);
-      if (invalidStockInput || totalJars > nextProfile.resourceWorld.resourceZoneInitialCapacity) {
-        prepNotice = "五种 JAR 的初始库存必须填写非负整数，且总数不能超过资源区初始容量。";
-        render();
-        return;
-      }
-    }
-    try {
-      busy = true;
-      setState( await requestJson(API.updateCharacterProfile, {
-        revision: prep.view.revision,
-        characterInstanceId: character.characterInstanceId,
-        profile: nextProfile,
-      }));
-      prepNotice = "角色个体属性已保存；共享原型未被修改。";
-    } catch (error) {
-      prepNotice = "保存角色个体属性失败：" + error.message;
-    } finally {
-      busy = false;
-      render();
-    }
-  }, "order");
-  save.disabled = busy || deployed || isPublicView();
-  editor.appendChild(save);
-  editor.appendChild(el("div", "loadout-sub", deployed
-    ? "角色正在本场阵容中，先清除部署关系再修改本体属性。"
-    : "行动读条的最终有效值还会叠加当前武器的 TickModifier；这里仅编辑角色本体 BaseTick。"));
-  return editor;
-}
-
-function buildCharacterCollectionPanel(prep) {
-  const panel = el("section", "character-collection-panel");
-  const heading = el("div", "prep-workbench-description",
-    "角色个体跨对局保留，创建时从只读原型复制初始属性；角色、武器、防具、技能各自拥有独立身份，角色只通过装配关系引用其他个体。先编辑角色本体属性，再选择装配和部署；缺席仍是合法状态。");
-  panel.appendChild(heading);
-
-  const createCard = el("div", "character-create-card");
-  createCard.appendChild(el("h3", "", "创建新的角色个体"));
-  const fields = el("div", "character-create-fields");
-  const roleSelect = document.createElement("select");
-  for (const role of prep.roles ?? []) {
-    const option = document.createElement("option");
-    option.value = role.id;
-    option.textContent = role.world
-      ? `${role.name} · ${prepLiquidName(role.liquid ?? role.world.liquid)} / ${prepShapeName(prep, role.world.shape)}`
-      : `${role.name} · 无资源域（仍可保存独立模块配置）`;
-    roleSelect.appendChild(option);
-  }
-  const nameInput = document.createElement("input");
-  nameInput.type = "text";
-  nameInput.maxLength = 48;
-  nameInput.placeholder = "个体名称（可留空，使用模板名称）";
-  fields.appendChild(roleSelect);
-  fields.appendChild(nameInput);
-  const exclusiveSkillHint = el("div", "loadout-sub");
-  const describeSelectedRoleExclusiveSkills = () => {
-    const selectedRole = (prep.roles ?? []).find((item) => item.id === roleSelect.value);
-    const exclusive = prepExclusiveSkillsForRole(prep, selectedRole).map((skill) => `${skill.name}（${skill.id}）`).join("、");
-    exclusiveSkillHint.textContent = exclusive
-      ? `技能定义标签（不限制安装）：${exclusive}`
-      : "技能定义未标注专属角色标签。";
-  };
-  roleSelect.addEventListener("change", describeSelectedRoleExclusiveSkills);
-  describeSelectedRoleExclusiveSkills();
-  createCard.appendChild(fields);
-  createCard.appendChild(exclusiveSkillHint);
-  createCard.appendChild(button("创建并加入我的角色队伍", async () => {
-    if (busy || !roleSelect.value) return;
-    try {
-      busy = true;
-      setState( await requestJson(API.createCharacter, { roleId: roleSelect.value, name: nameInput.value.trim() || null }));
-      prepNotice = "新的角色个体已保存到当前玩家的持久角色库。";
-    } catch (error) {
-      prepNotice = "创建角色个体失败：" + error.message;
-    } finally {
-      busy = false;
-      render();
-    }
-  }, "order"));
-  panel.appendChild(createCard);
-
-  const collection = state.characterCollection;
-  const characters = collection?.characters ?? [];
-  if (collection?.archiveWarning) {
-    panel.appendChild(el("div", "prep-notice",
-      `个体库存存档已进入只读保护：${collection.archiveWarning}。为避免覆盖原始数据，当前库存编辑已暂停；请先修复存档。`));
-  }
-  const list = el("div", "character-collection-list");
-  list.appendChild(el("h3", "", `${sideName(collection?.owner)} · 已拥有 ${characters.length} 个角色个体`));
-  if (!characters.length) {
-    list.appendChild(el("div", "loadout-empty", "当前玩家的角色库为空。请先创建一个角色个体。"));
-  }
-  for (const character of characters) {
-    const card = el("article", "character-owned-card");
-    const title = el("div", "character-owned-title");
-    title.appendChild(el("strong", "", character.name));
-    card.appendChild(title);
-    card.appendChild(el("div", "loadout-sub", `角色原型：${character.roleName}`));
-    const identity = el("details", "detail-disclosure");
-    identity.appendChild(el("summary", "", "查看个体与原型身份"));
-    identity.appendChild(el("div", "loadout-detail", `个体 ID：${character.characterInstanceId}`));
-    identity.appendChild(el("div", "loadout-detail", `模板 ID：${character.roleId}`));
-    card.appendChild(identity);
-    const deployed = (prep.view?.draftSlots ?? []).some(slot =>
-      slot.characterInstanceId === character.characterInstanceId);
-    const role = (prep.roles ?? []).find((item) => item.id === character.roleId);
-    if (role) card.appendChild(buildCharacterInstanceProfileEditor(prep, character, role, deployed));
-    if (character.loadout) {
-      const loadout = character.loadout;
-      const current = loadout.currentWeaponId
-        ? `当前武器 ${loadout.currentWeaponName ?? loadout.currentWeaponId}`
-        : "徒手";
-      const reserve = loadout.reserveWeaponId
-        ? `备用武器 ${loadout.reserveWeaponName ?? loadout.reserveWeaponId}（仅拥有者可见）`
-        : "无备用武器";
-      card.appendChild(el("div", "role-skill-hint", `已保存组成 · ${current} · ${reserve} · 防具 ${(loadout.armorInstanceIds ?? []).length} 件 · 技能实例 ${(loadout.characterSkillInstanceIds ?? []).length} 个`));
-    } else {
-      card.appendChild(absentBox("空组成合法态：徒手 · 0 甲池 · 无模块 · 无技能安装；部署到本场并保存后写回该个体。"));
-    }
-    if (role) {
-      const details = el("details", "character-profile-details");
-      details.appendChild(el("summary", "", "展开个体组成：只读原型 · 装备与技能实例 · 资源模块"));
-      details.appendChild(buildCharacterProfile(prep, {
-        role,
-        characterInstanceId: character.characterInstanceId,
-        name: character.name,
-        loadout: character.loadout,
-      }));
-      card.appendChild(details);
-    }
-
-    const currentSeat = collection?.owner;
-    const targetSeat = currentSeat === "Player0" ? "Player1" : "Player0";
-    const targetLocked = targetSeat === "Player0" ? prep.view?.player0Locked : prep.view?.player1Locked;
-    const transfer = button(`移交至${sideName(targetSeat)}（保留个体身份）`, async () => {
-      if (busy || deployed || targetLocked) return;
-      try {
-        busy = true;
-        const result = await requestJson(API.transferCharacter, {
-          revision: prep.view.revision,
-          characterInstanceId: character.characterInstanceId,
-        });
-        setState( result.state);
-        prepNotice = result.accepted
-          ? `已将个体 ${character.characterInstanceId} 移交至${sideName(targetSeat)}；角色身份保持不变，席位库存中的武器与技能实例留在原玩家。`
-          : `个体移交未接受：${result.reject ?? "未知原因"}`;
-      } catch (error) {
-        prepNotice = "个体移交失败：" + error.message;
-      } finally {
-        busy = false;
-        render();
-      }
-    }, "secondary small");
-    transfer.disabled = busy || deployed || !!targetLocked;
-    card.appendChild(transfer);
-    card.appendChild(el("div", "loadout-sub", deployed
-      ? "该个体当前仍部署在本方阵容中；先清除部署，再移交到另一席位。"
-      : targetLocked
-        ? "目标席位已经锁定，本局不能再接收个体移交。"
-        : "移交会改变持有席位，不会创建新个体；角色模板、CharacterInstanceId、装备与技能实例保持原样。"));
-    list.appendChild(card);
-  }
-  panel.appendChild(list);
-
-  const weapons = collection?.weapons ?? [];
-  const weaponBox = el("section", "loadout-section");
-  weaponBox.appendChild(el("h3", "", `${sideName(collection?.owner)} · 武器个体库存（${weapons.length}）`));
-  weaponBox.appendChild(el("div", "loadout-sub", "武器模板是创建来源；每次创建都会得到独立 WeaponInstanceId。卸下角色不会销毁武器，移交角色也不会把武器库存一起移交。"));
-  const weaponCreateRow = el("div", "library-add");
-  const weaponDefinitionSelect = document.createElement("select");
-  weaponDefinitionSelect.appendChild(new Option("选择武器模板", ""));
-  for (const definition of (prep.weapons ?? [])) {
-    weaponDefinitionSelect.appendChild(new Option(`${definition.name} · ${definition.category} · ${definition.id}`, definition.id));
-  }
-  const createWeaponButton = button("创建武器个体", async () => {
-    if (busy || !weaponDefinitionSelect.value) return;
-    try {
-      busy = true;
-      setState( await requestJson(API.createWeaponInstance, {
-        revision: prep.view.revision,
-        definitionId: weaponDefinitionSelect.value,
-      }));
-      prepNotice = "已从模板创建独立武器个体，实例 ID 已写入当前玩家库存。";
-    } catch (error) {
-      prepNotice = "创建武器个体失败：" + error.message;
-    } finally {
-      busy = false;
-      render();
-    }
-  }, "order small");
-  createWeaponButton.disabled = busy;
-  weaponCreateRow.appendChild(weaponDefinitionSelect);
-  weaponCreateRow.appendChild(createWeaponButton);
-  weaponBox.appendChild(weaponCreateRow);
-  if (!weapons.length) weaponBox.appendChild(absentBox("武器库存为空。选择一个模板创建第一个武器个体。"));
-  for (const weapon of weapons) {
-    const item = el("div", "loadout-item");
-    const detail = el("div", "loadout-item-main");
-    detail.appendChild(el("strong", "", weapon.name));
-    detail.appendChild(el("div", "loadout-sub", `${weapon.category} · 模板 ${weapon.definitionId} · 技能槽 ${weapon.skillSlotCapacity}`));
-    detail.appendChild(el("div", "loadout-detail mono", `WeaponInstanceId：${weapon.instanceId}`));
-    item.appendChild(detail);
-
-    const definition = (prep.weapons ?? []).find(entry => entry.id === weapon.definitionId);
-    const baseProfile = weapon.profile ?? (definition ? {
-      name: definition.name,
-      hitCount: definition.hitCount,
-      range: definition.range,
-      targetMode: definition.targetMode,
-      tickModifier: definition.tickModifier,
-      damagePanel: definition.damagePanel ?? [],
-      attackKind: definition.attackKind,
-      physicalCoefficientBasisPoints: definition.physicalCoefficientBasisPoints,
-      magicCoefficientBasisPoints: definition.magicCoefficientBasisPoints,
-      segmentMultipliersBasisPoints: definition.segmentMultipliersBasisPoints ?? null,
-    } : null);
-    if (baseProfile) {
-      const profile = {
-        ...baseProfile,
-        damagePanel: (baseProfile.damagePanel ?? []).map(component => ({ ...component })),
-        segmentMultipliersBasisPoints: baseProfile.segmentMultipliersBasisPoints
-          ? [...baseProfile.segmentMultipliersBasisPoints] : null,
-      };
-      const editor = el("details", "character-profile-details");
-      editor.appendChild(el("summary", "", "编辑武器个体属性"));
-      const fields = el("div", "loadout-fields");
-      const nameLabel = el("label", "prep-field wide");
-      nameLabel.appendChild(el("span", "", "个体名称"));
-      const nameInput = el("input");
-      nameInput.type = "text";
-      nameInput.value = profile.name ?? weapon.name;
-      nameInput.addEventListener("input", () => { profile.name = nameInput.value; });
-      nameLabel.appendChild(nameInput);
-      fields.appendChild(nameLabel);
-      fields.appendChild(prepNumber("攻击段数", profile.hitCount, value => { profile.hitCount = value; }, 1));
-      fields.appendChild(prepNumber("射程", profile.range, value => { profile.range = value; }, 1));
-      fields.appendChild(prepNumber("Tick 修正", profile.tickModifier, value => { profile.tickModifier = value; }, -999));
-      fields.appendChild(prepSelect("目标模式", profile.targetMode, [
-        { value: "Single", label: "单体" },
-        { value: "Group", label: "群体" },
-        { value: "Random", label: "随机" },
-      ], value => { profile.targetMode = value; }));
-      fields.appendChild(prepSelect("攻击类型", profile.attackKind, [
-        { value: "Physical", label: "物理" },
-        { value: "Magic", label: "魔法" },
-      ], value => { profile.attackKind = value; }));
-      fields.appendChild(prepNumber("物理系数（基点）", profile.physicalCoefficientBasisPoints, value => { profile.physicalCoefficientBasisPoints = value; }, 0));
-      fields.appendChild(prepNumber("魔法系数（基点）", profile.magicCoefficientBasisPoints, value => { profile.magicCoefficientBasisPoints = value; }, 0));
-      for (const component of profile.damagePanel) {
-        fields.appendChild(prepNumber(`伤害面板 · ${prepChannelName(component.channel)}`, component.amount,
-          value => { component.amount = value; }, 1));
-      }
-      editor.appendChild(fields);
-      const saveProfile = button("保存武器个体属性", async () => {
-        if (busy) return;
-        try {
-          busy = true;
-          setState( await requestJson(API.updateWeaponProfile, {
-            revision: prep.view.revision,
-            weaponInstanceId: weapon.instanceId,
-            profile,
-          }));
-          prepNotice = `武器个体 ${weapon.instanceId} 的独立属性已保存；共享模板未被修改。`;
-        } catch (error) {
-          prepNotice = "保存武器个体属性失败：" + error.message;
-        } finally {
-          busy = false;
-          render();
-        }
-      }, "small");
-      saveProfile.disabled = busy;
-      editor.appendChild(saveProfile);
-      item.appendChild(editor);
-    }
-
-    const installed = characters.some(character =>
-      character.loadout?.currentWeaponInstanceId === weapon.instanceId ||
-      character.loadout?.reserveWeaponInstanceId === weapon.instanceId);
-    const removeWeapon = button("删除", async () => {
-      if (busy || installed) return;
-      try {
-        busy = true;
-        setState( await requestJson(API.deleteWeaponInstance, {
-          revision: prep.view.revision,
-          weaponInstanceId: weapon.instanceId,
-        }));
-        prepNotice = "武器个体已从当前玩家库存删除。";
-      } catch (error) {
-        prepNotice = "删除武器个体失败：" + error.message;
-      } finally {
-        busy = false;
-        render();
-      }
-    }, "ghost small");
-    removeWeapon.disabled = busy || installed;
-    item.appendChild(removeWeapon);
-    if (installed) item.appendChild(el("div", "loadout-sub", "当前仍被角色组合引用；先卸下武器再删除。"));
-    weaponBox.appendChild(item);
-  }
-  panel.appendChild(weaponBox);
-
-  const armors = collection?.armors ?? [];
-  const armorBox = el("section", "loadout-section");
-  armorBox.appendChild(el("h3", "", `${sideName(collection?.owner)} · 防具个体库存（${armors.length}）`));
-  armorBox.appendChild(el("div", "loadout-sub", "防具模板只负责创建来源；防御值与通道抗性保存在独立 ArmorInstanceProfile 中。角色组合引用具体防具个体 ID。"));
-  const armorCreateRow = el("div", "library-add");
-  const armorDefinitionSelect = document.createElement("select");
-  armorDefinitionSelect.appendChild(new Option("选择防具模板", ""));
-  for (const definition of (prep.armors ?? [])) {
-    armorDefinitionSelect.appendChild(new Option(`${definition.name} · ${definition.id}`, definition.id));
-  }
-  const createArmorButton = button("创建防具个体", async () => {
-    if (busy || !armorDefinitionSelect.value) return;
-    try {
-      busy = true;
-      setState( await requestJson(API.createArmorInstance, {
-        revision: prep.view.revision,
-        definitionId: armorDefinitionSelect.value,
-      }));
-      prepNotice = "已创建独立防具个体；后续编辑只修改该实例的 Profile。";
-    } catch (error) {
-      prepNotice = "创建防具个体失败：" + error.message;
-    } finally {
-      busy = false;
-      render();
-    }
-  }, "order small");
-  createArmorButton.disabled = busy;
-  armorCreateRow.appendChild(armorDefinitionSelect);
-  armorCreateRow.appendChild(createArmorButton);
-  armorBox.appendChild(armorCreateRow);
-  if (!armors.length) armorBox.appendChild(absentBox("防具库存为空。选择一个模板创建第一个防具个体。"));
-  for (const armor of armors) {
-    const item = el("div", "loadout-item");
-    const detail = el("div", "loadout-item-main");
-    const profile = {
-      ...(armor.profile ?? {}),
-      channelResistances: (armor.profile?.channelResistances ?? []).map(entry => ({ ...entry })),
-    };
-    detail.appendChild(el("strong", "", profile.name ?? armor.name));
-    detail.appendChild(el("div", "loadout-sub", `模板 ${armor.definitionId} · 物理甲 ${profile.physicalArmor ?? 0} · 魔法甲 ${profile.magicArmor ?? 0}`));
-    detail.appendChild(el("div", "loadout-detail mono", `ArmorInstanceId：${armor.instanceId}`));
-    item.appendChild(detail);
-
-    const editor = el("details", "character-profile-details");
-    editor.appendChild(el("summary", "", "编辑防具个体属性"));
-    const fields = el("div", "loadout-fields");
-    const nameLabel = el("label", "prep-field wide");
-    nameLabel.appendChild(el("span", "", "个体名称"));
-    const nameInput = el("input");
-    nameInput.type = "text";
-    nameInput.value = profile.name ?? armor.name;
-    nameInput.addEventListener("input", () => { profile.name = nameInput.value; });
-    nameLabel.appendChild(nameInput);
-    fields.appendChild(nameLabel);
-    fields.appendChild(prepNumber("物理防御", profile.physicalArmor ?? 0, value => { profile.physicalArmor = value; }, 0));
-    fields.appendChild(prepNumber("法术防御", profile.magicArmor ?? 0, value => { profile.magicArmor = value; }, 0));
-    for (const resistance of profile.channelResistances) {
-      fields.appendChild(prepNumber(`${prepChannelName(resistance.channel)} 抗性（基点）`, resistance.bonusBasisPoints,
-        value => { resistance.bonusBasisPoints = value; }, 1));
-    }
-    editor.appendChild(fields);
-    const saveArmorProfile = button("保存防具个体属性", async () => {
-      if (busy) return;
-      try {
-        busy = true;
-        setState( await requestJson(API.updateArmorProfile, {
-          revision: prep.view.revision,
-          armorInstanceId: armor.instanceId,
-          profile,
-        }));
-        prepNotice = `防具个体 ${armor.instanceId} 的独立防御与抗性已保存；共享模板未被修改。`;
-      } catch (error) {
-        prepNotice = "保存防具个体属性失败：" + error.message;
-      } finally {
-        busy = false;
-        render();
-      }
-    }, "small");
-    saveArmorProfile.disabled = busy;
-    editor.appendChild(saveArmorProfile);
-    item.appendChild(editor);
-
-    const installed = characters.some(character =>
-      (character.loadout?.armorInstanceIds ?? []).includes(armor.instanceId));
-    const removeArmor = button("删除", async () => {
-      if (busy || installed) return;
-      try {
-        busy = true;
-        setState( await requestJson(API.deleteArmorInstance, {
-          revision: prep.view.revision,
-          armorInstanceId: armor.instanceId,
-        }));
-        prepNotice = "防具个体已从当前玩家库存删除。";
-      } catch (error) {
-        prepNotice = "删除防具个体失败：" + error.message;
-      } finally {
-        busy = false;
-        render();
-      }
-    }, "ghost small");
-    removeArmor.disabled = busy || installed;
-    item.appendChild(removeArmor);
-    if (installed) item.appendChild(el("div", "loadout-sub", "该防具个体仍被角色组成引用；先从角色组成卸下再删除。"));
-    armorBox.appendChild(item);
-  }
-  panel.appendChild(armorBox);
-  return panel;
-}
-
-
-
-async function newGame() {
-  if (busy) return;
-  const raw = $("seedInput").value.trim();
-  let seed = null;
-  if (raw !== "") {
-    const parsed = Number(raw);
-    if (!Number.isSafeInteger(parsed) || parsed < 0) {
-      showNoticeForCurrentSurface("种子必须是非负整数。");
-      return;
-    }
-    seed = parsed;
-  }
-  busy = true;
-  try {
-    setState( await requestJson(API.newGame, { seed }));
-    lastSeed = state.seed ?? null;
-    handoff = null;
-    prepEditing = {};
-    formationEditing = {};
-    orderTargets = {};
-    skillTargets = {};
-    replayFeature.reset();
-    if ($("replayDialog").open) $("replayDialog").close();
-    prepNotice = "";
-    setNotice("");
-    render();
-  } catch (error) {
-    showNoticeForCurrentSurface("新对局失败：" + error.message);
-  } finally {
-    busy = false;
-    updateBattleControls();
-  }
-}
-
-/* =====================================================================
- * 战斗投影、命令交互、热座交接与回放。
- * 准备阶段编辑逻辑集中在上方工作台区域；
- * 本区域负责呈现当前对局及按观察者范围裁剪的投影。
- * ===================================================================== */
-
-let battleUi = {
+const battleUi = {
   turnKey: null,
   pendingId: null,
   composer: { order: "PrepFirst", prep: null, combat: null },
@@ -1986,602 +98,184 @@ let battleUi = {
   battlefield: null,
 };
 
-const contentCatalog = {
-  weapons: new Map(),
-  skills: new Map(),
-  roles: new Map(),
-};
+const setBusy = value => { ui.busy = value; };
+const setPrepNotice = value => { ui.prepNotice = value; };
+const getBusy = () => ui.busy;
+const getPrepNotice = () => ui.prepNotice;
+const getPrepEditing = () => ui.prepEditing;
+const setPrepEditing = value => { ui.prepEditing = value; };
 
-function rememberCatalog(prep) {
-  if (!prep) return;
-  for (const weapon of prep.weapons ?? []) contentCatalog.weapons.set(weapon.id, weapon);
-  for (const skill of prep.skills ?? []) contentCatalog.skills.set(skill.id, skill);
-  for (const role of prep.roles ?? []) contentCatalog.roles.set(role.id, role);
-  if (prep.view?.battlefield) battleUi.battlefield = prep.view.battlefield;
-}
+// Hoisted forwarders let earlier feature factories hold a stable render
+// reference without touching the shell before it is assembled.
+function render(...args) { return shell.render(...args); }
+function submitPrep(...args) { return sessionCommands.submitPreparation(...args); }
+function startEditingSlot(...args) { return preparationFeature.startEditingSlot(...args); }
+function renderHandoff(...args) { return preparationFeature.renderHandoff(...args); }
 
-function rememberMetaCatalog(catalog) {
-  if (!catalog) return;
-  for (const weapon of catalog.weapons ?? []) contentCatalog.weapons.set(weapon.id, weapon);
-  for (const skill of catalog.skills ?? []) contentCatalog.skills.set(skill.id, skill);
-  for (const role of catalog.roles ?? []) contentCatalog.roles.set(role.id, role);
-}
-
-function weaponName(id) {
-  if (!id) return "徒手";
-  return contentCatalog.weapons.get(id)?.name ?? id;
-}
-
-function roleDisplayName(roleId, roleName) {
-  return roleName ?? contentCatalog.roles.get(roleId)?.name ?? roleId ?? "单位";
-}
-
-function sideLabel(side) {
-  return side === "Player0" ? "玩家一" : side === "Player1" ? "玩家二" : String(side ?? "");
-}
-
-function unitLabelFor(unitId, view = state?.view) {
-  if (unitId == null) return "—";
-  const unit = (view?.battle?.units ?? []).find((item) => item.unitId === unitId);
-  if (!unit) return `单位 #${unitId}`;
-  return `${roleDisplayName(unit.roleId, unit.roleName)}（#${unitId}）`;
-}
-
-function isAwaitingHandoff() {
-  return Boolean(
-    !publicViewMode
-    && state?.hotSeat
-    && state.view?.status === "Active"
-    && state.pendingSeat
-    && state.pendingSeat !== state.activeSeat
-  );
-}
-
-function cancelAutoTick() {
-  if (battleUi.timer != null) {
-    clearTimeout(battleUi.timer);
-    battleUi.timer = null;
-  }
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-async function syncComposer() {
-  if (!state?.view || state.view.status !== "Active" || state.preparation || isAwaitingHandoff()) return;
-  if (battleUi.syncing) return;
-  const token = ++battleUi.syncingToken;
-  battleUi.syncing = true;
-  battleUi.error = null;
-  const steps = buildComposerSteps();
-  try {
-    if (steps.length === 0) {
-      if (state.draft && state.draft.depth > 0) {
-        const rolled = await requestJson(API.draft, {
-          operation: "Rollback",
-          draftId: state.draft.draftId,
-          depth: 0,
-        });
-        if (token !== battleUi.syncingToken) return;
-        if (rolled?.state) setState( rolled.state);
-      }
-      battleUi.afterFirstContext = null;
-      return;
-    }
-    if (!state.draft?.draftId) {
-      const opened = await requestJson(API.draft, { operation: "Open" });
-      if (token !== battleUi.syncingToken) return;
-      if (!opened?.accepted || !opened.state?.draft?.draftId) {
-        battleUi.error = opened?.reject ?? { code: "DraftUnavailable" };
-        return;
-      }
-      setState( opened.state);
-    }
-    const draftId = state.draft.draftId;
-    battleUi.draftId = draftId;
-    if ((state.draft.depth ?? 0) > 0) {
-      const rolled = await requestJson(API.draft, { operation: "Rollback", draftId, depth: 0 });
-      if (token !== battleUi.syncingToken) return;
-      if (rolled?.state) setState( rolled.state);
-    }
-    battleUi.afterFirstContext = null;
-    for (let i = 0; i < steps.length; i++) {
-      const result = await requestJson(API.draft, {
-        operation: "AppendStep",
-        draftId,
-        step: steps[i],
-      });
-      if (token !== battleUi.syncingToken) return;
-      if (result?.state) setState( result.state);
-      if (!result?.accepted) {
-        battleUi.error = result?.actionReject ?? result?.reject ?? { code: "Rejected" };
-        return;
-      }
-      if (i === 0) {
-        battleUi.afterFirstContext = {
-          candidates: result.state?.availableActions ?? [],
-          view: result.state?.draft?.view ?? result.state?.view ?? null,
-        };
-      }
-    }
-  } catch (error) {
-    if (token === battleUi.syncingToken) {
-      battleUi.error = { code: "NetworkError", detail: error.message };
-    }
-  } finally {
-    if (token === battleUi.syncingToken) {
-      battleUi.syncing = false;
-      render();
-    }
-  }
-}
-
-async function submitComposer() {
-  if (battleUi.submitting || battleUi.syncing || !state?.view || state.view.status !== "Active") return;
-  const steps = buildComposerSteps();
-  battleUi.submitting = true;
-  renderActionPanel();
-  try {
-    if (steps.length === 0) {
-      const result = await requestJson(API.intent, { kind: "SubmitPlan", plan: { steps: [] } });
-      if (result?.state) setState( result.state);
-      if (!result?.ack?.accepted) {
-        setNotice(`行动被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
-        return;
-      }
-      resetComposerState();
-      setNotice("");
-      return;
-    }
-    if (battleUi.error) {
-      setNotice(`当前草稿预计不可提交：${describeComposerError(battleUi.error)}`);
-      return;
-    }
-    if (state.planPreview && !state.planPreview.accepted) {
-      setNotice(`当前草稿预计不可提交：${state.planPreview.reject?.code ?? "Rejected"}`);
-      return;
-    }
-    if (!state.draft?.draftId) return;
-    const result = await requestJson(API.draft, {
-      operation: "Confirm",
-      draftId: state.draft.draftId,
-    });
-    if (result?.state) setState( result.state);
-    if (!result?.accepted) {
-      const ack = result?.ack;
-      setNotice(`行动被拒绝：${rejectDescription(ack?.reject, ack?.actionReject)}（草稿仍保留）`);
-      return;
-    }
-    resetComposerState();
-    setNotice("");
-  } catch (error) {
-    setNotice(`提交行动失败：${error.message}`);
-  } finally {
-    battleUi.submitting = false;
-    render();
-  }
-}
-
-async function submitExtensionCandidate(candidate) {
-  if (!candidate?.actionId || busy || isPublicView()) return;
-  const previousRevision = state?.view?.battle?.revision;
-  const step = {
-    actionId: candidate.actionId,
-    targetUnitId: candidate.targetUnitId ?? null,
-    targetPositionId: candidate.targetPositionId ?? null,
-    optionId: candidate.optionId ?? null,
-    optionVersion: candidate.optionVersion ?? null,
-    skillInstanceId: candidate.skillInstanceId ?? null,
-    skillOrderInstanceId: candidate.skillOrderInstanceId ?? null,
-  };
-  await submitIntent({ kind: "SubmitPlan", plan: { steps: [step] } });
-  if (state?.view?.battle?.revision !== previousRevision) {
-    resetComposerState();
-    render();
-  }
-}
-
-function onActionPanelClick(event) {
-  if (isPublicView()) return;
-  const target = event.target;
-  const button = target?.closest?.("button");
-  if (!button || button.disabled) return;
-  if (battleUi.syncing || battleUi.submitting) return;
-  if (button.id === "undoDraftBtn") {
-    if (!battleUi.history.length) return;
-    battleUi.composer = battleUi.history.pop();
-    void syncComposer();
-    return;
-  }
-  if (button.id === "resetDraftBtn") {
-    pushComposerHistory();
-    battleUi.composer = { order: battleUi.composer.order, prep: null, combat: null };
-    void syncComposer();
-    return;
-  }
-  if (button.id === "submitPlanBtn") {
-    void submitComposer();
-    return;
-  }
-  if (button.dataset.extensionAction != null) {
-    const candidate = battleUi.extensionCandidates?.[Number(button.dataset.extensionAction)];
-    if (!candidate?.actionId) return;
-    void submitExtensionCandidate(candidate);
-    return;
-  }
-  const composer = battleUi.composer;
-  if (button.dataset.actionOrder) {
-    const value = button.dataset.actionOrder;
-    if (composer.order === value) return;
-    pushComposerHistory();
-    composer.order = value;
-    void syncComposer();
-    return;
-  }
-  if (button.dataset.prepKind) {
-    const kind = button.dataset.prepKind;
-    const targetPositionId = kind === "Swap" ? button.dataset.prepPosition : null;
-    const targetId = kind === "Swap" && button.dataset.prepTarget != null ? Number(button.dataset.prepTarget) : null;
-    const current = composer.prep;
-    if (kind === "None" ? current == null : current?.kind === kind
-        && (current?.targetUnitId ?? null) === targetId
-        && (current?.targetPositionId ?? null) === targetPositionId) return;
-    pushComposerHistory();
-    composer.prep = kind === "None" ? null : { kind, targetUnitId: targetId, targetPositionId };
-    void syncComposer();
-    return;
-  }
-  if (button.dataset.combatKind) {
-    const kind = button.dataset.combatKind;
-    const targetId = (kind === "Attack" || kind === "Skill") && button.dataset.combatTarget !== undefined
-      ? Number(button.dataset.combatTarget)
-      : null;
-    const current = composer.combat;
-    const same = kind === "None"
-      ? current == null
-      : current?.kind === kind
-        && (current?.targetUnitId ?? null) === targetId
-        && (kind !== "Skill" || (current?.skillInstanceId === button.dataset.skillInstance
-          && current?.skillOrderInstanceId === button.dataset.skillPlan
-          && current?.optionId === Number(button.dataset.orderId)
-          && current?.optionVersion === button.dataset.orderVersion));
-    if (same) return;
-    pushComposerHistory();
-    if (kind === "None") composer.combat = null;
-    else if (kind === "Skill") {
-      composer.combat = {
-        kind,
-        targetUnitId: targetId,
-        skillInstanceId: button.dataset.skillInstance ?? "",
-        skillOrderInstanceId: button.dataset.skillPlan ?? "",
-        optionId: Number(button.dataset.orderId),
-        optionVersion: button.dataset.orderVersion ?? "",
-      };
-    } else composer.combat = { kind, targetUnitId: targetId };
-    void syncComposer();
-  }
-}
-
-function onBoardClick(event) {
-  if (isPublicView()) return;
-  const target = event.target?.closest?.("[data-board-position]");
-  if (!target || battleUi.syncing || battleUi.submitting) return;
-  const positionId = target.dataset.boardPosition;
-  const candidate = (prepOptionContext().candidates ?? []).find(item =>
-    item.actionId === "prep.swap" && item.targetPositionId === positionId);
-  if (!candidate) {
-    setNotice("该位置已不再是当前角色的合法相邻目标，请查看最新战场状态。");
-    return;
-  }
-  const current = battleUi.composer.prep;
-  if (current?.kind === "Swap" && current.targetPositionId === positionId) return;
-  pushComposerHistory();
-  battleUi.composer.prep = {
-    kind: "Swap",
-    targetUnitId: candidate.targetUnitId ?? null,
-    targetPositionId: positionId,
-  };
-  void syncComposer();
-}
-
-/* ---------- 战斗投影与棋盘渲染 ---------- */
-
-
-
-
-
-
-
-function updatePublicViewControl() {
-  const button = $("togglePublicViewBtn");
-  if (!button) return;
-  const view = state?.view;
-  const automaticHandoffView = view?.viewer === "Spectator" && !publicViewMode;
-  button.hidden = !view?.battle || automaticHandoffView;
-  button.textContent = publicViewMode ? "返回席位视角" : "切换公开视角";
-  button.disabled = busy || !view?.battle || automaticHandoffView;
-}
-
-function updateBattleControls() {
-  updatePublicViewControl();
-  const autoBtn = $("autoTickBtn");
-  const speed = $("tickSpeed");
-  const once = $("tickOnceBtn");
-  if (!autoBtn) return;
-  const active = Boolean(state?.view && state.view.status === "Active" && !state.preparation);
-  const pending = state?.view?.battle?.pendingUnitId != null;
-  const awaiting = isAwaitingHandoff();
-  autoBtn.textContent = battleUi.autoTick ? "暂停推进" : "继续推进";
-  autoBtn.disabled = !active || isPublicView();
-  if (speed) speed.disabled = !active || isPublicView();
-  if (once) once.disabled = !active || isPublicView() || pending || awaiting || battleUi.ticking || battleUi.submitting;
-  const newGame = $("newGameBtn");
-  const resultNew = $("resultNewBtn");
-  if (newGame) newGame.disabled = isPublicView();
-  if (resultNew) resultNew.disabled = isPublicView();
-  const importTranscript = $("importReplayBtn");
-  if (importTranscript) importTranscript.disabled = isPublicView();
-  if (isPublicView()) {
-    $("actionPanel")?.querySelectorAll("button, input, select, textarea").forEach(control => {
-      control.disabled = true;
-    });
-  }
-}
-
-function updateReadOnlyReplayControls() {
-  const available = Boolean(state?.view && !state.preparation && ["Active", "Completed"].includes(state.view.status));
-  for (const id of ["openReadOnlyReplayBtn", "exportReadOnlyReplayBtn"]) {
-    const control = $(id);
-    if (control) control.disabled = !available;
-  }
-  const hint = $("readOnlyReplayHint");
-  if (hint) hint.textContent = available
-    ? "快照按当前席位的可见范围生成；查看和下载均为只读操作。"
-    : "完成双方编成并进入战斗后可用。";
-}
-
-function renderBattle() {
-  renderBoard();
-  renderActionPanel();
-  renderSideSummary();
-  renderTelemetry();
-  renderDomainPanel();
-  renderResultPanel();
-  updateReadOnlyReplayControls();
-  updateBattleControls();
-}
-
-function render() {
-  if (!state) {
-    renderHandoff();
-    return;
-  }
-  lastSeed = state.seed ?? lastSeed;
-  if (state.preparation) {
-    rememberCatalog(state.preparation);
-    renderPreparation();
-    renderBattleHandoff();
-    cancelAutoTick();
-    return;
-  }
-  syncBattleTurnFromState();
-  $("prepRoot").classList.add("hidden");
-  $("battleRoot").classList.remove("hidden");
-  renderHeader();
-  renderBattle();
-  renderEvents({ stateUpdated: true });
-  renderBattleWorkspace();
-  renderBattleHandoff();
-  scheduleAutoTick();
-}
-
-/* ---------- 自动推进与行动 ---------- */
-
-function scheduleAutoTick() {
-  cancelAutoTick();
-  updateBattleControls();
-  const view = state?.view;
-  if (!state || state.preparation || !view || view.status !== "Active" || isPublicView()) return;
-  if (isAwaitingHandoff()) return;
-  if (view.battle.pendingUnitId != null) return;
-  if (!battleUi.autoTick || battleUi.ticking || battleUi.submitting || battleUi.syncing) return;
-  battleUi.timer = setTimeout(() => { void tickOnce(); }, battleUi.tickSpeed);
-}
-
-async function tickOnce(manual = false) {
-  if (battleUi.ticking || battleUi.submitting || battleUi.syncing) return;
-  const view = state?.view;
-  if (!state || state.preparation || !view || view.status !== "Active" || isPublicView()) return;
-  if (view.battle.pendingUnitId != null || isAwaitingHandoff()) return;
-  cancelAutoTick();
-  // 点击单步推进控件表示用户明确要求手动推进时间；
-  // 因此先暂停自动推进，避免本次渲染后再次自动安排推进。
-  if (manual) battleUi.autoTick = false;
-  battleUi.ticking = true;
-  updateBattleControls();
-  try {
-    const result = await requestJson(API.intent, { kind: "AdvanceTick" });
-    if (result?.state) setState( result.state);
-    if (!result?.ack?.accepted) {
-      setNotice(`推进被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
-      battleUi.autoTick = false;
-    }
-  } catch (error) {
-    setNotice(`推进失败：${error.message}`);
-    battleUi.autoTick = false;
-  } finally {
-    battleUi.ticking = false;
-    render();
-  }
-}
-
-/* ---------- 对局会话与回放 ---------- */
-
-async function startNewGame() {
-  if (busy || isPublicView()) return;
-  const raw = $("seedInput")?.value?.trim() ?? "";
-  let seed = null;
-  if (raw !== "") {
-    const parsed = Number(raw);
-    if (!Number.isSafeInteger(parsed) || parsed < 0) {
-      setNotice("种子必须是非负安全整数。");
-      return;
-    }
-    seed = parsed;
-  }
-  busy = true;
-  try {
-    const next = await requestJson(API.newGame, { seed });
-    setState( next);
-    publicViewMode = false;
-    lastSeed = state.seed ?? null;
-    handoff = null;
-    prepEditing = {};
-    formationEditing = {};
-    prepActiveTab = "individuals";
-    prepCompositionSubTab = "identity";
-    battleActiveTab = "battle";
-    prepNotice = "";
-    resetBattleRuntime();
-    replayFeature.reset();
-    if ($("replayDialog")?.open) $("replayDialog").close();
-    if ($("replayText")) $("replayText").value = "";
-    setNotice("");
-    render();
-  } catch (error) {
-    setNotice(`新对局失败：${error.message}`);
-  } finally {
-    busy = false;
-    updateBattleControls();
-  }
-}
-
-function toggleAutoTick() {
-  if (isPublicView()) return;
-  battleUi.autoTick = !battleUi.autoTick;
-  renderActionPanel();
-  scheduleAutoTick();
-}
-
-function changeTickSpeed(value) {
-  if (isPublicView()) return;
-  const parsed = Number(value);
-  battleUi.tickSpeed = Number.isFinite(parsed) && parsed > 0 ? parsed : 520;
-  renderActionPanel();
-  scheduleAutoTick();
-}
-
-async function togglePublicView() {
-  if (busy || !state?.view?.battle) return;
-  const nextMode = !publicViewMode;
-  busy = true;
-  try {
-    const url = nextMode ? API.state + "?viewer=Spectator" : API.state;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const next = await response.json();
-    setState( next);
-    publicViewMode = nextMode;
-    if (publicViewMode) {
-      battleUi.autoTick = false;
-      cancelAutoTick();
-      resetComposerState();
-    }
-    render();
-  } catch (error) {
-    setNotice("切换视角失败：" + error.message);
-  } finally {
-    busy = false;
-    updateBattleControls();
-    const button = $("togglePublicViewBtn");
-    if (button) button.disabled = false;
-  }
-}
-
-
-
-const preparationFeature = createPreparationFeature({
-  $, el, button, getState: () => state, isBusy: () => busy, showPrepSurface,
-  seatDisplayName, getPrepNotice: () => prepNotice,
-  setPrepNotice: value => { prepNotice = value; }, getPrepEditing: () => prepEditing,
-  getPrepActiveTab: () => prepActiveTab, setPrepActiveTab: value => { prepActiveTab = value; },
-  getPrepCompositionSubTab: () => prepCompositionSubTab,
-  setPrepCompositionSubTab: value => { prepCompositionSubTab = value; },
-  render, submitPreparation, buildCharacterCollectionPanel,
-  buildDraftSlot, conceptOptions, conceptDescriptor,
-  submitConceptSelection, conceptSlots: CONCEPT_SLOTS, prepChannelName, prepSkillLevelsText,
-  prepShapeName, prepLiquidName, producerOutputLabel,
-  getPrototypeCatalogFilters: () => prototypeCatalogFilters,
-  getHandoff: () => handoff, getLastSeed: () => lastSeed, resumeForPreparationSeat,
-  getFormationEditing: () => formationEditing,
+// 1. Session metadata and content catalog (no feature cycles).
+const sessionMeta = createSessionMeta({
+  $, getState,
+  getMetaInfo: () => ui.metaInfo,
+  getApiVersion: () => ui.apiVersion,
+  getConceptCatalog: () => ui.conceptCatalog,
+  getBusy,
+  getPublicViewMode: () => ui.publicViewMode,
+  battleUi,
 });
-const { renderConceptPanel, renderPrototypeCatalog, renderPreparation, renderHandoff, buildFormationMap, buildFormationSlot, prepSelect, prepNumber, prepCheck, prepShapeChecks, prepLibraryAdd, prepProducerWire, prepWorkbenchWire, absentBox, battlefieldSeatPositions, battlefieldDefaultCell, prepEditorFromSlot, ensurePrepEditing, startEditingSlot, prepSeatSkillInventory, prepLoadoutSummary, prepWeaponDefinition, prepExclusiveSkillRoles, prepExclusiveRoleNames, prepExclusiveSkillsForRole } = preparationFeature;
+const {
+  isPublicView, updateMetaDisplay, conceptOptions, conceptDescriptor,
+  seatDisplayName, rememberCatalog, rememberMetaCatalog, weaponName, roleDisplayName,
+  sideLabel, unitLabelFor, isAwaitingHandoff, cancelAutoTick,
+  updateBattleControls, updateReadOnlyReplayControls,
+} = sessionMeta;
 
-const preparationCommands = createPreparationCommands({
-  getState: () => state, isBusy: () => busy, setBusy: value => { busy = value; },
-  setState, setPrepEditing: value => { prepEditing = value; },
-  setPrepNotice: value => { prepNotice = value; }, render, submitPreparation, requestJson, API,
-  prepProducerWire, prepWorkbenchWire,
+// 2. Battle composition and domain projection.
+const battleComposer = createBattleComposer({
+  getBattleUi: () => battleUi, getState, isPublicView, isAwaitingHandoff,
+  cancelAutoTick, unitLabelFor,
 });
-const { savePrepSlot, configureSkillOrders, createSkillInstance, deleteSkillInstance, transferSkillInstance } = preparationCommands;
-
+const {
+  resetComposerState, resetBattleRuntime, syncBattleTurnFromState,
+  buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext,
+  describeComposerError,
+} = battleComposer;
 
 const domainFeature = createDomainFeature({
-  button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow: (...args) => replayFeature.focusEventRow(...args), htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, getState: () => state,
+  $, button, capacityLabel, el, EXECUTION_STATE_LABELS,
+  focusEventRow: (...args) => replayFeature.focusEventRow(...args),
+  getState, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel,
+  prepChannelName, prepShapeId, producerOutputLabel, weaponName,
   eventLabels: EVENT_LABELS,
 });
-const { renderEvents, renderDomainPanel, ownUnit, unitName, unitRef, formatDamageDetail, formatEvent, appendOwnDomains, appendDomain, appendSkillSlotSummary, appendSkillInstanceCatalog, findSkillOrderInstance, appendOrderStageSummary, describeDamagePanel, describeWeapon, describeModuleParameters, appendProjectedDetails, appendExpectedResources, appendCauseReference, appendOntologyDetails, resourceZoneLabel, resourceShapeMeta, resourceLiquidClass, appendResourceFlowBoard, appendResourceWorldDetails, describeOrderSkill, previewEffectDescription } = domainFeature;
-
-const battleComposer = createBattleComposer({ getBattleUi: () => battleUi, getState: () => state, isPublicView, isAwaitingHandoff, cancelAutoTick, unitLabelFor });
-const { resetComposerState, resetBattleRuntime, syncBattleTurnFromState, composerPrepStep, composerCombatStep, buildComposerSteps, pushComposerHistory, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = battleComposer;
-
+const {
+  renderEvents, renderDomainPanel, setEventQuery, setEventCategory,
+  setEventFollowLatest, resetEventFilters, describeDamagePanel,
+  findSkillOrderInstance, previewEffectDescription,
+} = domainFeature;
 
 const battleFeature = createBattleFeature({
-  $, getBattleActiveTab: () => battleActiveTab, getState: () => state,
-  getMetaInfo: () => metaInfo, getApiVersion: () => apiVersion, getLastSeed: () => lastSeed, statusLabels: STATUS_LABELS,
-  isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay,
-  getBattleUi: () => battleUi, isAwaitingHandoff, cancelAutoTick,
-  htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
-  describeDamagePanel, lockSlotLabels: LOCK_SLOT_LABELS, previewEffectDescription, unitLabelFor,
-  findSkillOrderInstance, buildComposerSteps, baseContext, prepOptionContext, combatOptionContext,
-  describeComposer, describeComposerStep, describeComposerError,
+  $, getBattleActiveTab: () => ui.battleActiveTab, getState,
+  getMetaInfo: () => ui.metaInfo, getApiVersion: () => ui.apiVersion,
+  getLastSeed: () => ui.lastSeed, statusLabels: STATUS_LABELS,
+  isPublicView, sideLabel, updatePublicViewControl: sessionMeta.updatePublicViewControl,
+  updateMetaDisplay, getBattleUi: () => battleUi, isAwaitingHandoff, cancelAutoTick,
+  htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel,
+  eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
+  describeDamagePanel, lockSlotLabels: { Prep: "整备锁", Combat: "交战锁" },
+  previewEffectDescription, unitLabelFor, findSkillOrderInstance,
+  buildComposerSteps, baseContext, prepOptionContext,
+  combatOptionContext: battleComposer.combatOptionContext,
+  describeComposer: battleComposer.describeComposer,
+  describeComposerStep: battleComposer.describeComposerStep,
+  describeComposerError,
 });
-const { renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel, renderSideSummary, renderBattleHandoff, renderTelemetry, renderPreviewBox, renderActionPanel } = battleFeature;
+const {
+  renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel,
+  renderSideSummary, renderBattleHandoff, renderTelemetry,
+  renderActionPanel,
+} = battleFeature;
 
 const replayFeature = createReplayFeature({
-  API,
-  setState,
-  isBusy: () => busy,
-  isPublicView,
+  API, setState, isBusy: getBusy, isPublicView,
   onTranscriptImported: importedState => {
-    lastSeed = importedState.seed ?? null;
-    handoff = null;
-    prepEditing = {};
-    formationEditing = {};
-    prepActiveTab = "individuals";
-    prepCompositionSubTab = "identity";
-    prepNotice = "";
+    ui.lastSeed = importedState.seed ?? null;
+    ui.handoff = null;
+    ui.prepEditing = {};
+    ui.formationEditing = {};
+    ui.prepActiveTab = "individuals";
+    ui.prepCompositionSubTab = "identity";
+    ui.prepNotice = "";
     resetBattleRuntime();
     setNotice("回放已导入并重建对局。", true);
     render();
   },
-  $, el, getState: () => state, setNotice, fetchReadOnlyReplay,
+  $, el, getState, setNotice, fetchReadOnlyReplay,
   statusLabels: STATUS_LABELS, eventLabels: EVENT_LABELS, conceptSlots: CONCEPT_SLOTS,
-  sideName, appendDomain, formatEvent,
-  resetEventFilters: () => domainFeature.resetEventFilters(), renderEvents,
-  renderBattleWorkspace, getBattleActiveTab: () => battleActiveTab,
-  setBattleActiveTab: value => { battleActiveTab = value; },
+  sideName, appendDomain: domainFeature.appendDomain, formatEvent: domainFeature.formatEvent,
+  resetEventFilters, renderEvents, renderBattleWorkspace,
+  getBattleActiveTab: () => ui.battleActiveTab,
+  setBattleActiveTab: value => { ui.battleActiveTab = value; },
 });
+
+// 3. Preparation commands, character collection, editor and panels.
+const preparationCommands = createPreparationCommands({
+  getState, isBusy: getBusy, setBusy, setState,
+  setPrepEditing, setPrepNotice, render,
+  submitPreparation: submitPrep, requestJson, API, prepProducerWire, prepWorkbenchWire,
+});
+const {
+  savePrepSlot, configureSkillOrders, createSkillInstance, deleteSkillInstance,
+  transferSkillInstance,
+} = preparationCommands;
+
+const sessionCommands = createSessionCommands({
+  getState, setState, ui, render,
+  renderHandoff,
+  setNotice, updateMetaDisplay, updateBattleControls,
+  seatDisplayName, sideLabel,
+  onNewGame: () => replayFeature.reset(),
+  requestJson, API,
+});
+const {
+  submitConceptSelection, handoffSeat, showPrepSurface,
+  submitPreparation, resumeForPreparationSeat,
+} = sessionCommands;
+
+const characterCollection = createCharacterCollection({
+  getState, isBusy: getBusy, setBusy, setState,
+  getPrepNotice, setPrepNotice, render, requestJson, API, isPublicView,
+  prepShapeName, prepShapeId, prepLiquidName, prepChannelName,
+  prepCategoryText, prepSkillLevelsText, prepRequirementText,
+  describeDamagePanel, sideName, ui,
+});
+
+const preparationEditor = createPreparationEditor({
+  getState, render, getPrepNotice, setPrepNotice,
+  getPrepEditing, setPrepEditing, prepShapeId, prepShapeValue,
+  buildPrototypeCard: characterCollection.buildPrototypeCard, sideName,
+  savePrepSlot, startEditingSlot,
+  submitPreparation: submitPrep, configureSkillOrders, createSkillInstance, deleteSkillInstance,
+});
+
+const preparationFeature = createPreparationFeature({
+  $, el, button, getState, isBusy: getBusy, showPrepSurface, seatDisplayName,
+  getPrepNotice, setPrepNotice, getPrepEditing,
+  getPrepActiveTab: () => ui.prepActiveTab,
+  setPrepActiveTab: value => { ui.prepActiveTab = value; },
+  getPrepCompositionSubTab: () => ui.prepCompositionSubTab,
+  setPrepCompositionSubTab: value => { ui.prepCompositionSubTab = value; },
+  render, submitPreparation: submitPrep,
+  buildCharacterCollectionPanel: characterCollection.buildCharacterCollectionPanel,
+  buildDraftSlot: preparationEditor.buildDraftSlot,
+  conceptOptions, conceptDescriptor, submitConceptSelection,
+  conceptSlots: CONCEPT_SLOTS, prepChannelName, prepSkillLevelsText,
+  prepShapeName, prepLiquidName, producerOutputLabel,
+  getPrototypeCatalogFilters: () => ui.prototypeCatalogFilters,
+  getHandoff: () => ui.handoff, getLastSeed: () => ui.lastSeed,
+  resumeForPreparationSeat, getFormationEditing: () => ui.formationEditing,
+});
+
+// 4. Battle commands and top-level shell.
+const battleCommands = createBattleCommands({
+  getState, setState, getBusy, setBusy, battleUi, render,
+  renderActionPanel, updateBattleControls, isPublicView, isAwaitingHandoff,
+  cancelAutoTick, resetComposerState, buildComposerSteps, describeComposerError,
+  pushComposerHistory, prepOptionContext, requestJson, API, setNotice,
+});
+
+const shell = createApplicationShell({
+  getState, setState, ui, setNotice, isPublicView,
+  renderBoard, renderActionPanel, renderSideSummary, renderTelemetry,
+  renderDomainPanel, renderResultPanel, renderBattleHandoff,
+  renderPreparation: preparationFeature.renderPreparation,
+  renderHeader, renderEvents, renderBattleWorkspace,
+  renderHandoff: preparationFeature.renderHandoff,
+  rememberCatalog, updateReadOnlyReplayControls, updateBattleControls,
+  cancelAutoTick, syncBattleTurnFromState, scheduleAutoTick: battleCommands.scheduleAutoTick,
+  resetBattleRuntime, resetComposerState, battleUi,
+  onNewGame: () => replayFeature.reset(), requestJson, API,
+});
+const { startNewGame, togglePublicView } = shell;
 
 async function boot() {
   $("newGameBtn").addEventListener("click", () => { void startNewGame(); });
@@ -2595,50 +289,53 @@ async function boot() {
   $("replayDialog").addEventListener("click", (event) => {
     if (event.target === $("replayDialog")) $("replayDialog").close();
   });
-  $("actionPanel").addEventListener("click", onActionPanelClick);
-  $("board").addEventListener("click", onBoardClick);
-  $("autoTickBtn").addEventListener("click", toggleAutoTick);
-  $("tickSpeed").addEventListener("change", (event) => changeTickSpeed(event.target.value));
-  $("tickOnceBtn").addEventListener("click", () => { void tickOnce(true); });
+  $("actionPanel").addEventListener("click", battleCommands.onActionPanelClick);
+  $("board").addEventListener("click", battleCommands.onBoardClick);
+  $("autoTickBtn").addEventListener("click", battleCommands.toggleAutoTick);
+  $("tickSpeed").addEventListener("change", (event) => battleCommands.changeTickSpeed(event.target.value));
+  $("tickOnceBtn").addEventListener("click", () => { void battleCommands.tickOnce(true); });
   $("handoverBtn").addEventListener("click", () => { void handoffSeat(); });
   $("battleWorkspaceNav").addEventListener("click", (event) => {
     const control = event.target?.closest?.("[data-battle-tab]");
     if (!control) return;
-    battleActiveTab = control.dataset.battleTab;
+    ui.battleActiveTab = control.dataset.battleTab;
     renderBattleWorkspace();
   });
   $("eventLog").addEventListener("click", (event) => {
     const link = event.target?.closest?.(".cause-link");
     if (!link) return;
     const sequence = Number(link.dataset.causeSequence);
-    if (Number.isFinite(sequence)) focusEventRow(sequence);
+    if (Number.isFinite(sequence)) replayFeature.focusEventRow(sequence);
   });
   $("eventSearch").addEventListener("input", (event) => {
-    domainFeature.setEventQuery(event.target.value);
+    setEventQuery(event.target.value);
+    renderEvents({ stateUpdated: false });
   });
   $("eventCategoryFilter").addEventListener("change", (event) => {
-    domainFeature.setEventCategory(event.target.value);
+    setEventCategory(event.target.value);
+    renderEvents({ stateUpdated: false });
   });
   $("eventFollowLatest").addEventListener("change", (event) => {
-    domainFeature.setEventFollowLatest(event.target.checked);
+    setEventFollowLatest(event.target.checked);
+    renderEvents({ stateUpdated: false });
   });
   try {
-    const metaResponse = await fetch(API.meta);
+    const metaResponse = await fetch(API.meta, { cache: "no-store" });
     if (metaResponse.ok) {
-      metaInfo = await metaResponse.json();
-      if (metaInfo?.apiVersion) apiVersion = metaInfo.apiVersion;
-      conceptCatalog = metaInfo?.concepts ?? [];
-      rememberMetaCatalog(metaInfo?.catalog);
+      ui.metaInfo = await metaResponse.json();
+      ui.apiVersion = ui.metaInfo?.apiVersion ?? ui.apiVersion;
+      ui.conceptCatalog = ui.metaInfo?.concepts ?? [];
+      rememberMetaCatalog(ui.metaInfo?.catalog);
       updateMetaDisplay();
     }
   } catch {
     // 此处失败不阻断启动；加载对局状态时会统一报告连接问题。
   }
   try {
-    const response = await fetch(API.state);
+    const response = await fetch(API.state, { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    setState( await response.json());
-    lastSeed = state.seed ?? null;
+    setState(await response.json());
+    ui.lastSeed = getState()?.seed ?? null;
     render();
   } catch (error) {
     setNotice(`无法加载对局状态：${error.message}`);
@@ -2650,9 +347,9 @@ if (document.body.dataset.atbTestHooks === "true") {
     configurable: false,
     enumerable: false,
     value: Object.freeze({
-      get state() { return state; },
+      get state() { return getState(); },
       get battleUi() { return battleUi; },
-      get busy() { return busy; },
+      get busy() { return ui.busy; },
       renderActionPanel,
       prepNewOrderId,
     }),

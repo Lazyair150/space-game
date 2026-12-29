@@ -176,6 +176,54 @@ internal sealed class BattlefieldLayout
     }
 
     /// <summary>
+    /// 沿一维线序步进：优先取坐标相邻格（连续 Cell 编号，与用户的相对偏移轴一致），
+    /// 坐标不连续时退化为按已声明邻接的线序方向步进；无后继时返回 null。
+    /// 目标选取的线序由此统一给出，射程仍由 <see cref="Distance"/> 裁决。
+    /// </summary>
+    public BattlefieldPosition? Step(string fromPositionId, int direction, int steps)
+    {
+        if (direction == 0 || steps <= 0) return null;
+        var current = FindPosition(fromPositionId)
+            ?? throw new ArgumentException($"Unknown battlefield position '{fromPositionId}'.", nameof(fromPositionId));
+        for (var taken = 0; taken < steps; taken++)
+        {
+            BattlefieldPosition? next = null;
+            if (_byCell.TryGetValue(current.Cell + direction, out var byCoordinate))
+            {
+                next = byCoordinate;
+            }
+            else
+            {
+                foreach (var adjacentId in current.AdjacentPositionIds)
+                {
+                    var neighbor = _byId[adjacentId];
+                    if (Math.Sign(neighbor.Cell - current.Cell) != direction) continue;
+                    if (next is null || Math.Abs(neighbor.Cell - current.Cell) < Math.Abs(next.Cell - current.Cell))
+                        next = neighbor;
+                }
+            }
+            if (next is null) return null;
+            current = next;
+        }
+        return current;
+    }
+
+    /// <summary>从起点沿拓扑方向依次返回后继节点（不含起点），直到链尽头。</summary>
+    public IReadOnlyList<BattlefieldPosition> Ray(string fromPositionId, int direction)
+    {
+        if (direction == 0) return [];
+        var result = new List<BattlefieldPosition>();
+        var current = FindPosition(fromPositionId)
+            ?? throw new ArgumentException($"Unknown battlefield position '{fromPositionId}'.", nameof(fromPositionId));
+        while (Step(current.Id, direction, 1) is { } next)
+        {
+            result.Add(next);
+            current = next;
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Returns the ordered sequence of battlefield positions on the cell-coordinate line from
     /// just beyond the origin through the selected destination. Cell ids are the line coordinate;
     /// the distance operator still enforces the caller's range.

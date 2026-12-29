@@ -209,11 +209,16 @@ public sealed class ContentModelTests
         Assert.Contains("weapon.targetMode.invalid", weaponCodes);
 
         var multiSegmentGroup = new WeaponDefinition("w-bow", "试弓", "blade", 2, 3, WeaponTargetMode.Group, 0, [new WeaponDamageComponent(DamageChannel.Strike, 1)]);
-        Assert.Contains("weapon.hitCount.targetMode", ContentValidation.Validate(multiSegmentGroup).Select(e => e.Code));
+        // 群体攻击多段（每段命中所有合法目标）与多段随机分配均为合法内容形态。
+        Assert.Empty(ContentValidation.Validate(multiSegmentGroup));
         var multiSegmentRandom = multiSegmentGroup with { TargetMode = WeaponTargetMode.Random };
-        Assert.Contains("weapon.hitCount.targetMode", ContentValidation.Validate(multiSegmentRandom).Select(e => e.Code));
+        Assert.Empty(ContentValidation.Validate(multiSegmentRandom));
         var singleSegmentGroup = multiSegmentGroup with { HitCount = 1 };
         Assert.Empty(ContentValidation.Validate(singleSegmentGroup));
+        var badPattern = multiSegmentGroup with { PatternWidth = 0, Affected = (PatternAffectedSide)999 };
+        var patternCodes = ContentValidation.Validate(badPattern).Select(e => e.Code).ToArray();
+        Assert.Contains("weapon.patternWidth.invalid", patternCodes);
+        Assert.Contains("weapon.affected.invalid", patternCodes);
 
         var unknownCategory = valid with { Roles = [ValidRole() with { WeaponCategories = ["unknown"] }] };
         Assert.Contains("role.weaponCategory.unknown", ContentValidation.Validate(unknownCategory).Select(e => e.Code));
@@ -226,7 +231,7 @@ public sealed class ContentModelTests
     {
         var skill = ValidSkill() with
         {
-            PowerTiers = ValidSkill().PowerTiers.Select(tier => tier with
+            PowerTiers = ValidSkill().PowerTiers!.Select(tier => tier with
             {
                 Effects =
                 [
@@ -251,29 +256,6 @@ public sealed class ContentModelTests
             }).ToArray(),
         };
         Assert.Contains("skill.powerTier.coefficient.source", ContentValidation.Validate(missingSource).Select(error => error.Code));
-    }
-
-
-
-    [Fact]
-    public void Charge_first_enemy_pattern_requires_single_target_selection()
-    {
-        var charge = new WeaponDefinition(
-            "w-charge-test",
-            "冲锋枪",
-            "spear",
-            1,
-            3,
-            WeaponTargetMode.Group,
-            0,
-            [new WeaponDamageComponent(DamageChannel.Strike, 1)],
-            PhysicalCoefficientBasisPoints: 1000,
-            AttackPattern: WeaponAttackPattern.ChargeFirstEnemy);
-
-        Assert.Contains(
-            "weapon.attackPattern.targetMode",
-            ContentValidation.Validate(charge).Select(error => error.Code));
-        Assert.Empty(ContentValidation.Validate(charge with { TargetMode = WeaponTargetMode.Single }));
     }
 
 

@@ -392,19 +392,21 @@ public sealed class CharacterCollectionArchiveTests
             var createdResponse = await host.Client.PostAsJsonAsync("/api/collection/armor/create", new HostArmorInstanceCreateRequest
             { Revision = initial!.Preparation!.View.Revision, DefinitionId = initial.Preparation.Armors!.First().Id }, JsonOptions, TestContext.Current.CancellationToken);
             createdResponse.EnsureSuccessStatusCode();
-            var created = await createdResponse.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
-            var armor = Assert.Single(created!.CharacterCollection!.Armors!);
+            var createdWrite = await createdResponse.Content.ReadFromJsonAsync<HostWriteResponse>(JsonOptions, TestContext.Current.CancellationToken);
+            var created = createdWrite!.State;
+            var armor = Assert.Single(created.CharacterCollection!.Armors!);
             var profile = armor.Profile! with { Name = armor.Profile.Name + " individual" };
             var updatedResponse = await host.Client.PostAsJsonAsync("/api/collection/armor/profile", new HostArmorProfileUpdateRequest
             { Revision = created.Preparation!.View.Revision, ArmorInstanceId = armor.InstanceId, Profile = profile }, JsonOptions, TestContext.Current.CancellationToken);
             updatedResponse.EnsureSuccessStatusCode();
-            var updated = await updatedResponse.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
-            Assert.Equal(profile.Name, Assert.Single(updated!.CharacterCollection!.Armors!).Profile!.Name);
+            var updatedWrite = await updatedResponse.Content.ReadFromJsonAsync<HostWriteResponse>(JsonOptions, TestContext.Current.CancellationToken);
+            var updated = updatedWrite!.State;
+            Assert.Equal(profile.Name, Assert.Single(updated.CharacterCollection!.Armors!).Profile!.Name);
             var deleted = await host.Client.PostAsJsonAsync("/api/collection/armor/delete", new HostArmorInstanceDeleteRequest
             { Revision = updated.Preparation!.View.Revision, ArmorInstanceId = armor.InstanceId }, JsonOptions, TestContext.Current.CancellationToken);
             deleted.EnsureSuccessStatusCode();
-            var final = await deleted.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
-            Assert.Empty(final!.CharacterCollection!.Armors!);
+            var finalWrite = await deleted.Content.ReadFromJsonAsync<HostWriteResponse>(JsonOptions, TestContext.Current.CancellationToken);
+            Assert.Empty(finalWrite!.State.CharacterCollection!.Armors!);
         }
         finally { Delete(path); }
     }

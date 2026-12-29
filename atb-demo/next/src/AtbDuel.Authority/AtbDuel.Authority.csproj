@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="AtbDuel.Authority.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\AtbDuel.Contracts\AtbDuel.Contracts.csproj" />
     <ProjectReference Include="..\AtbDuel.Kernel\AtbDuel.Kernel.csproj" />
     <ProjectReference Include="..\AtbDuel.Characters\AtbDuel.Characters.csproj" />

@@ -184,7 +184,7 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
-    public HostStateDto CreateCharacter(HostCharacterCreateRequest request)
+    public HostWriteResponse CreateCharacter(HostCharacterCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
@@ -194,7 +194,7 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
-    public HostStateDto UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
+    public HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
@@ -204,56 +204,56 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
-    public HostStateDto CreateWeaponInstance(HostWeaponInstanceCreateRequest request)
+    public HostWriteResponse CreateWeaponInstance(HostWeaponInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
             return LocalDuelEquipmentUseCases.CreateWeaponInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
-    public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
+    public HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
             return LocalDuelEquipmentUseCases.UpdateWeaponProfile(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
-    public HostStateDto DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request)
+    public HostWriteResponse DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
             return LocalDuelEquipmentUseCases.DeleteWeaponInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
-    public HostStateDto CreateArmorInstance(HostArmorInstanceCreateRequest request)
+    public HostWriteResponse CreateArmorInstance(HostArmorInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
             return LocalDuelEquipmentUseCases.CreateArmorInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
-    public HostStateDto UpdateArmorProfile(HostArmorProfileUpdateRequest request)
+    public HostWriteResponse UpdateArmorProfile(HostArmorProfileUpdateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
             return LocalDuelEquipmentUseCases.UpdateArmorProfile(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
-    public HostStateDto DeleteArmorInstance(HostArmorInstanceDeleteRequest request)
+    public HostWriteResponse DeleteArmorInstance(HostArmorInstanceDeleteRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
             return LocalDuelEquipmentUseCases.DeleteArmorInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
     }
 
-    public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
+    public HostWriteResponse CreateSkillInstance(HostSkillInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
             return LocalDuelEquipmentUseCases.CreateSkillInstance(request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot, _content.Document.Skills);
     }
 
-    public HostStateDto DeleteSkillInstance(HostSkillInstanceDeleteRequest request)
+    public HostWriteResponse DeleteSkillInstance(HostSkillInstanceDeleteRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
@@ -699,10 +699,10 @@ public sealed class LocalDuelService : IDisposable
         public HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request)
             => service.ApplyConcepts(request);
 
-        public HostStateDto UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
+        public HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request)
             => service.UpdateCharacterProfile(request);
 
-        public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
+        public HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
             => service.UpdateWeaponProfile(request);
 
         public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)

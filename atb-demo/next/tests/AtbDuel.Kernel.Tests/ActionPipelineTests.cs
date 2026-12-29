@@ -618,14 +618,13 @@ public sealed class ActionPipelineTests
         var plan = Plan(new PlanStep("test.repeated-packet", Id(2)));
         Assert.True(match.SubmitPlan(plan).Accepted);
 
-        var target = match.State.Battle.Find(Id(2))!;
-        Assert.Equal(0, target.PhysicalArmor);
-        Assert.Equal(0, target.Hp);
         var damage = Assert.Single(match.Events.Select(entry => entry.Event).OfType<DamageDealt>());
         Assert.Equal(5, damage.Amount);
         Assert.Equal(5, damage.BeforeHp);
         Assert.Equal(0, damage.AfterHp);
+        Assert.Equal(2L * CombatChannelRules.Scale, Assert.Single(damage.Outcomes!).ArmorSpentFixed);
         Assert.Single(match.Events.Select(entry => entry.Event).OfType<UnitDied>());
+        Assert.DoesNotContain(match.State.Battle.Units, unit => unit.Id == Id(2));
     }
 
     [Fact]
@@ -692,9 +691,7 @@ public sealed class ActionPipelineTests
         Assert.Equal(5, predicted.Value);
 
         Assert.True(match.SubmitPlan(plan).Accepted);
-        var target = match.State.Battle.Find(Id(2))!;
-        Assert.Equal(0, target.Hp);
-        Assert.True(target.Dead);
+        Assert.DoesNotContain(match.State.Battle.Units, unit => unit.Id == Id(2));
 
         var effects = match.Events.Select(entry => entry.Event)
             .Where(kernelEvent => kernelEvent is DamageDealt or Healed or UnitDied)
@@ -730,7 +727,8 @@ public sealed class ActionPipelineTests
         var preview = match.PreviewPlan(plan);
         Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
         var predicted = Assert.Single(
-            preview.Steps[0].Effects.Where(effect => effect.Kind == PreviewEffectKind.Damage));
+            preview.Steps[0].Effects,
+            effect => effect.Kind == PreviewEffectKind.Damage);
         Assert.Equal(0, predicted.Value);
 
         Assert.True(match.SubmitPlan(plan).Accepted);
@@ -746,7 +744,7 @@ public sealed class ActionPipelineTests
         Assert.Equal(CombatChannel.Strike, outcome.Channel);
         Assert.Equal(CombatChannelRules.Scale * 49 / 100, outcome.OverflowFixed);
         Assert.Equal(0, outcome.ArmorSpentFixed);
-        Assert.False(outcome.BrokeArmor);
+        Assert.True(outcome.BrokeArmor);
         Assert.DoesNotContain(match.Events, entry => entry.Event is UnitDied);
     }
 
@@ -781,8 +779,8 @@ public sealed class ActionPipelineTests
             damage.Outcomes!.Sum(outcome => outcome.OverflowFixed));
         Assert.Equal(
             [CombatChannel.Strike, CombatChannel.Fire],
-            damage.Outcomes.Select(outcome => outcome.Channel!.Value).ToArray());
-        Assert.All(damage.Outcomes, outcome => Assert.Equal(CombatChannelRules.Scale / 2, outcome.OverflowFixed));
+            damage.Outcomes!.Select(outcome => outcome.Channel!.Value).ToArray());
+        Assert.All(damage.Outcomes!, outcome => Assert.Equal(CombatChannelRules.Scale / 2, outcome.OverflowFixed));
     }
 
     [Fact]
@@ -805,11 +803,7 @@ public sealed class ActionPipelineTests
         var plan = Plan(new PlanStep("test.packet-settlement", Id(2)));
         Assert.True(match.SubmitPlan(plan).Accepted);
 
-        var target = match.State.Battle.Find(Id(2))!;
-        Assert.Equal(0, target.PhysicalArmor);
-        Assert.Equal(0, target.MagicArmor);
-        Assert.Equal(0, target.Hp);
-        Assert.True(target.Dead);
+        Assert.DoesNotContain(match.State.Battle.Units, unit => unit.Id == Id(2));
 
         var effects = match.Events.Select(entry => entry.Event)
             .Where(kernelEvent => kernelEvent is DamageDealt or UnitDied)
@@ -825,7 +819,7 @@ public sealed class ActionPipelineTests
                 Assert.Equal(2L * CombatChannelRules.Scale,
                     item.Outcomes!.Sum(outcome => outcome.ArmorSpentFixed));
                 Assert.Equal(6L * CombatChannelRules.Scale,
-                    item.Outcomes.Sum(outcome => outcome.OverflowFixed));
+                    item.Outcomes!.Sum(outcome => outcome.OverflowFixed));
             },
             death => Assert.Equal(Id(2), Assert.IsType<UnitDied>(death).Unit));
     }
@@ -898,9 +892,9 @@ public sealed class ActionPipelineTests
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: frontLineWeapon),
-            UnitSeed.Battle(4, KernelSide.Player0, 3, 50, hp: 20),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 20),
-            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+            UnitSeed.Battle(4, KernelSide.Player0, 3, 50, maxHp: 20),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
         ]);
 
         var blocked = Plan(new PlanStep(BaselineActions.CombatAttack, Id(3)));
@@ -924,8 +918,8 @@ public sealed class ActionPipelineTests
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: rangedWeapon),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 20),
-            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
         ]);
 
         var plan = Plan(new PlanStep(BaselineActions.CombatAttack, Id(3)));
@@ -944,8 +938,8 @@ public sealed class ActionPipelineTests
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: group),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 20),
-            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
         ]);
 
         var plan = Plan(new PlanStep(BaselineActions.CombatAttack));
@@ -965,7 +959,7 @@ public sealed class ActionPipelineTests
         [
             UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: lineRandom),
             UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 5),
-            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
         ], seed: 7);
 
         var plan = Plan(new PlanStep(BaselineActions.CombatAttack));

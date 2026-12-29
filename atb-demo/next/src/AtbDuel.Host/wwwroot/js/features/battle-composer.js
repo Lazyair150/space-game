@@ -69,12 +69,13 @@ export function createBattleComposer(dependencies) {
   function composerCombatStep(combat) {
     if (!combat) return null;
     if (combat.kind === "Attack") {
-      return { actionId: "combat.attack", targetUnitId: combat.targetUnitId ?? null };
+      return { actionId: "combat.attack", targetUnitId: combat.targetUnitId ?? null, targetPositionId: combat.targetPositionId ?? null };
     }
     if (combat.kind === "Skill") {
       return {
         actionId: "combat.use_skill",
         targetUnitId: combat.targetUnitId ?? null,
+        targetPositionId: combat.targetPositionId ?? null,
         skillInstanceId: combat.skillInstanceId,
         skillOrderInstanceId: combat.skillOrderInstanceId,
         optionId: combat.optionId,
@@ -133,14 +134,17 @@ export function createBattleComposer(dependencies) {
       ? `换位→${unitLabelFor(composer.prep.targetUnitId)}`
       : `移动→${composer.prep.targetPositionId}`;
     let combatText = "无交战";
+    const combatAnchor = composer.combat?.targetPositionId != null
+      ? `→ 中心格 ${composer.combat.targetPositionId}`
+      : null;
     if (composer.combat?.kind === "Attack") {
       combatText = composer.combat.targetUnitId != null
         ? `攻击→${unitLabelFor(composer.combat.targetUnitId)}`
-        : "攻击（自动目标）";
+        : combatAnchor ? `攻击${combatAnchor}` : "攻击（自动目标）";
     } else if (composer.combat?.kind === "Skill") {
       combatText = composer.combat.targetUnitId != null
         ? `技能→${unitLabelFor(composer.combat.targetUnitId)}`
-        : "技能（自动目标）";
+        : combatAnchor ? `技能${combatAnchor}` : "技能（自动目标）";
     }
     return `${order}：${prepText}；${combatText}`;
   }
@@ -151,18 +155,25 @@ export function createBattleComposer(dependencies) {
     if (step.actionId === "prep.swap") return step.targetUnitId != null
       ? `换位 → ${unitLabelFor(step.targetUnitId)}`
       : `移动 → ${step.targetPositionId}`;
+    const anchor = step.targetPositionId != null ? ` → 中心格 ${step.targetPositionId}` : "";
     if (step.actionId === "combat.attack") {
-      return step.targetUnitId != null ? `攻击 → ${unitLabelFor(step.targetUnitId)}` : "攻击（自动目标）";
+      return step.targetUnitId != null ? `攻击 → ${unitLabelFor(step.targetUnitId)}` : anchor ? `攻击${anchor}` : "攻击（自动目标）";
     }
     if (step.actionId === "combat.use_skill") {
-      return `技能实例 ${step.skillInstanceId} · 订单 ${step.skillOrderInstanceId}${step.targetUnitId != null ? ` → ${unitLabelFor(step.targetUnitId)}` : "（自动目标）"}`;
+      const target = step.targetUnitId != null ? ` → ${unitLabelFor(step.targetUnitId)}` : anchor || "（自动目标）";
+      return `技能实例 ${step.skillInstanceId} · 订单 ${step.skillOrderInstanceId}${target}`;
     }
     return String(step.actionId ?? "");
   }
 
+  const REJECT_TEXT = {
+    PatternOutOfReach: "攻击形式无法完整放入射程或战场拓扑，请移动中心格",
+  };
+
   function describeComposerError(error) {
     if (!error) return "未知错误";
     if (typeof error === "string") return error;
+    if (REJECT_TEXT[error.code]) return REJECT_TEXT[error.code];
     const head = [error.code, error.detail].filter(Boolean).join("：");
     const step = Number.isInteger(error.stepIndex) && error.stepIndex >= 0 ? `（步骤 ${error.stepIndex + 1}）` : "";
     return head ? `${head}${step}` : JSON.stringify(error);

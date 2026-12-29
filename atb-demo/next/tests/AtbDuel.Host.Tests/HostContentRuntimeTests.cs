@@ -19,7 +19,7 @@ public sealed class HostContentRuntimeTests
 
         Assert.Equal("2.12.0", runtime.Document.ContentVersion);
         Assert.Equal("base", runtime.Document.PackId);
-        Assert.Equal("2.12.0", runtime.Document.Version);
+        Assert.Equal("2.13.0", runtime.Document.Version);
         Assert.Equal(11, runtime.Document.Roles.Count);
         Assert.Equal(20, ContentBalanceAnalyzer.DistinctProducers(runtime.Document.Pack).Count);
         Assert.Equal(3, ContentBalanceAnalyzer.DistinctWorkbenches(runtime.Document.Pack).Count);

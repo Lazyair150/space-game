@@ -18,17 +18,20 @@ internal static class LocalDuelEquipmentUseCases
         return preparation;
     }
 
-    private static void RequireRevision(PreparationSession preparation, long? revision)
-    {
-        if (revision is not { } value || value != preparation.Revision)
-            throw new InvalidOperationException("Preparation revision is stale.");
-    }
+    /// <summary>
+    /// 修订过期是「输掉版本竞争」，不是请求错误：命令必须以拒绝态返回最新投影，
+    /// 让客户端保留未保存的编辑内容并用当前修订号重试，而不是收到 409。
+    /// </summary>
+    private static bool IsStaleRevision(PreparationSession preparation, long? revision)
+        => revision is not { } value || value != preparation.Revision;
 
-    public static HostStateDto CreateWeaponInstance(HostWeaponInstanceCreateRequest request, PreparationSession? preparation,
+    public static HostWriteResponse CreateWeaponInstance(HostWeaponInstanceCreateRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat, Func<HostStateDto> snapshot)
     {
         var session = RequirePreparation(preparation, "Weapons");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var checkpoint = session.CaptureCheckpoint();
         var instance = collection.CreateWeaponInstance(owner, request.DefinitionId, persist: false);
@@ -45,14 +48,16 @@ internal static class LocalDuelEquipmentUseCases
         }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordWeaponCreate(owner, instance);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request, PreparationSession? preparation,
+    public static HostWriteResponse UpdateWeaponProfile(HostWeaponProfileUpdateRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat, Func<HostStateDto> snapshot)
     {
         var session = RequirePreparation(preparation, "Weapon profiles");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var id = new WeaponInstanceId(request.WeaponInstanceId);
         if (!collection.GetWeaponInventory(owner).TryGet(id, out var existing))
@@ -73,14 +78,16 @@ internal static class LocalDuelEquipmentUseCases
         }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordWeaponProfileUpdate(owner, updated.Id.Value, previousProfile, updated.Profile);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request, PreparationSession? preparation,
+    public static HostWriteResponse DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat, Func<HostStateDto> snapshot)
     {
         var session = RequirePreparation(preparation, "Weapons");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var id = new WeaponInstanceId(request.WeaponInstanceId);
         if (!collection.GetWeaponInventory(owner).TryGet(id, out var instance))
@@ -98,14 +105,16 @@ internal static class LocalDuelEquipmentUseCases
         }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordWeaponDelete(owner, instance);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto CreateArmorInstance(HostArmorInstanceCreateRequest request, PreparationSession? preparation,
+    public static HostWriteResponse CreateArmorInstance(HostArmorInstanceCreateRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat, Func<HostStateDto> snapshot)
     {
         var session = RequirePreparation(preparation, "Armor");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var checkpoint = session.CaptureCheckpoint();
         var instance = collection.CreateArmorInstance(owner, request.DefinitionId, persist: false);
@@ -122,14 +131,16 @@ internal static class LocalDuelEquipmentUseCases
         }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordArmorCreate(owner, instance);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto UpdateArmorProfile(HostArmorProfileUpdateRequest request, PreparationSession? preparation,
+    public static HostWriteResponse UpdateArmorProfile(HostArmorProfileUpdateRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat, Func<HostStateDto> snapshot)
     {
         var session = RequirePreparation(preparation, "Armor profiles");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var id = new ArmorInstanceId(request.ArmorInstanceId);
         if (!collection.GetArmorInventory(owner).TryGet(id, out var existing))
@@ -150,14 +161,16 @@ internal static class LocalDuelEquipmentUseCases
         }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordArmorProfileUpdate(owner, updated.Id.Value, previous, updated.Profile);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto DeleteArmorInstance(HostArmorInstanceDeleteRequest request, PreparationSession? preparation,
+    public static HostWriteResponse DeleteArmorInstance(HostArmorInstanceDeleteRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat, Func<HostStateDto> snapshot)
     {
         var session = RequirePreparation(preparation, "Armor");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var id = new ArmorInstanceId(request.ArmorInstanceId);
         if (!collection.GetArmorInventory(owner).TryGet(id, out var instance))
@@ -175,15 +188,17 @@ internal static class LocalDuelEquipmentUseCases
         }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordArmorDelete(owner, instance);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request, PreparationSession? preparation,
+    public static HostWriteResponse CreateSkillInstance(HostSkillInstanceCreateRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat,
         Func<HostStateDto> snapshot, IReadOnlyList<SkillDefinition> skillDefinitions)
     {
         var session = RequirePreparation(preparation, "Skill scrolls");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var definition = skillDefinitions.FirstOrDefault(skill =>
             string.Equals(skill.Id, request.DefinitionId, StringComparison.Ordinal));
@@ -206,14 +221,16 @@ internal static class LocalDuelEquipmentUseCases
         }
         session.AdvanceRevisionForExternalMutation();
         transcript.RecordSkillCreate(owner, instance);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 
-    public static HostStateDto DeleteSkillInstance(HostSkillInstanceDeleteRequest request, PreparationSession? preparation,
+    public static HostWriteResponse DeleteSkillInstance(HostSkillInstanceDeleteRequest request, PreparationSession? preparation,
         PlayerCharacterCollectionStore collection, HostTranscript transcript, Func<PlayerSide> activeSeat, Func<HostStateDto> snapshot)
     {
         var session = RequirePreparation(preparation, "Skill scrolls");
-        RequireRevision(session, request.Revision);
+        if (IsStaleRevision(session, request.Revision))
+            return new HostWriteResponse(false, HostWriteResponse.StaleRevision, snapshot());
+
         var owner = activeSeat();
         var skillId = new SkillInstanceId(request.SkillInstanceId);
         var library = collection.GetSkillInventory(owner);
@@ -239,6 +256,6 @@ internal static class LocalDuelEquipmentUseCases
         }
 
         transcript.RecordSkillDelete(owner, instance);
-        return snapshot();
+        return new HostWriteResponse(true, null, snapshot());
     }
 }

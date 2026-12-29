@@ -25,6 +25,17 @@ public enum WeaponTargetMode
 }
 
 /// <summary>
+/// 受影响阵营：Enemy/Ally 对应旧 TargetSide；Both 表示友伤或同时作用于双方的攻击形式。
+/// 回复与增益技能通常取 Ally 并按需 AllowSelf；无差别范围伤害取 Both。
+/// </summary>
+public enum PatternAffectedSide
+{
+    Enemy = 0,
+    Ally = 1,
+    Both = 2,
+}
+
+/// <summary>
 /// 伤害通道词汇。Strike 和 Slash 是两种物理通道，由
 /// 物理甲池抵扣；其余五种通道暂时复用 JAR 形状 ID（wood/fire/earth/
 /// metal/water）作为元素通道集合，并由法术甲池抵扣。
@@ -203,11 +214,24 @@ public sealed record WeaponDefinition(
     bool HitCountInheritedFromCategory = false,
     bool SegmentMultipliersInheritedFromCategory = false,
     bool CanSelectTargetsBehindUnits = true,
-    AttackAttributeGrade? AttributeGrade = null) : IConceptTemplate
+    AttackAttributeGrade? AttributeGrade = null,
+    int PatternWidth = 1,
+    PatternAffectedSide? Affected = null,
+    bool RequiresOccupant = true,
+    bool CenterAnchored = false) : IConceptTemplate
 {
     public ConceptKind Kind => ConceptKind.Weapon;
 
     public string DefinitionId => Id;
+
+    /// <summary>受影响阵营缺省推导为敌方，保证旧内容语义与旧回放不变。</summary>
+    public PatternAffectedSide EffectiveAffected => Affected ?? PatternAffectedSide.Enemy;
+
+    /// <summary>是否以中心格为锚；新形式字段（宽度/友伤/空格施法）隐式启用中心格锚定。</summary>
+    public bool EffectiveCenterAnchored => CenterAnchored
+        || PatternWidth > 1
+        || EffectiveAffected == PatternAffectedSide.Both
+        || !RequiresOccupant;
 
     /// <summary>每段连击倍率 μ（基点，10000 = 1.00）；null 表示所有倍率均为 1.00。</summary>
     public IReadOnlyList<int> SegmentMultipliers => SegmentMultipliersBasisPoints is { Count: > 0 }
@@ -278,8 +302,22 @@ public sealed record SkillPowerTierDefinition(
     int HitCount = 1,
     IReadOnlyList<int>? SegmentMultipliersBasisPoints = null,
     bool CanSelectTargetsBehindUnits = true,
-    AttackAttributeGrade? AttributeGrade = null)
+    AttackAttributeGrade? AttributeGrade = null,
+    int PatternWidth = 1,
+    PatternAffectedSide? Affected = null,
+    bool RequiresOccupant = true,
+    bool CenterAnchored = false)
 {
+    /// <summary>受影响阵营缺省由 TargetSide 推导，保证旧内容语义与旧回放不变。</summary>
+    public PatternAffectedSide EffectiveAffected => Affected
+        ?? (TargetSide == SkillTargetSide.Enemy ? PatternAffectedSide.Enemy : PatternAffectedSide.Ally);
+
+    /// <summary>是否以中心格为锚；新形式字段（宽度/友伤/空格施法）隐式启用中心格锚定。</summary>
+    public bool EffectiveCenterAnchored => CenterAnchored
+        || PatternWidth > 1
+        || EffectiveAffected == PatternAffectedSide.Both
+        || !RequiresOccupant;
+
     /// <summary>
     /// 当前等级的规范效果列表。新内容应填写 <see cref="Effects"/>；旧版
     /// 单值等级会规范化为一个直接 HP 分量（正数表示伤害，负数表示治疗，

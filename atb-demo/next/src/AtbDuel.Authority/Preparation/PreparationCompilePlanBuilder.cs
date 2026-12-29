@@ -174,6 +174,7 @@ internal static class PreparationCompilePlanBuilder
             {
                 Seed = snapshot.Seed,
                 Units = units,
+                BackendFactory = snapshot.BackendFactory,
                 Battlefield = snapshot.Battlefield,
                 PhaseGraph = snapshot.PhaseGraph,
                 Tempo = snapshot.Tempo,

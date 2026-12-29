@@ -22,7 +22,8 @@ internal sealed record PreparationCompileSnapshot(
     IReadOnlyList<int> SeatCapacity,
     IReadOnlyList<int> SeatUnitOffset,
     IReadOnlyList<PreparationCompileSeatSnapshot> Seats,
-    IReadOnlyList<SkillLibrary> SkillInventories);
+    IReadOnlyList<SkillLibrary> SkillInventories,
+    ICharacterDomainBackendFactory? BackendFactory);
 
 internal sealed record PreparationCompileSeatSnapshot(
     IReadOnlyList<string?> Deployments,

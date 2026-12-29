@@ -1,8 +1,8 @@
-import { describeSkillTier } from "../core/combat-semantics.js";
+import { describeSkillTier, patternAffectedLabel } from "../core/combat-semantics.js";
 // Preparation editor: slot identity, weapon/armor composition, resource modules, skills and orders.
 import { el, button } from "../core/dom.js";
 import { producerOutputLabel } from "../core/format.js";
-import { absentBox, prepCheck, prepNumber, prepSelect, prepLibraryAdd, prepShapeChecks, prepSeatSkillInventory, prepExclusiveSkillRoles, prepExclusiveRoleNames, prepEditorFromSlot, prepLoadoutSummary, battlefieldDefaultCell, prepNextKey, prepResetLoadout, prepNewOrderId, prepSkillOrdersWire, prepOrderLevelSummary, prepLiquidName, prepShapeName, prepChannelName } from "./preparation.js";
+import { absentBox, prepCheck, prepNumber, prepSelect, prepLibraryAdd, prepShapeChecks, prepSeatSkillInventory, prepExclusiveSkillRoles, prepExclusiveRoleNames, prepEditorFromSlot, prepLoadoutSummary, battlefieldDefaultCell, prepNextKey, prepResetLoadout, prepNewOrderId, prepSkillOrdersWire, prepOrderLevelSummary, prepLiquidName, prepOrderLiquid, prepShapeName, prepChannelName } from "./preparation.js";
 
 export function createPreparationEditor(dependencies) {
   const { getState, render, getPrepNotice, setPrepNotice, getPrepEditing, setPrepEditing, prepShapeId, prepShapeValue, buildPrototypeCard, sideName, savePrepSlot, startEditingSlot, submitPreparation, configureSkillOrders, createSkillInstance, deleteSkillInstance } = dependencies;
@@ -103,7 +103,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
   const orderHead = el("div", "loadout-head");
   orderHead.appendChild(el("b", "", "技能实例的订单槽（手动配置需求）"));
   section.appendChild(orderHead);
-  section.appendChild(el("div", "loadout-sub", "订单属于技能实例本身：每份订单实例可以启用/停用，需求由你逐条配置形状、液性与数量。订单交付成功后才触发技能；总 Jar 数只决定触发等级，不消耗技能实例。"));
+  section.appendChild(el("div", "loadout-sub", "订单属于技能实例本身：每份订单实例可以启用/停用，需求由你逐条配置形状、液性与数量。订单交付成功后才触发技能；总 Jar 数只决定触发等级，不消耗技能实例。同一订单内「形状 + 液性」组合不可重复，会与之冲突的选项已禁用。"));
   if (!inventory.length) {
     section.appendChild(el("div", "loadout-empty", "当前没有拥有的技能实例。"));
     return section;
@@ -127,7 +127,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       : "定义未标注专属角色标签。"));
     const tiers = [...(skill.definition?.powerTiers ?? [])].sort((a, b) => a.level - b.level);
     card.appendChild(el("div", "loadout-sub skill-tier-archive", "技能等级定义：" + tiers.map((tier) =>
-      `Lv.${tier.level} ≥ ${tier.minimumTotalJars} Jar · ${tier.effect === "Heal" ? "治疗" : "伤害"} ${tier.value} · 射程 ${tier.range} · ${tier.targetMode}/${tier.maxTargets} · ${tier.targetSide}${tier.allowSelf ? "（可对自己）" : ""} · ${describeSkillTier(tier)}`
+      `Lv.${tier.level} ≥ ${tier.minimumTotalJars} Jar · ${tier.effect === "Heal" ? "治疗" : "伤害"} ${tier.value} · 射程 ${tier.range} · ${tier.targetMode}/${tier.maxTargets} · ${patternAffectedLabel(tier.affected) ?? tier.targetSide}${tier.allowSelf ? "（可对自己）" : ""} · ${describeSkillTier(tier)}`
     ).join("；")));
     const orders = skill.orders ?? [];
     if (!orders.length) card.appendChild(el("div", "loadout-empty", "订单槽为空：尚未配置订单，技能当前不会触发。"));
@@ -144,13 +144,28 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       (order.requirements ?? []).forEach((req, reqIndex) => {
         const reqRow = el("div", "requirement-row");
         const shapeValue = prepShapeId(req.shape);
-        reqRow.appendChild(prepSelect("形状", shapeValue, (prep.shapes ?? []).map((shape) => ({ value: shape.id, label: shape.name })), async (value) => {
+        const liquidValue = prepOrderLiquid(req.liquid);
+        const otherPairs = new Set((order.requirements ?? [])
+          .filter((_, index) => index !== reqIndex)
+          .map((item) => `${prepShapeId(item.shape)}|${prepOrderLiquid(item.liquid)}`));
+        reqRow.appendChild(prepSelect("形状", shapeValue, (prep.shapes ?? []).map((shape) => ({
+          value: shape.id,
+          label: shape.name,
+          disabled: otherPairs.has(`${shape.id}|${liquidValue}`),
+        })), async (value) => {
           const wire = prepSkillOrdersWire(skill);
           const target = wire.find((item) => item.id === order.id);
           target.requirements[reqIndex].shape = prepShapeValue(value);
           await configureSkillOrders(skill.instanceId, wire);
         }));
-        reqRow.appendChild(prepSelect("液性", req.liquid, [{ value: "Yin", label: "阴液" }, { value: "Yang", label: "阳液" }, { value: "Empty", label: "空罐" }], async (value) => {
+        reqRow.appendChild(prepSelect("液性", liquidValue, [
+          { value: "Yin", label: "阴液" },
+          { value: "Yang", label: "阳液" },
+          { value: "Empty", label: "空罐" },
+        ].map((option) => ({
+          ...option,
+          disabled: otherPairs.has(`${shapeValue}|${option.value}`),
+        })), async (value) => {
           const wire = prepSkillOrdersWire(skill);
           const target = wire.find((item) => item.id === order.id);
           target.requirements[reqIndex].liquid = value;
@@ -186,7 +201,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       row.appendChild(button("＋ 添加需求", async () => {
         const wire = prepSkillOrdersWire(skill);
         const target = wire.find((item) => item.id === order.id);
-        const used = new Set(target.requirements.map((item) => prepShapeId(item.shape) + "|" + item.liquid));
+        const used = new Set(target.requirements.map((item) => prepShapeId(item.shape) + "|" + prepOrderLiquid(item.liquid)));
         let nextRequirement = null;
         for (const liquid of ["Yin", "Yang", "Empty"]) {
           const shape = (prep.shapes ?? []).find((item) => !used.has(item.id + "|" + liquid));
@@ -515,7 +530,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
       for (const source of effective.installedSkillSources ?? []) {
         const skill = source.skill;
         const tiers = (skill.definition.powerTiers ?? []).map(tier =>
-          `Lv.${tier.level} ≥${tier.minimumTotalJars} JAR · ${tier.effect} ${tier.value} · ${tier.targetSide} · ${tier.maxTargets}目标 · 射程${tier.range}`).join("；");
+          `Lv.${tier.level} ≥${tier.minimumTotalJars} JAR · ${tier.effect} ${tier.value} · ${patternAffectedLabel(tier.affected) ?? tier.targetSide} · ${tier.maxTargets}目标 · 射程${tier.range} · 形式宽度${tier.patternWidth ?? 1}${(tier.centerAnchored === true || tier.patternWidth > 1) ? " · 中心格锚定" : ""}${tier.requiresOccupant === false ? " · 可施放空格" : ""}${tier.blocker === "FirstEligible" ? " · 射线首个阻拦" : ""}`).join("；");
         const orders = (skill.orders ?? []).map(order =>
           `${order.id}：${order.totalJars} JAR · 已启用 ${order.enabled ? "是" : "否"} · 触发 Lv.${order.resolvedLevel}`).join("；") || "尚无订单";
         sourceDetails.appendChild(el("div", "loadout-detail",

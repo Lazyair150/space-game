@@ -73,11 +73,18 @@ internal static class WeaponCompiler
             definition.PhysicalCoefficientBasisPoints,
             definition.MagicCoefficientBasisPoints,
             definition.SegmentMultipliersBasisPoints,
-            definition.CanSelectTargetsBehindUnits)
+            definition.CanSelectTargetsBehindUnits,
+            AuthoritySkillCatalog.ToPattern(
+                definition.Range, definition.PatternWidth, definition.EffectiveAffected, false,
+                definition.CanSelectTargetsBehindUnits, definition.RequiresOccupant, definition.CenterAnchored))
         {
             AttributeGrade = definition.AttributeGrade?.ToString(),
         };
     }
+
+    /// <summary>从内容定义单点编译到公开武器投影（经内核 profile，避免二次逐字段拷贝）。</summary>
+    public static ProjectedWeapon ToProjectedWeapon(WeaponDefinition definition)
+        => ToProjectedWeapon(ToKernelProfile(definition));
 
     /// <summary>
     /// Derives the read model directly from the compiled kernel profile. The profile is the single
@@ -118,6 +125,11 @@ internal static class WeaponCompiler
             MagicCoefficientBasisPoints = profile.MagicCoefficientBasisPoints,
             SegmentMultipliersBasisPoints = profile.SegmentMultipliersBasisPoints,
             CanSelectTargetsBehindUnits = profile.CanSelectTargetsBehindUnits,
+            PatternWidth = profile.Targeting.Width,
+            Affected = AuthoritySkillCatalog.ToProjectedAffected(profile.Targeting.Affected),
+            RequiresOccupant = profile.Targeting.RequiresOccupant,
+            Blocker = AuthoritySkillCatalog.ToProjectedBlocker(profile.Targeting.Blocker),
+            CenterAnchored = profile.Targeting.IsCenterAnchored,
             AttributeGrade = profile.AttributeGrade,
         };
     }

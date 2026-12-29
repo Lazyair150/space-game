@@ -221,6 +221,14 @@ public static class ContentPackV2Codec
                     writer.WriteNumber("hitCount", weapon.HitCount);
                 writer.WriteNumber("range", weapon.Range);
                 writer.WriteString("targetMode", weapon.TargetMode.ToString());
+                if (weapon.PatternWidth != 1)
+                    writer.WriteNumber("patternWidth", weapon.PatternWidth);
+                if (weapon.Affected is { } weaponAffected)
+                    writer.WriteString("affected", weaponAffected.ToString());
+                if (!weapon.RequiresOccupant)
+                    writer.WriteBoolean("requiresOccupant", false);
+                if (weapon.CenterAnchored)
+                    writer.WriteBoolean("centerAnchored", true);
                 if (!weapon.CanSelectTargetsBehindUnits)
                     writer.WriteBoolean("canSelectTargetsBehindUnits", false);
                 writer.WriteNumber("tickModifier", weapon.TickModifier);
@@ -292,6 +300,14 @@ public static class ContentPackV2Codec
                         writer.WriteString("effect", tier.Effect.ToString());
                         writer.WriteString("targetSide", tier.TargetSide.ToString());
                         writer.WriteString("targetMode", tier.TargetMode.ToString());
+                        if (tier.PatternWidth != 1)
+                            writer.WriteNumber("patternWidth", tier.PatternWidth);
+                        if (tier.Affected is { } tierAffected)
+                            writer.WriteString("affected", tierAffected.ToString());
+                        if (!tier.RequiresOccupant)
+                            writer.WriteBoolean("requiresOccupant", false);
+                        if (tier.CenterAnchored)
+                            writer.WriteBoolean("centerAnchored", true);
                         writer.WriteBoolean("allowSelf", tier.AllowSelf);
                         if (!tier.CanSelectTargetsBehindUnits)
                             writer.WriteBoolean("canSelectTargetsBehindUnits", false);
@@ -878,6 +894,19 @@ public static class ContentPackV2Codec
             var canSelectTargetsBehindUnits = item.TryGetProperty("canSelectTargetsBehindUnits", out _)
                 ? ReadBool(item, "canSelectTargetsBehindUnits", path, errors)
                 : true;
+            var patternWidth = item.TryGetProperty("patternWidth", out _)
+                ? ReadInt(item, "patternWidth", path, errors)
+                : 1;
+            var affectedText = ReadNullableString(item, "affected", path, errors);
+            var affected = affectedText is null
+                ? (PatternAffectedSide?)null
+                : ParseEnum<PatternAffectedSide>(affectedText, "weapon.affected.invalid", path + ".affected", errors);
+            var requiresOccupant = item.TryGetProperty("requiresOccupant", out _)
+                ? ReadBool(item, "requiresOccupant", path, errors)
+                : true;
+            var centerAnchored = item.TryGetProperty("centerAnchored", out _)
+                ? ReadBool(item, "centerAnchored", path, errors)
+                : false;
             var tickModifier = ReadInt(item, "tickModifier", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
             var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
@@ -936,6 +965,10 @@ public static class ContentPackV2Codec
                 || skillSlotCapacity < 0 || physicalCoefficient is null || magicCoefficient is null
                 || (targetModeText is not null && targetMode is null)
                 || canSelectTargetsBehindUnits is null
+                || patternWidth is null || patternWidth < 1
+                || (affectedText is not null && affected is null)
+                || requiresOccupant is null
+                || centerAnchored is null
                 || (attackKindText is not null && attackKind is null)
                 || (attributeGradeText is not null && attributeGrade is null)
                 || (attributeGrade is not null && (attackGrades.FirstOrDefault(entry => entry.Grade == attributeGrade.Value) is null))
@@ -963,7 +996,11 @@ public static class ContentPackV2Codec
                 hitCountInherited,
                 segmentMultipliersInherited,
                 canSelectTargetsBehindUnits.Value,
-                attributeGrade));
+                attributeGrade,
+                patternWidth.Value,
+                affected,
+                requiresOccupant.Value,
+                centerAnchored.Value));
             index++;
         }
 
@@ -1044,6 +1081,19 @@ public static class ContentPackV2Codec
             var canSelectTargetsBehindUnits = item.TryGetProperty("canSelectTargetsBehindUnits", out _)
                 ? ReadBool(item, "canSelectTargetsBehindUnits", tierPath, errors)
                 : true;
+            var patternWidth = item.TryGetProperty("patternWidth", out _)
+                ? ReadInt(item, "patternWidth", tierPath, errors)
+                : 1;
+            var affectedText = ReadNullableString(item, "affected", tierPath, errors);
+            var affected = affectedText is null
+                ? (PatternAffectedSide?)null
+                : ParseEnum<PatternAffectedSide>(affectedText, "skill.affected.invalid", tierPath + ".affected", errors);
+            var requiresOccupant = item.TryGetProperty("requiresOccupant", out _)
+                ? ReadBool(item, "requiresOccupant", tierPath, errors)
+                : true;
+            var centerAnchored = item.TryGetProperty("centerAnchored", out _)
+                ? ReadBool(item, "centerAnchored", tierPath, errors)
+                : false;
             var attackKindText = ReadNullableString(item, "attackKind", tierPath, errors);
             var attackKind = attackKindText is null
                 ? (SkillAttackKind?)null
@@ -1075,6 +1125,10 @@ public static class ContentPackV2Codec
             var targetMode = ParseEnum<WeaponTargetMode>(targetModeText, "skill.targetMode.invalid", tierPath + ".targetMode", errors);
             if (level is int l && value is int v && maxTargets is int m && range is int r && jars is int j
                 && allowSelf is bool allow && canSelectTargetsBehindUnits is bool canSelectBehind
+                && patternWidth is int patternWidthValue && patternWidthValue >= 1
+                && requiresOccupant is bool requiresOccupantValue
+                && centerAnchored is bool centerAnchoredValue
+                && (affectedText is null || affected is not null)
                 && effect is SkillEffect e && side is SkillTargetSide ts
                 && targetMode is WeaponTargetMode mode && attributeCoefficient is int coefficient
                 && hitCount is int hits
@@ -1085,7 +1139,8 @@ public static class ContentPackV2Codec
             {
                 result.Add(new SkillPowerTierDefinition(
                     l, j, v, m, r, e, ts, mode, allow, effects,
-                    attackKind, coefficient, hits, segmentMultipliers, canSelectBehind, attributeGrade));
+                    attackKind, coefficient, hits, segmentMultipliers, canSelectBehind, attributeGrade,
+                    patternWidthValue, affected, requiresOccupantValue, centerAnchoredValue));
             }
             index++;
         }

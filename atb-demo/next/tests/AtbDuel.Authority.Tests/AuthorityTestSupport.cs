@@ -143,7 +143,7 @@ internal static class AuthorityFixtures
             1,
             1,
             WeaponTargetMode.Single,
-            -1,
+            0,
             [new WeaponDamageComponent(DamageChannel.Strike, 3)],
             SkillSlotCapacity: 2);
         return new AuthorityUnitSetup

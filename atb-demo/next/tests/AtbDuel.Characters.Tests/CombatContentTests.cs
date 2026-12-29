@@ -168,7 +168,7 @@ public sealed class CombatContentTests
         Assert.Contains("weapon.segmentMultipliers.tooLarge", ContentValidation.Validate(weapon with { SegmentMultipliersBasisPoints = [1_000_001] }).Select(error => error.Code));
 
         var role = new RoleCoreDefinition("r-bounded", "边界角色", 1_000_001, 1, ["blade"], null, "test", PhysicalAttack: 1_000_001);
-        var roleCodes = ContentValidation.Validate(role, new ShapeCatalog(1, [])).Select(error => error.Code).ToArray();
+        var roleCodes = ContentValidation.Validate(role, ShapeCatalog.Default).Select(error => error.Code).ToArray();
         Assert.Contains("role.hp.tooLarge", roleCodes);
         Assert.Contains("role.physicalAttack.tooLarge", roleCodes);
 

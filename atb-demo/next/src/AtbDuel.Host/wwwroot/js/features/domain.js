@@ -2,7 +2,7 @@ import { describeWeaponSemantics, formatDamageOutcomes } from "../core/combat-se
 // Domain projection feature. It receives read-only state access and shared render primitives;
 // it owns the domain-specific projection and formatting functions.
 export function createDomainFeature(dependencies) {
-  const { button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, getState, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, eventLabels } = dependencies;
+  const { $, button, capacityLabel, el, EXECUTION_STATE_LABELS, focusEventRow, getState, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel, prepChannelName, prepShapeId, producerOutputLabel, weaponName, eventLabels } = dependencies;
 
 const eventTimeline = {
   query: "",
@@ -785,17 +785,24 @@ function appendResourceWorldDetails(root, own) {
   root.appendChild(details);
 }
 
+const PATTERN_AFFECTED_LABELS = { Enemy: "敌方", Ally: "己方", Both: "敌友双方" };
+
 function describeOrderSkill(skill) {
   if (!skill) return "未绑定技能";
   const effect = skill.effect === "Heal" ? `治疗 ${skill.value}` : `伤害 ${skill.value}`;
-  const side = skill.targetSide === "Ally" ? "友方" : "敌方";
+  const side = PATTERN_AFFECTED_LABELS[skill.affected]
+    ?? (skill.targetSide === "Ally" ? "友方" : "敌方");
   const mode = skill.targetMode === "Group"
     ? `至多 ${skill.maxTargets} 个目标`
     : skill.targetMode === "Random"
       ? `随机 ${skill.maxTargets} 个目标`
       : "单个目标";
-  const self = skill.targetSide === "Ally" && skill.allowSelf ? " · 可含自己" : "";
-  return `${skill.name}：${effect} · ${side} · ${mode} · 射程 ${skill.range}${self}`;
+  const self = skill.allowSelf ? " · 可含自己" : "";
+  const anchored = skill.centerAnchored === true || skill.patternWidth > 1;
+  const pattern = anchored ? ` · 形式宽度 ${skill.patternWidth ?? 1}（中心格锚定）` : "";
+  const emptyCast = skill.requiresOccupant === false ? " · 可施放空格" : "";
+  const blocker = skill.blocker === "FirstEligible" ? " · 射线首个阻拦" : "";
+  return `${skill.name}：${effect} · ${side} · ${mode} · 射程 ${skill.range}${self}${pattern}${emptyCast}${blocker}`;
 }
 
 const LOCK_SLOT_LABELS = { Prep: "整备锁", Combat: "交战锁" };

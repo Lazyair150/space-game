@@ -73,10 +73,15 @@ public static class HostConceptCatalog
 
     private static readonly (string Slot, string Id, string Name, string Description, object Concept)[] Entries =
     [
-        (BattlefieldSlot, "standard", "标准三席线", "双方各 3 个阵地节点，前排优先压紧。", BattlefieldDefinition.Standard),
+        (BattlefieldSlot, "standard", "标准三席线", "双方各 3 个阵地节点，阵位保持（可选前排压紧）。", BattlefieldDefinition.Standard),
         (BattlefieldSlot, "duel", "一对一", "双方各 1 个阵地节点；准备席容量随之收缩。", BattlefieldDefinition.Duel()),
         (BattlefieldSlot, "duo", "二对二", "双方各 2 个阵地节点。", BattlefieldDefinition.Linear(2)),
         (BattlefieldSlot, "asymmetric", "非对称 2 对 1", "玩家一 2 个节点、玩家二 1 个节点，跨侧邻接。", Asymmetric),
+        (BattlefieldSlot, "connected-1v1", "连通一对一", "2 个连通格位，中线开放；跨侧空格可进入，敌占格禁止进入。", BattlefieldDefinition.ConnectedLinear(1, 1)),
+        (BattlefieldSlot, "connected-3v3", "连通三对三", "6 个连通格位，中线开放；允许跨侧机动与中心格覆盖。", BattlefieldDefinition.ConnectedLinear(3, 3)),
+        (BattlefieldSlot, "connected-4v5", "连通四对五", "玩家一 4 席、玩家二 5 席，共 9 个连通格位。", BattlefieldDefinition.ConnectedLinear(4, 5)),
+        (BattlefieldSlot, "connected-5v5", "连通五对五", "双方各 5 席，共 10 个连通格位，支持长直线滑块。", BattlefieldDefinition.ConnectedLinear(5, 5)),
+        (BattlefieldSlot, "connected-1v5", "连通一对五", "玩家一 1 席、玩家二 5 席，共 6 个连通格位。", BattlefieldDefinition.ConnectedLinear(1, 5)),
 
         (PhaseGraphSlot, "standard", "标准阶段图", "Setup → Battle → GameOver，按能力端口驱动迁移。", PhaseGraphDefinition.Standard),
         (PhaseGraphSlot, "duel-flow", "对决阶段图", "待战 → 对决 → 结束；使用自定义阶段 ID 验证界面不依赖固定阶段名称。", new PhaseGraphDefinition(
@@ -102,10 +107,10 @@ public static class HostConceptCatalog
         (VisibilitySlot, "concealed", "全隐蔽", "开局不公开武器，使用与切换均不揭示。", new VisibilityDefinition("concealed", InitialWeaponVisibility.None, false, false)),
         (VisibilitySlot, "use-only", "仅使用揭示", "当前武器公开，备用隐藏；仅攻击时揭示。", new VisibilityDefinition("use-only", InitialWeaponVisibility.CurrentOnly, false, true)),
 
-        (RuleSetSlot, "standard", "标准规则集", "全歼胜负 · 护甲吸收 · 前排压紧 · 徒手轻击。", RuleSetDefinition.Standard),
+        (RuleSetSlot, "standard", "标准规则集", "全歼胜负 · 护甲吸收 · 阵位保持 · 徒手轻击。", RuleSetDefinition.Standard),
         (RuleSetSlot, "first-fall", "首倒即胜", "任一方首次倒下即判定胜负，其余保持标准。", new RuleSetDefinition(victory: VictoryDefinition.FirstFall)),
         (RuleSetSlot, "direct-hp", "直击生命", "跳过护甲吸收直接扣减 HP，其余保持标准。", new RuleSetDefinition(settlement: SettlementDefinition.DirectHp)),
-        (RuleSetSlot, "hold-positions", "原地不动", "回合结束不压紧阵位，其余保持标准。", new RuleSetDefinition(movement: MovementDefinition.HoldPositions)),
+        (RuleSetSlot, "compact-front-first", "前排压紧", "回合结束将存活单位按己方前排顺序压紧，其余保持标准。", new RuleSetDefinition(movement: MovementDefinition.CompactFrontFirst)),
         (RuleSetSlot, "no-unarmed", "禁止徒手", "空武器槽不产生徒手攻击，其余保持标准。", new RuleSetDefinition(unarmed: UnarmedDefinition.None)),
         (RuleSetSlot, "first-fall-direct-hp", "首倒直击", "首倒即胜 + 直击生命，其余保持标准。", new RuleSetDefinition(VictoryDefinition.FirstFall, SettlementDefinition.DirectHp)),
 
@@ -144,6 +149,7 @@ public static class HostConceptCatalog
                     $"玩家一容量 {battlefield.SeatCapacity(BattlefieldSide.Player0)}",
                     $"玩家二容量 {battlefield.SeatCapacity(BattlefieldSide.Player1)}",
                     $"邻接关系 {battlefield.Positions.Sum(position => position.AdjacentPositionIds.Count) / 2}",
+                    $"跨侧连通 {(HasCrossSideAdjacency(battlefield) ? "是" : "否")}",
                 ];
             }
             case PhaseGraphSlot:
@@ -322,6 +328,10 @@ public static class HostConceptCatalog
         ProtocolSlot => ConceptSignatures.Protocol((PreparationProtocolDefinition)concept),
         _ => throw new ArgumentOutOfRangeException(nameof(slot), slot, "Unknown concept slot."),
     };
+
+    private static bool HasCrossSideAdjacency(BattlefieldDefinition battlefield)
+        => battlefield.Positions.Any(position => position.AdjacentPositionIds.Any(id =>
+            battlefield.FindPosition(id)?.Side != position.Side));
 
     private static BattlefieldDefinition BuildAsymmetric()
     {

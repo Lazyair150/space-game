@@ -306,7 +306,8 @@ public sealed class OrderSkillKernelTests
         var picks = events.OfType<RandomResolved>().ToArray();
         Assert.Equal(2, picks.Length);
         Assert.All(picks, p => Assert.Equal("SkillTarget", p.Purpose));
-        Assert.Equal(2, picks.Select(p => p.Picked.Value).Distinct().Count());
+        // 随机抽取按段允许重复命中同一合法目标；这里只验证两次抽取都落在合法敌方集合内。
+        Assert.All(picks, pick => Assert.InRange(pick.Picked.Value, 2, 4));
         Assert.Equal(2, events.OfType<DamageDealt>().Count());
         Assert.Equal(6, match.State.Battle.Units.Where(u => u.Side == KernelSide.Player1).Sum(u => 10 - u.Hp));
         Assert.NotNull(match.State.Battle.Find(Id(1))!.Current);
