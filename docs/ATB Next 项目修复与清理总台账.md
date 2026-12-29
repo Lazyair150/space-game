@@ -45,17 +45,21 @@
 - [x] RemoveSkillInstance 将库存、装配关系和武器技能注册表重建全部纳入同一个回滚边界。
 - [x] 已有档案写入故障注入测试，覆盖档案字节、Revision、Transcript 和部分库存回滚。
 - [x] 新增构造失败锁释放、Store Dispose 幂等、释放后拒绝写入与锁重获测试。
-- [x] Transcript 导入先物化候选响应快照，再接管活动会话，避免响应投影失败发生在提交之后。
+- [x] Reset 与 Transcript 导入均在接管活动会话前物化响应；Reset 还预先分配空 Transcript 列表，接管后只执行引用替换。
 - [x] 新增候选响应投影失败不得接管活动会话的回归测试。
-- [x] 最新回归测试已由 GitHub Actions #1551 执行通过：Host.Tests 89 项、Kernel.Tests 204 项，全部 0 Error / 0 Failed；Debug/Release Build、浏览器 E2E、架构/集成测试、Windows Launcher Smoke 与 Scale.Tests 10 项均通过。
+- [x] 早期生命周期/档案锁回归由 CI #1551 通过：Host.Tests 89 项、Kernel.Tests 204 项，均 0 Error / 0 Failed。
   - CI：https://github.com/Lazyair150/space-game/actions/runs/52552111269
-  - 验证代码提交：`27942e01bb896e538e2d530f32e9d49df4a115f9`
+- [x] 伤害显示精度与浏览器格式测试由 CI #1575 通过；Host.Tests 89 项、Kernel.Tests 206 项、Node browser tests 43 项、Scale.Tests 10 项均 0 Failed。
+  - CI：https://github.com/Lazyair150/space-game/actions/runs/52555377761
+- [ ] Reset Transcript 预分配修复正在由 CI #1576 验证。
+  - CI：https://github.com/Lazyair150/space-game/actions/runs/52555819578
 
 ### 2.3 工程验证
 
 - [x] CI 覆盖 Debug/Release 构建、内容包校验、浏览器脚本检查、浏览器 E2E、架构测试、集成测试、各测试程序集和性能测试。
 - [x] Windows Launcher Smoke 已修复模块 URI 拼接，并在先前 CI 运行中通过。
-- [x] 本轮 Host 生命周期、档案锁和 Transcript 接管修改已在 CI #1551 全绿验证；文档后续变更不触发代码 CI。
+- [x] Host 生命周期与档案锁修复由 CI #1551 验证通过；固定点显示修复由 CI #1575 验证通过。
+- [ ] Reset 提交边界修复等待 CI #1576 完成。
 
 ## 3. P1：可靠性与规则正确性收尾
 
