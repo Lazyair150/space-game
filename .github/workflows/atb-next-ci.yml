@@ -152,7 +152,7 @@ jobs:
       - name: Check local Next-only verification entry point
         shell: pwsh
         run: |
-          & "$PWD\\atb-demo\\verify.bat" --help
+          & (Join-Path $PWD "atb-demo\\verify.bat") --help
           if ($LASTEXITCODE -ne 0) { throw "verify.bat --help failed." }
       - uses: actions/setup-dotnet@v5
         with:
