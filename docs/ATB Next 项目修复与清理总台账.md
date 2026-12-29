@@ -86,9 +86,9 @@
 
 ### 3.3 Transcript / Replay 责任
 
-- [ ] 为 Kernel ReplayLog、Authority 投影回放、HostTranscript、ResourceWorld 执行事件和只读导出建立责任矩阵。
-- [ ] 每类记录明确输入范围、持久化方式、隐藏信息、状态覆盖范围、版本策略、导入权限和恢复能力。
-- [ ] 明确 HostTranscript 是会话转录还是库存审计日志；禁止混用两种责任。
+- [x] 已建立并补全 Kernel ReplayLog、Authority ProjectedReplay、HostTranscript、只读导出、CharacterDomain 事件、ResourceWorld ExecutionEvent、CommitEnvelope/CommitFaultRecord 与库存档案的责任矩阵（`docs/ATB Next Host 转录与回放责任矩阵.md`）。
+- [x] 矩阵明确各类记录的输入范围、持久化方式、可见性/私有信息、状态覆盖范围、编号坐标、导入权限和恢复能力；明确 CommitId、WorldVersion、ExecutionEvent.Sequence 与 GlobalTick 不可混用。
+- [x] 明确 HostTranscript 是完整 Host 命令转录，不是库存审计日志；库存 archive 是当前快照，二者没有共同提交序号或崩溃恢复日志。
 - [ ] 对每种库存变更验证正向重放与逆向恢复是否成对覆盖。
 - [ ] 内容摘要不匹配、操作不支持、回放中途失败时，实时会话保持不变。
 
