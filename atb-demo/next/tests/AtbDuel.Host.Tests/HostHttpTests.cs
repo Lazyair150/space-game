@@ -251,6 +251,34 @@ public sealed class HostHttpTests
     }
 
     [Fact]
+    public async Task Intent_command_id_replays_the_original_ack_and_rejects_payload_reuse()
+    {
+        using var host = await HostProcess.StartAsync(fixtureMode: true, hotSeat: true);
+        using var client = host.Client;
+        const string commandId = "http-idempotency-advance-001";
+        var payload = new { kind = IntentKind.AdvanceTick, commandId };
+
+        var first = await PostAsync<HostIntentResponse>(client, "/api/intent", payload);
+        Assert.True(first.Ack.Accepted);
+        Assert.False(first.Ack.Replayed);
+
+        var repeated = await PostAsync<HostIntentResponse>(client, "/api/intent", payload);
+        Assert.True(repeated.Ack.Accepted);
+        Assert.True(repeated.Ack.Replayed);
+        Assert.Equal(first.Ack.IntentId, repeated.Ack.IntentId);
+        Assert.Equal(first.Ack.Revision, repeated.Ack.Revision);
+        Assert.Equal(first.State.View!.Battle.Revision, repeated.State.View!.Battle.Revision);
+
+        var conflicting = await PostAsync<HostIntentResponse>(
+            client,
+            "/api/intent",
+            new { kind = IntentKind.AdvanceTick, unitId = 999, commandId });
+        Assert.False(conflicting.Ack.Accepted);
+        Assert.Equal(AuthorityRejectCode.DuplicateConflict, conflicting.Ack.Reject);
+        Assert.Equal(repeated.State.View!.Battle.Revision, conflicting.State.View!.Battle.Revision);
+    }
+
+    [Fact]
     public async Task Draft_append_without_step_returns_structured_malformed_request()
     {
         using var host = await HostProcess.StartAsync(fixtureMode: true);
