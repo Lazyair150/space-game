@@ -4,7 +4,7 @@ const DAMAGE_FIXED_SCALE = 10000;
 const CHANNEL_NAMES = { Strike:"打击", Slash:"斩击", Wood:"木", Fire:"火", Earth:"土", Metal:"金", Water:"水" };
 function fixedAmount(value) {
   const amount = Number(value ?? 0) / DAMAGE_FIXED_SCALE;
-  return Number.isFinite(amount) ? amount.toFixed(2).replace(/\.?0+$/, "") : "—";
+  return Number.isFinite(amount) ? amount.toFixed(4).replace(/\.?0+$/, "") : "—";
 }
 function multiplierPercent(value) {
   const amount = Number(value ?? 10000) / 100;
