@@ -25,9 +25,17 @@ internal static class LocalDuelBattleUseCases
         if (hotSeat && seat != activeSeat)
             throw new InvalidOperationException($"Hot-seat authority is assigned to {activeSeat}, not {seat}.");
 
+        var commandId = request.CommandId;
+        if (commandId is not null)
+        {
+            commandId = commandId.Trim();
+            if (commandId.Length == 0 || commandId.Length > 128)
+                throw new ArgumentException("CommandId must contain between 1 and 128 non-whitespace characters.", nameof(request));
+        }
+
         var envelope = new IntentEnvelope
         {
-            IntentId = nextIntentId(),
+            IntentId = commandId ?? nextIntentId(),
             ApiVersion = AtbDuelApi.Version,
             Kind = request.Kind,
             ExpectedRevision = session.Revision,
@@ -37,7 +45,7 @@ internal static class LocalDuelBattleUseCases
             NewTarget = request.NewTarget,
         };
         var ack = session.SubmitIntent(seat, envelope);
-        if (ack.Accepted)
+        if (ack.Accepted && !ack.Replayed)
         {
             transcript.RecordIntent(seat, request.Kind, request.Plan, request.UnitId, request.NewTarget);
             replaceDraftId(null);
