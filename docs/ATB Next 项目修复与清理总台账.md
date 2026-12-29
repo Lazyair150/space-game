@@ -115,6 +115,7 @@
 - [x] `atb-demo/verify.bat` 默认只构建和测试 `next/AtbDuel.Next.slnx`，不再构建冻结原型。
 - [x] `atb-demo/run.bat` 已标记为历史原型入口，并明确提示当前版本使用 `play.bat`。
 - [x] 根目录旧 `AtbDuel.slnx` 已标记为冻结历史解决方案；当前主线解决方案为 `next/AtbDuel.Next.slnx`。
+- [x] Next CI 的路径过滤已收窄到 `next/**` 与当前启动/验证脚本；冻结原型的 `src/content/tools/tests` 变更不会触发 Next CI。
 - [x] Windows CI 已执行 `verify.bat --help` 入口烟测并通过（run #1568）。
 - [x] `atb-demo/README.md` 已说明当前启动/验证入口和冻结区域。
 - [x] `atb-demo/next/README.md` 已补充 Next 工程入口、项目职责、构建命令和 xUnit v3 测试执行方式。
