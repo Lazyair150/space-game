@@ -14,7 +14,7 @@
 
 ## 冻结区域
 
-- `src/`、`AtbDuel.slnx` 和 `run.bat` 属于历史 ATB 原型，已冻结，仅供必要的历史对照。
+- `src/`、`content/`、`tools/`、`tests/`、`AtbDuel.slnx` 和 `run.bat` 属于历史 ATB 原型，已冻结，仅供必要的历史对照。
 - 默认 `verify.bat` 不构建、不测试该冻结原型。
 - 不要向冻结原型添加新玩法、同步 Next 代码或把它纳入 Next 的发布验证。
 - `run.bat` 仅在明确需要运行历史原型进行对照时使用。
