@@ -124,7 +124,7 @@
 - [x] Next CI 的路径过滤已收窄到 `next/**` 与当前启动/验证脚本；冻结原型的 `src/content/tools/tests` 变更不会触发 Next CI。
 - [x] Windows CI 已执行 `verify.bat --help` 入口烟测并通过（run #1568）。
 - [x] `atb-demo/README.md` 已说明当前启动/验证入口和冻结区域。
-- [x] `atb-demo/next/README.md` 已补充 Next 工程入口、项目职责、构建命令和 xUnit v3 测试执行方式。
+- [x] `atb-demo/next/README.md` 已补充 Next 工程入口、项目职责、构建命令和 xUnit 测试执行方式。
 - [ ] 继续核对历史 ContentTool、根目录旧内容包及旧工具入口，确认哪些只需保留作对照、哪些可移动到归档区；不得改动旧原型运行时代码。
 
 ## 4. P2：兼容代码与 Web 语义收敛
