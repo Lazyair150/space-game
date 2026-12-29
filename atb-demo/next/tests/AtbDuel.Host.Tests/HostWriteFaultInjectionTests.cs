@@ -143,6 +143,10 @@ public sealed class HostWriteFaultInjectionTests
             var weapon = collection.GetWeaponInventory(owner).Instances.First();
             var armor = collection.GetArmorInventory(owner).Instances.First();
             var skill = collection.GetSkillInventory(owner).Instances.First();
+            var characterSnapshot = collection.GetFor(owner).ToArray();
+            var weaponSnapshot = collection.GetWeaponInventory(owner).Instances.ToArray();
+            var armorSnapshot = collection.GetArmorInventory(owner).Instances.ToArray();
+            var skillSnapshot = collection.GetSkillInventory(owner).Instances.ToArray();
             var session = PreparationSession.Create(content, seed: 7701);
             session.RegisterCharacterProfile(owner, character.CharacterInstanceId, character.RoleId, character.Profile!);
             var revision = session.Revision;
@@ -154,6 +158,18 @@ public sealed class HostWriteFaultInjectionTests
 
             var operations = new Action[]
             {
+                () => LocalDuelCharacterUseCases.CreateCharacter(
+                    new HostCharacterCreateRequest { Revision = revision, RoleId = content.Roles[0].Id, Name = "fault-created" },
+                    session, collection, () => owner, () => null!),
+                () => LocalDuelEquipmentUseCases.CreateWeaponInstance(
+                    new HostWeaponInstanceCreateRequest { Revision = revision, DefinitionId = content.Weapons[0].Id },
+                    session, collection, transcript, () => owner, () => null!),
+                () => LocalDuelEquipmentUseCases.CreateArmorInstance(
+                    new HostArmorInstanceCreateRequest { Revision = revision, DefinitionId = content.ArmorLibrary[0].Id },
+                    session, collection, transcript, () => owner, () => null!),
+                () => LocalDuelEquipmentUseCases.CreateSkillInstance(
+                    new HostSkillInstanceCreateRequest { Revision = revision, DefinitionId = content.Skills[0].Id },
+                    session, collection, transcript, () => owner, () => null!, content.Skills),
                 () => LocalDuelCharacterUseCases.UpdateCharacterProfile(
                     new HostCharacterProfileUpdateRequest
                     {
@@ -203,8 +219,10 @@ public sealed class HostWriteFaultInjectionTests
                 Assert.Equal(revision, session.Revision);
                 Assert.Empty(transcript.Operations);
                 Assert.Equal(originalArchive, File.ReadAllBytes(path));
-                Assert.Equal(character.Profile,
-                    Assert.Single(collection.GetFor(owner), item => item.CharacterInstanceId == character.CharacterInstanceId).Profile);
+                Assert.Equal(characterSnapshot, collection.GetFor(owner).ToArray());
+                Assert.Equal(weaponSnapshot, collection.GetWeaponInventory(owner).Instances.ToArray());
+                Assert.Equal(armorSnapshot, collection.GetArmorInventory(owner).Instances.ToArray());
+                Assert.Equal(skillSnapshot, collection.GetSkillInventory(owner).Instances.ToArray());
             }
 
             Assert.Equal(operations.Length, writerFaults);
