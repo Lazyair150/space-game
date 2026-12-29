@@ -110,6 +110,28 @@ public sealed class EnvironmentPhaseGraphTests
     }
 
     [Fact]
+    public void Order_ability_batch_rolls_back_when_begin_battle_transition_is_missing()
+    {
+        var graph = new PhaseGraphLayout(
+            "lobby-without-begin",
+            "lobby",
+            [
+                new PhaseNode("lobby", "Lobby", KernelPhaseCapability.Configure),
+                new PhaseNode("clash", "Clash", KernelPhaseCapability.Combat),
+                new PhaseNode("settled", "Settled", KernelPhaseCapability.Terminal),
+            ],
+            [new PhaseTransition("clash", "settled", KernelPhaseTrigger.OutcomeDecided)]);
+        var match = KernelMatch.Create(17, [UnitSeed.Of(1, 1)], phaseGraph: graph);
+
+        Assert.False(match.RegisterOrderAbilitiesAndBeginBattle([(Id(1), 1)]));
+        Assert.Equal("lobby", match.PhaseId);
+        Assert.Empty(match.ExportReplay().Commands);
+
+        // A rejected start leaves no hidden registration that would block a retry.
+        Assert.True(match.RegisterOrderAbility(Id(1), 1));
+    }
+
+    [Fact]
     public void Replay_roundtrips_a_custom_phase_graph_and_rejects_a_mismatched_one()
     {
         var graph = TrialGraph();
