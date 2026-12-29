@@ -74,6 +74,69 @@ public sealed class TranscriptReplayerTests
     }
 
     [Fact]
+    public void Concept_rebuild_replays_character_creation_before_later_profile_updates()
+    {
+        var content = HostContentRuntime.Load(AppContext.BaseDirectory);
+        using var liveCollection = new PlayerCharacterCollectionStore(
+            content.Document, persistent: false, suppressWrites: true);
+        var preparation = PreparationSession.Create(content.Document, seed: 9917);
+        var transcript = new HostTranscript();
+        var roleId = content.Document.Roles[0].Id;
+
+        var created = LocalDuelCharacterUseCases.CreateCharacter(
+            new HostCharacterCreateRequest
+            {
+                Revision = preparation.Revision,
+                RoleId = roleId,
+                Name = "Concept-rebuild character",
+            },
+            preparation,
+            liveCollection,
+            transcript,
+            () => PlayerSide.Player0,
+            () => null!);
+        Assert.True(created.Accepted);
+        var characterId = Assert.Single(transcript.Operations).CharacterInstanceId!;
+
+        Assert.True(liveCollection.TryGet(PlayerSide.Player0, characterId, out var owned));
+        var editedProfile = owned.Profile! with { BaseTick = owned.Profile.BaseTick + 1 };
+        var updated = LocalDuelCharacterUseCases.UpdateCharacterProfile(
+            new HostCharacterProfileUpdateRequest
+            {
+                Revision = preparation.Revision,
+                CharacterInstanceId = characterId,
+                Profile = editedProfile,
+            },
+            preparation,
+            liveCollection,
+            transcript,
+            () => PlayerSide.Player0,
+            () => null!);
+        Assert.True(updated.Accepted);
+
+        var target = new StubReplayTarget
+        {
+            ContentRuntime = content,
+            Collection = liveCollection,
+            Preparation = preparation,
+        };
+        var rebuilt = LocalDuelTranscriptReplayer.RebuildPreparation(
+            target,
+            HostConceptCatalog.Default,
+            transcript.Operations);
+
+        var slot = rebuilt.SetSlot(
+            PlayerSide.Player0,
+            rebuilt.Revision,
+            0,
+            new PreparationSlotSelection(roleId, 0, null, null, CharacterInstanceId: characterId));
+        Assert.True(slot.Accepted, slot.Reject.ToString());
+        var rebuiltCharacter = rebuilt.GetCurrentView().DraftSlots.Single(item =>
+            item.CharacterInstanceId == characterId);
+        Assert.Equal(editedProfile.BaseTick, rebuiltCharacter.EffectiveAttributes!.BaseTick);
+    }
+
+    [Fact]
     public void Unknown_operation_reports_its_transcript_index()
     {
         var target = new StubReplayTarget();
@@ -162,7 +225,7 @@ public sealed class TranscriptReplayerTests
         public PlayerSide ActiveSeat => PlayerSide.Player0;
         public long PreparationRevision => 1;
         public PlayerSide ActivePreparationSeat() => PlayerSide.Player0;
-        public PreparationSession CreatePreparation() => null!;
+        public PreparationSession CreatePreparation() => PreparationSession.Create(Content.Document, seed: 9917);
         public void RestoreSkillInventories(PreparationSession? preparation, PlayerCharacterCollectionStore collection) { }
         public HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request) => throw new InvalidOperationException("Not expected.");
         public HostWriteResponse UpdateCharacterProfile(HostCharacterProfileUpdateRequest request) => throw new InvalidOperationException("Not expected.");
