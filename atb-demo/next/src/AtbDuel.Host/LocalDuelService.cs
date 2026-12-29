@@ -207,7 +207,7 @@ public sealed class LocalDuelService : IDisposable
             _activeSeat = candidate._activeSeat;
             _draftId = candidate._draftId;
             _aiNote = candidate._aiNote;
-            _transcript.ReplaceOperations(Array.Empty<HostTranscriptOperation>());
+            _transcript.ReplaceOperations(new List<HostTranscriptOperation>());
 
             candidate._session = null;
             candidate._preparation = null;
