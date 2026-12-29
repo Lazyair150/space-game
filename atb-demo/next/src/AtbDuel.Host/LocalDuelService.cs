@@ -1,7 +1,7 @@
+using System.Diagnostics;
 using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
-using System.Diagnostics;
 
 namespace AtbDuel.Host;
 
@@ -118,7 +118,7 @@ public sealed class LocalDuelService : IDisposable
         }
         catch
         {
-            _session?.Dispose();
+            DisposeSessionSafely(_session);
             _session = null;
             throw;
         }
