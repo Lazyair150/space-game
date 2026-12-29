@@ -9,7 +9,7 @@
 |---|---|---|---|---|
 | Kernel ReplayLog | `KernelMatch` | 初始 UnitSeed/技能、规则集/战场/阶段图/可见性配置、已接受 Kernel 命令、最终摘要 | 权威内部数据，包含隐藏单位、技能和装备事实；不得直接作为客户端投影 | 随 KernelMatch 会话存在；可用于确定性重建和摘要核对；不包含 Host 库存命令、概念选择或完整 Host 状态 |
 | Authority ProjectedEvent / ProjectedReplay | `AuthorityProjector` | 从 Kernel 与 Authority 事实按 ViewerScope 投影初始视图、事件流和最终视图 | 按 Public、Owner、AuthorityOnly 字段声明过滤；Owner 只见所属单位私有事实；每个观察者有独立连续序号 | 会话内投影；可从权威会话回放重建；不是完整权威事件账本，不能反向重建隐藏状态 |
-| HostTranscript | `LocalDuelService` 持有的 `HostTranscript` | 已接受的准备、概念、角色/装备/技能库存命令、战斗意图和热座交接 | 完整 Host 操作载荷可能包含 Profile、技能个体与库存私有信息；属于有权限的会话工件，不是观战数据 | 内存操作列表；通过 Session Export API 显式导出；Host 不自动落盘；用于候选会话重建，不是持久化库存审计日志 |
+| HostTranscript | `LocalDuelService` 持有的 `HostTranscript` | 已接受的准备、概念、角色转移/档案更新、武器/防具/技能个体创建/更新/删除、战斗意图和热座交接；当前不记录角色个体创建 | 完整 Host 操作载荷可能包含 Profile、技能个体与库存私有信息；属于有权限的会话工件，不是观战数据 | 内存操作列表；通过 Session Export API 显式导出；Host 不自动落盘；用于候选会话重建，不是持久化库存审计日志 |
 | HostTranscript DTO | Contracts / Host API | 格式/API/内容版本与哈希、seed、hot-seat 模式、操作序列、最终 Kernel digest | 与 HostTranscript 同级的私有输入工件；导出者/导入者必须有会话权限 | 由调用方保存和归档；当前要求精确匹配 API 与内容版本；不提供历史格式自动迁移 |
 | HostReadOnlyReplayExporter 输出 | `HostReadOnlyReplayExporter` | 调用 `AuthoritySession.ExportProjectedReplay(viewer)`，附加规则/准备协议上下文 | 严格按请求的 ViewerScope；不导出 Kernel ReplayLog，不混入 HostTranscript 操作载荷 | 只读导出视图；不负责持久化；不是完整会话恢复输入 |
 | CharacterDomain.Events | 每个 `CharacterDomain` 实例 | 资源域内模块、订单、生产、资源变化、冻结和跨域转移事件；可关联 CauseEventId | 资源域/拥有者私有事实；不能把其他角色资源域或隐藏数据直接拼进公共投影 | 随资源域实例存在；供 Authority 生成相应拥有者视图；不是整场战斗或 Host 命令历史 |
@@ -21,7 +21,7 @@
 
 **编号不可互换：** Kernel/Authority 的观察者序号、单次 Execution 的 `ExecutionEvent.Sequence`、World 的 `CommitId`、提交后的 `WorldVersion` 和角色资源域 `GlobalTick` 属于不同坐标。`CommitId` 只在同一 `WorldIncarnationId` 内有意义；`WorldVersion` 不是时间戳；Execution 序号在每次 Execution 内重新开始。
 
-**责任区分：** Kernel ReplayLog 是战斗确定性重建输入；Authority ProjectedReplay 是观察者过滤后的只读视图；HostTranscript 是完整 Host 命令转录；库存 archive 是玩家库存当前快照；ResourceWorld ExecutionEvent 是执行过程观察；WorldCommitLedger 是有界提交/故障账目。它们不能互相替代，也没有共同的全局提交序号。
+**责任区分：** Kernel ReplayLog 是战斗确定性重建输入；Authority ProjectedReplay 是观察者过滤后的只读视图；HostTranscript 是可回放的 Host 命令转录子集；库存 archive 是玩家库存当前快照；ResourceWorld ExecutionEvent 是执行过程观察；WorldCommitLedger 是有界提交/故障账目。它们不能互相替代，也没有共同的全局提交序号。
 
 ## 2. 回放导入的实际提交顺序
 
@@ -51,6 +51,7 @@
 ## 4. 仍未解决的责任缺口
 
 - [ ] HostTranscript 目前是内存转录，尚无与库存档案原子提交的持久命令收据。
+- [ ] 当前没有 `collection.character.create` 操作：角色创建后的个体由库存档案提供给候选回放，因而在回放视角中可能早于原始创建命令出现。需决定角色创建是否属于转录时间线；若属于，应补充创建快照、逆向删除和正向重放。
 - [ ] HTTP 写请求没有稳定 CommandId；响应丢失后的重试可能再次进入命令处理，Revision 只能阻止部分旧请求，不能代替幂等收据。
 - [ ] Transcript 导出由调用方负责保存；没有自动滚动归档、保留策略或损坏恢复流程。
 - [ ] 库存档案是当前快照；HostTranscript 是命令序列；二者没有共同的提交序号或崩溃恢复日志。
