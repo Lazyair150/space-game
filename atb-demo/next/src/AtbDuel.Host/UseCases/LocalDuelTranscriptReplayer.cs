@@ -336,6 +336,43 @@ internal static class LocalDuelTranscriptReplayer
                     operation,
                     index);
                 break;
+            case "collection.character.create":
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its owner seat.");
+                var instanceId = operation.CharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its instance id.");
+                var roleId = operation.CharacterRoleId
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its role id.");
+                var name = operation.CharacterName
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its name.");
+                var preparation = target.Preparation
+                    ?? throw new InvalidOperationException("Transcript character creation requires preparation.");
+                if (owner != target.ActivePreparationSeat())
+                    throw new InvalidOperationException("Transcript character creation does not match the authoritative active seat.");
+
+                var expectedProfile = operation.CharacterProfile
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its initial profile.");
+                PlayerOwnedCharacterProfile created;
+                if (target.Collection.TryGet(owner, instanceId, out var existing))
+                {
+                    if (!string.Equals(existing.RoleId, roleId, StringComparison.Ordinal)
+                        || !string.Equals(existing.Name, name, StringComparison.Ordinal)
+                        || existing.Profile != expectedProfile)
+                        throw new InvalidOperationException($"Transcript character '{instanceId}' conflicts with an existing individual.");
+                    created = existing;
+                }
+                else
+                {
+                    created = target.Collection.Create(owner, roleId, name, persist: false, instanceId: instanceId);
+                    if (created.Profile != expectedProfile)
+                        throw new InvalidOperationException($"Transcript character '{instanceId}' initial profile differs from its recorded definition.");
+                }
+
+                preparation.RegisterCharacterProfile(owner, instanceId, roleId, expectedProfile);
+                preparation.AdvanceRevisionForExternalMutation();
+                break;
+            }
             case "collection.weapon.create":
             {
                 var owner = operation.Seat
