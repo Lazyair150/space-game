@@ -29,6 +29,7 @@ public sealed class LocalDuelService : IDisposable
     /// 不拥有释放责任；ImportTranscript 候选在 AdoptSessionFrom 成功后将所有权转移给活动服务。
     /// </summary>
     private bool _ownsCharacterCollection;
+    private bool _disposed;
     private readonly HostTranscript _transcript = new();
     private AuthoritySession? _session;
     private PreparationSession? _preparation;
@@ -48,18 +49,36 @@ public sealed class LocalDuelService : IDisposable
         _characterCollection = new PlayerCharacterCollectionStore(content.Document, persistent: !_fixtureMode, suppressWrites: suppressCollectionWrites);
         _ownsCharacterCollection = true;
         _seed = initialSeed ?? DefaultSeed;
-        if (_fixtureMode)
+        try
         {
-            _session = HostFixtureFactory.BuildSession(content, _seed, _hotSeat, NextFixtureIntentId, _backendFactory);
-            if (!_hotSeat)
+            if (_fixtureMode)
             {
-                DriveAi();
+                _session = HostFixtureFactory.BuildSession(content, _seed, _hotSeat, NextFixtureIntentId, _backendFactory);
+                if (!_hotSeat)
+                {
+                    DriveAi();
+                }
+            }
+            else
+            {
+                _preparation = CreatePreparation();
+                RestoreSkillInventories();
             }
         }
-        else
+        catch
         {
-            _preparation = CreatePreparation();
-            RestoreSkillInventories();
+            // Construction transfers ownership of the archive lock to this service.
+            // If session/preparation initialization fails, release it before propagating
+            // the original exception so a failed Host startup cannot strand the archive.
+            _session?.Dispose();
+            _session = null;
+            _preparation = null;
+            if (_ownsCharacterCollection)
+            {
+                _ownsCharacterCollection = false;
+                _characterCollection.Dispose();
+            }
+            throw;
         }
     }
 
@@ -494,13 +513,22 @@ public sealed class LocalDuelService : IDisposable
 
     public void Dispose()
     {
-        _session?.Dispose();
-        _session = null;
-        _preparation = null;
-        if (_ownsCharacterCollection)
+        // Serialize shutdown with every public operation. Dispose may be called by the
+        // host lifetime and by candidate-session cleanup; it must be safe to call twice.
+        lock (_gate)
         {
-            _ownsCharacterCollection = false;
-            _characterCollection.Dispose();
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            _session?.Dispose();
+            _session = null;
+            _preparation = null;
+            if (_ownsCharacterCollection)
+            {
+                _ownsCharacterCollection = false;
+                _characterCollection.Dispose();
+            }
         }
     }
 
