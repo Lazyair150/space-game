@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-rem ATB Duel local launcher: build -> check port -> start Web host -> open browser.
+rem FROZEN historical prototype launcher (port 5180). Current ATB Next launcher is play.bat (port 5188).
 rem Usage:
 rem   run.bat                 build and start, open browser
 rem   run.bat --no-build      skip build (builds once when outputs are missing)
@@ -18,6 +18,9 @@ set "WEB_DLL=%~dp0src\AtbDuel.Web\bin\Release\net10.0\AtbDuel.Web.dll"
 set "WEB_DIR=%~dp0src\AtbDuel.Web"
 set "PORT=5180"
 set "URL=http://127.0.0.1:%PORT%/"
+
+echo [AtbDuel] WARNING: this launches the frozen historical prototype, not ATB Next.
+echo [AtbDuel] Use play.bat for the current game.
 
 set "NO_BUILD="
 set "NO_OPEN="
@@ -135,7 +138,7 @@ exit /b 0
 
 :usage
 echo.
-echo ATB Duel local launcher
+echo FROZEN ATB Duel historical prototype launcher
 echo.
 echo   run.bat                 build and start, open browser
 echo   run.bat --no-build      skip build, auto-build when outputs are missing
@@ -144,6 +147,7 @@ echo   run.bat --no-pause      do not wait on errors
 echo   run.bat --help          show this help
 echo.
 echo Port: %PORT%; Web project: %WEB_PROJECT%
+echo Current ATB Next launcher: play.bat
 echo.
 exit /b 0
 
