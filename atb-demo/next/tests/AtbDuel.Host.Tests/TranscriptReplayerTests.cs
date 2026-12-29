@@ -2,6 +2,7 @@ using System.Reflection;
 using AtbDuel.Authority;
 using AtbDuel.Contracts;
 using AtbDuel.Host;
+using AtbDuel.V3Integration;
 using Xunit;
 
 namespace AtbDuel.Host.Tests;
@@ -57,6 +58,47 @@ public sealed class TranscriptReplayerTests
             5));
 
         Assert.Contains("operation 5 (handoff)", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Candidate_snapshot_failure_does_not_adopt_replayed_session()
+    {
+        var content = HostContentRuntime.Load(AppContext.BaseDirectory);
+        var meta = content.ToMeta();
+        var transcript = new HostTranscriptDto(
+            LocalDuelService.TranscriptFormat,
+            AtbDuelApi.Version,
+            meta.ContentVersion,
+            content.ContentHash,
+            Seed: 412,
+            HotSeat: false,
+            Operations: [],
+            Digest: "verified-digest");
+        var adopted = false;
+
+        Assert.Throws<InvalidOperationException>(() => LocalDuelReplayUseCases.ImportTranscript(
+            transcript,
+            fixtureMode: false,
+            hotSeat: false,
+            content,
+            LocalDuelService.TranscriptFormat,
+            replay => new LocalDuelService(
+                content,
+                fixtureMode: false,
+                hotSeat: false,
+                initialSeed: transcript.Seed,
+                suppressCollectionWrites: true,
+                backendFactory: V3DomainBackendFactory.Default),
+            beginReplay: _ => { },
+            restoreStartingCollection: (_, _) => { },
+            replayOperation: (_, _, _) => { },
+            getReplayDigest: _ => "verified-digest",
+            adoptSession: _ => adopted = true,
+            replaceTranscript: _ => { },
+            endReplay: _ => { },
+            snapshotCandidate: _ => throw new InvalidOperationException("Injected candidate projection failure.")));
+
+        Assert.False(adopted);
     }
 
     private sealed class StubReplayTarget : IHostReplayTarget
