@@ -10,7 +10,7 @@ namespace AtbDuel.Host;
 /// </summary>
 internal sealed class HostTranscript
 {
-    private readonly List<HostTranscriptOperation> _operations = [];
+    private List<HostTranscriptOperation> _operations = [];
 
     /// <summary>Host 正在回放时为 true；此时不得重复记录已接受命令。</summary>
     public bool Suppress { get; private set; }
@@ -25,11 +25,14 @@ internal sealed class HostTranscript
 
     public void EndReplay() => Suppress = false;
 
-    public void ReplaceOperations(IEnumerable<HostTranscriptOperation> operations)
+    /// <summary>
+    /// Replace the transcript with a pre-materialized list. The caller stages the list
+    /// before the live-session commit so adoption only performs a non-allocating reference swap.
+    /// </summary>
+    public void ReplaceOperations(List<HostTranscriptOperation> operations)
     {
         ArgumentNullException.ThrowIfNull(operations);
-        _operations.Clear();
-        _operations.AddRange(operations);
+        _operations = operations;
     }
 
     public void RecordPrep(HostPreparationOperation operation, HostPreparationRequest request, PreparationSlotSelection? normalizedSelection = null)
