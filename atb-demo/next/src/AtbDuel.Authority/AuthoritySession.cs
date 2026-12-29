@@ -670,12 +670,7 @@ public sealed partial class AuthoritySession : IDisposable
             .ThenBy(item => item.Order)
             .Select(item => (item.Unit, item.Order))
             .ToArray();
-        if (!_match.RegisterOrderAbilities(orderedRegistrations))
-        {
-            return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
-        }
-
-        if (!_match.BeginBattle())
+        if (!_match.RegisterOrderAbilitiesAndBeginBattle(orderedRegistrations))
         {
             return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
         }
