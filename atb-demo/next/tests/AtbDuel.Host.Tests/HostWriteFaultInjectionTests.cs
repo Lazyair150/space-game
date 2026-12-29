@@ -73,6 +73,19 @@ public sealed class HostWriteFaultInjectionTests
     }
 
     [Fact]
+    public void Local_duel_service_dispose_is_idempotent()
+    {
+        using var service = new LocalDuelService(
+            HostContentRuntime.Load(AppContext.BaseDirectory),
+            fixtureMode: true,
+            hotSeat: true,
+            backendFactory: V3DomainBackendFactory.Default);
+
+        service.Dispose();
+        service.Dispose();
+    }
+
+    [Fact]
     public void Every_inventory_write_rolls_back_authority_store_revision_and_transcript_on_archive_failure()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory).Document;
