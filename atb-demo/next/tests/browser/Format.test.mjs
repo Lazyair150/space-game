@@ -8,7 +8,7 @@ import {
   capacityLabel,
   htmlEscape,
 } from "../../src/AtbDuel.Host/wwwroot/js/core/format.js";
-import { describePatternSemantics, describeSkillTier, describeWeaponSemantics, patternAffectedLabel } from "../../src/AtbDuel.Host/wwwroot/js/core/combat-semantics.js";
+import { describePatternSemantics, describeSkillTier, describeWeaponSemantics, formatDamageOutcomes, patternAffectedLabel } from "../../src/AtbDuel.Host/wwwroot/js/core/combat-semantics.js";
 
 test("shared formatters preserve established labels", () => {
   assert.equal(sideName("Player0"), "玩家一");
@@ -56,4 +56,32 @@ test("pattern semantics describe range-independent pattern fields", () => {
   assert.match(describeSkillTier({
     effect: "Heal", patternWidth: 3, affected: "Ally", centerAnchored: true, requiresOccupant: true,
   }), /固定治疗.*形式宽度 3 · 作用 己方 · 中心格锚定/);
+});
+
+test("damage outcome formatting preserves all four fixed-point decimal places", () => {
+  const text = formatDamageOutcomes([{
+    channel: "Strike",
+    rawDamageFixed: 49,
+    armorConsumptionFixed: 49,
+    armorSpentFixed: 0,
+    overflowFixed: 49,
+    bypassedArmor: false,
+    brokeArmor: false,
+  }]);
+  assert.equal(
+    text,
+    "打击：原始 0.0049 · 抵甲需求 0.0049 · 实际耗甲 0 · HP 溢出 0.0049",
+  );
+
+  const precise = formatDamageOutcomes([{
+    channel: "Fire",
+    rawDamageFixed: 123456,
+    armorConsumptionFixed: 100001,
+    armorSpentFixed: 100000,
+    overflowFixed: 1,
+  }]);
+  assert.match(precise, /原始 12.3456/);
+  assert.match(precise, /抵甲需求 10.0001/);
+  assert.match(precise, /实际耗甲 10/);
+  assert.match(precise, /HP 溢出 0.0001/);
 });
