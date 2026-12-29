@@ -56,6 +56,19 @@ try {
         if ($actualCssHash -ne $build.stylesCssSha256) {
             throw "Fetched styles.css bytes do not match the Host-reported SHA-256."
         }
+
+        $script = Get-Content -LiteralPath $jsPath -Raw -Encoding UTF8
+        $moduleImports = @([regex]::Matches($script, 'from\s+["'']([^"'']+\.js)["'']') | ForEach-Object { $_.Groups[1].Value })
+        foreach ($required in @('/js/core/dom.js', '/js/core/app-store.js', '/js/features/application-shell.js',
+                               '/js/features/preparation-editor.js', '/js/features/battle-composer.js')) {
+            if ($moduleImports -notcontains $required) {
+                throw "The served composition root does not import $required."
+            }
+            $moduleResponse = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl.TrimEnd('/') + $required + '?v=' + $build.appModulesSha256) -TimeoutSec 5
+            if ($moduleResponse.StatusCode -ne 200 -or -not $moduleResponse.Content) {
+                throw "The imported module $required was not served by the running Host."
+            }
+        }
     }
     finally {
         Remove-Item -LiteralPath $jsPath, $cssPath -Force -ErrorAction SilentlyContinue

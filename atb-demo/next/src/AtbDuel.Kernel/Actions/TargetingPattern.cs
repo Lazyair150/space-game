@@ -12,12 +12,14 @@ internal enum AffectedSide
 }
 
 /// <summary>
-/// 射线阻拦规则：None 可越过前排；FirstEligible 从施法者沿作用方向遇到首个受影响单位即截断。
+/// 射线阻拦规则，与 <see cref="AffectedSide"/> 正交：
+/// None 可越过前排任意占位单位；FirstUnit 从施法者沿作用方向遇到首个活着的占位单位即截断，
+/// 无论该单位属于哪一阵营、是否冻结。尸体（Dead）不挡刀，施法者自身格不阻挡自己的射线。
 /// </summary>
 internal enum BlockerRule
 {
     None = 0,
-    FirstEligible = 1,
+    FirstUnit = 1,
 }
 
 /// <summary>
@@ -52,18 +54,14 @@ internal sealed record TargetingPattern(
             1,
             side == TargetSide.Enemy ? AffectedSide.Enemy : AffectedSide.Ally,
             allowSelf,
-            canSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstEligible,
+            canSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstUnit,
             true,
             PatternAnchorMode.Free);
 
-    /// <summary>是否必须以中心格为锚进行目标选取（含由新形式字段隐式触发的情形）。</summary>
-    public bool IsCenterAnchored
-        => Anchor == PatternAnchorMode.Center
-            || Width > 1
-            || Affected == AffectedSide.Both
-            || !RequiresOccupant;
+    /// <summary>是否以中心格为锚：仅由内容显式声明，不从 Width/Affected/RequiresOccupant 隐式推导。</summary>
+    public bool IsCenterAnchored => Anchor == PatternAnchorMode.Center;
 
-    /// <summary>旧式单体单位目标语义（精确拒绝码兼容路径）。</summary>
+    /// <summary>旧式单体单位目标语义（精确拒绝码兼容路径），不含中心锚定与空格施法。</summary>
     public bool IsLegacyUnitTargeted
         => !IsCenterAnchored && Width == 1 && Affected != AffectedSide.Both && RequiresOccupant;
 
@@ -166,22 +164,22 @@ internal static class TargetingResolver
         }
 
         var ordered = result.OrderBy(unit => unit.Id).ToList();
-        if (ordered.Count == 0 || pattern.Blocker != BlockerRule.FirstEligible || direction == 0)
+        if (ordered.Count == 0 || pattern.Blocker != BlockerRule.FirstUnit || direction == 0)
             return ordered;
 
-        // 射线：从施法者沿拓扑邻接放射到模式最远覆盖格，首个受影响单位截断；
-        // 尸体与非受影响单位跳过（占位不挡刀）。中间未落入 Width 窗口的格仍可阻拦射线。
+        // 射线：从施法者沿拓扑邻接放射到模式最远覆盖格，遇到首个活着的占位单位即截断。
+        // AffectedSide 只决定谁能承受效果，不决定谁能挡住射线：友军与冻结单位同样阻挡，
+        // 尸体不挡刀；冻结单位不可作为目标承受效果，首个阻挡者若不可受影响，其后目标也不可达。
         var battlefield = ctx.Battle.Battlefield;
         var limit = direction > 0 ? cells.Max(cell => cell.Cell) : cells.Min(cell => cell.Cell);
-        var ray = battlefield.Ray(actor.PositionId, direction)
-            .TakeWhile(pos => direction > 0 ? pos.Cell <= limit : pos.Cell >= limit);
-        foreach (var pos in ray)
+        foreach (var pos in battlefield.Ray(actor.PositionId, direction))
         {
+            if (direction > 0 ? pos.Cell > limit : pos.Cell < limit) break;
             if (ctx.FindPosition(pos.Id)?.OccupantUnitId is not UnitId occupantId) continue;
-            if (ctx.IsDead(occupantId) || ctx.IsFrozen(occupantId)) continue;
-            var unit = ctx.Find(occupantId);
-            if (unit is not null && IsAffected(pattern, actor, unit))
-                return [unit];
+            if (occupantId == actor.Id || ctx.IsDead(occupantId)) continue;
+            var blocker = ctx.Find(occupantId);
+            if (blocker is null) continue;
+            return !ctx.IsFrozen(blocker.Id) && IsAffected(pattern, actor, blocker) ? [blocker] : [];
         }
         return [];
     }
@@ -193,10 +191,7 @@ internal static class TargetingResolver
     public static IReadOnlyList<UnitState> ResolveLegalOccupants(
         ActionContext ctx, UnitState actor, TargetingPattern pattern, TargetMode mode, PlanStep step)
     {
-        var legacy = !pattern.IsCenterAnchored
-            && pattern.Width == 1
-            && pattern.Affected != AffectedSide.Both
-            && step.TargetPositionId is null;
+        var legacy = pattern.IsLegacyUnitTargeted && step.TargetPositionId is null;
         if (legacy)
         {
             var side = pattern.Affected == AffectedSide.Enemy ? TargetSide.Enemy : TargetSide.Ally;
@@ -218,10 +213,7 @@ internal static class TargetingResolver
     {
         var legacySide = pattern.Affected == AffectedSide.Enemy ? TargetSide.Enemy : TargetSide.Ally;
         var legacyBlocker = pattern.Blocker == BlockerRule.None;
-        var legacyShape = !pattern.IsCenterAnchored
-            && pattern.Width == 1
-            && pattern.Affected != AffectedSide.Both
-            && step.TargetPositionId is null;
+        var legacyShape = pattern.IsLegacyUnitTargeted && step.TargetPositionId is null;
 
         // 旧式无目标 Group/Random 与精确单体合法性与拒绝码完全兼容。
         if (legacyShape)

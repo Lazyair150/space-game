@@ -32,15 +32,48 @@ public sealed record CharacterInstance(
         if (Profile is not { } profile)
             return this;
 
-        if (profile.MaxHp <= 0 || profile.BaseTick <= 0 || profile.SkillSlotCapacity < 0
-            || profile.PhysicalAttack < 0 || profile.MagicAttack < 0
-            || profile.PhysicalArmor < 0 || profile.MagicArmor < 0)
-            throw new ArgumentException("Character instance profile contains invalid intrinsic values.", nameof(Profile));
+        // 个体自身验证负责结构完整性与战斗计算安全包络，不假定调用方经过上下文验证。
+        // 模板引用、类别目录与 JAR 形状目录由 CharacterInstanceProfile.Validate 负责。
+        const int maxCombatInput = 1_000_000;
+        if (profile.MaxHp <= 0 || profile.MaxHp > maxCombatInput
+            || profile.BaseTick <= 0 || profile.SkillSlotCapacity < 0
+            || profile.PhysicalAttack < 0 || profile.PhysicalAttack > maxCombatInput
+            || profile.MagicAttack < 0 || profile.MagicAttack > maxCombatInput
+            || profile.PhysicalArmor < 0 || profile.PhysicalArmor > maxCombatInput
+            || profile.MagicArmor < 0 || profile.MagicArmor > maxCombatInput)
+            throw new ArgumentException(
+                $"Character instance combat values must be within the supported range (HP 1..{maxCombatInput}; attacks and armor 0..{maxCombatInput}).",
+                nameof(Profile));
         if (profile.WeaponCategories is null)
             throw new ArgumentException("Character instance weapon categories are required.", nameof(Profile));
+        if (profile.WeaponCategories.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("Character instance weapon categories must be non-empty.", nameof(Profile));
         if (profile.ChannelResistanceBasisPoints is { } resistances
-            && (resistances.Count != DamageChannelRules.MaxChannelCount || resistances.Any(value => value <= 0)))
+            && (resistances.Count != DamageChannelRules.MaxChannelCount
+                || resistances.Any(value => value <= 0 || value > maxCombatInput)))
             throw new ArgumentException("Character instance channel resistance profile is invalid.", nameof(Profile));
+        if (profile.ResourceWorld is { } world)
+        {
+            if (world.ResourceZoneInitialCapacity < 0)
+                throw new ArgumentException("Character resource-zone capacity cannot be negative.", nameof(Profile));
+            if (world.JarStocks is { } jarStocks)
+            {
+                var seenStocks = new HashSet<(string ShapeId, LiquidKind Liquid)>();
+                long totalJars = 0;
+                foreach (var stock in jarStocks)
+                {
+                    if (stock is null
+                        || string.IsNullOrWhiteSpace(stock.ShapeId)
+                        || !Enum.IsDefined(stock.Liquid)
+                        || stock.Count <= 0
+                        || !seenStocks.Add((stock.ShapeId, stock.Liquid)))
+                        throw new ArgumentException("Character instance JAR stock entries are invalid or duplicated.", nameof(Profile));
+                    totalJars += stock.Count;
+                }
+                if (totalJars > world.ResourceZoneInitialCapacity)
+                    throw new ArgumentException("Character instance initial JAR stock exceeds the resource-zone capacity.", nameof(Profile));
+            }
+        }
 
         // CharacterInstance is a persistence/domain boundary in its own right.
         // Do not assume callers have passed through the context-aware profile validator.

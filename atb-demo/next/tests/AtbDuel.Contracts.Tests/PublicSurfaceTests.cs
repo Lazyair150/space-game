@@ -282,7 +282,7 @@ public sealed class PublicSurfaceTests
             "  Magic = 1",
             "enum ProjectedBlockerRule",
             "  None = 0",
-            "  FirstEligible = 1",
+            "  FirstUnit = 1",
             "class ProjectedChannelResistance",
             "  prop BasisPoints : Int32",
             "  prop Channel : ProjectedDamageChannel",

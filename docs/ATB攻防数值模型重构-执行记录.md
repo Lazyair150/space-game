@@ -1093,3 +1093,81 @@
 - 多通道伤害技能的 value 调整为其效果面板总和，以满足现有属性缩放面板验证契约。
 - 新增 ContentToolV2Tests 基础 Demo 数据断言，覆盖等级表、继承、54/12 技能来源分布、多段配置。
 - 数值全部是临时 Demo 初值，不宣称已完成平衡。当前环境无 .NET SDK，测试未实际运行；未等待 CI。
+
+## 分支收口：编译修复、迁移器接线、写契约与前端组装修复（2026-12-29）
+
+- 分支 `atb/code-review-hardening` 上前一阶段留下了未完成的半成品：15 个编译错误、Authority 20 / Characters 3 / Contracts 1 / Kernel 16 / Scale 9 / Host 30 个失败用例，以及未提交的 HostWriteResponse / 档案锁 / 编译快照改动。
+- 编译修复：测试引用了已删除的 `WeaponAttackPattern` 与旧的 `ShapeCatalog` 构造；补充可空标注、xUnit 断言重载与 CancellationToken；修正 `DamageSettlementTests` 护甲抗性类型；保留 `PreparationCompileSnapshot.Seats` 数组副本以满足快照隔离测试。
+- 定义比较：`PreparationSession` 在创建时冻结内容（集合成员被重新克隆），record 自动相等按引用比较集合，导致 Host 的原始定义被误判为 `Unknown weapon/armor definition`。改为字段与集合内容的结构比较（武器/防具及已注册防具定义）。
+- 档案迁移：`PlayerCollectionMigrator` 与 `Schema3ArchiveMigration` 已存在但 `Store.Load` 仍在执行旧的内联迁移（不含 schema 3）。Store 实现 `IPlayerCollectionMigrationTarget` 并将 `Load` 委托给迁移器，删除重复旧迁移实现；schema 3/6/9/10 迁移测试通过。
+- Host 写契约与错误映射：测试助手统一识别并解包 `HostWriteResponse`；`HostApiEndpoints` 全部改用 `HostApiErrorMapper`（400 请求 / 409 冲突 / 500 并记录日志），修复 `HostConflictException` 未映射为 409 的缺口；`AppendStep` 缺少步骤时交由 Authority 判定为 `MalformedStep`；修正防具删除错误文案断言。
+- 前端组装：`app.js` 补充缺失的 `createPreparationCommands` / `createBattleComposer` 导入与 `LOCK_SLOT_LABELS`；为 `domain` 注入 `$`；恢复时间线筛选后的 `renderEvents` 调用；集合写命令改为携带 revision 并按 HostWriteResponse 解包/提示拒绝；`preparation-commands.js` 技能卷轴写命令处理拒绝与最新投影；`preparation.js` 将 17 个纯辅助函数提升为模块导出；`battle.js` 返回对象移除未定义的 composer 方法；`host-api.js` 在 `requestJson` 错误中包含服务端 error 正文并新增 `writeRejectText`。
+- 内容与数值测试对齐：`BrokeArmor = OverflowFixed > 0`、旧 Detail 字符串、`maxHp` / `hp`、tick target 校验后的夹具合法化、Random 技能允许重复目标、内容 Demo 版本 2.12.1、等级表测试保留其余等级映射、Contracts 公共表面快照补齐新字段。
+- CI：前端检查改为对全部 `app.js` / `js/core` / `js/features` / `tests/browser/*.mjs` 做 `node --check`，并运行全部 `tests/browser/*.test.mjs`。
+- 验证：`dotnet build AtbDuel.Next.slnx -c Debug` 0 errors；10 个测试项目共 1211 项全部通过；Node 模块测试 38 项通过；两套浏览器 E2E（战斗 / 准备）通过；ContentTool validate 2.12.0 / version 2.12.1。
+- 遗留结构问题（未在本次改动）：`app.js` 仍保留单体 UI 实现，与新拆出的 `character-collection.js`、`preparation-editor.js`、`application-shell.js`、`session-*.js`、`battle-commands.js` 存在重复；目前组装根仅接入 `preparation-commands` 与 `battle-composer`，后续应完成组装根切换并删除重复实现。`LocalDuelService` 未显式释放共享的 Store 档案锁（依赖进程退出回收；Reset 候选与活动服务共享同一 Store，不能简单释放）。
+
+## 分支收口续：组装根切换、订单液性拒绝码与格位解耦（2026-12-29）
+
+- 前端组装根：`src/AtbDuel.Host/wwwroot/app.js` 从 2696 行单体实现收敛为约 353 行组合根，删除重复的准备编辑器、角色库、战斗命令、时间推进与视角切换实现，全量接入 `application-shell.js`、`battle-commands.js`、`character-collection.js`、`preparation-editor.js`、`session-commands.js`、`session-meta.js` 等模块；用提升函数转发早期注入所需的 `render` / `submitPrep` 等引用，规避 TDZ 与同名声明冲突。CI Windows launcher smoke 断言从旧单体文案改为组合根与模块化编辑器资产。
+- 问题一（更改订单液性返回 `InvalidLoadout`）：根因是同一订单内 `(Shape, Liquid)` 组合重复，后端与内容校验均禁止该组合，但拒绝码笼统且前端未拦截冲突选项。`PreparationModels` 新增 `DuplicateOrderRequirement`；`PreparationSkillOrderValidator.Normalize` 返回精确拒绝码，`PreparationSession.ConfigureSkillOrders` 透传；`preparation.js` 新增 `prepOrderLiquid` 归一化数字/枚举名投影；`preparation-editor.js` 在形状与液性下拉框中禁用会与同订单其他需求重复的选项；`session-commands.js` 增加中文提示。补 Authority 与前端模块回归测试。
+- 问题二（1v1 一个回合后固定落到格 3/4、移动无效）：战场 `BattlefieldLayout` 与角色身份本就解耦，准备阶段 `SetPosition` 允许己方任意 home 格部署，战斗中 `prep.swap` 允许同侧相邻格移动/交换；强制改变格位的是标准规则集里编译的 `FrontFirstCompactionPolicy`，在每回合结算阶段将存活单位压紧至前排 home（`Linear(3)` 下 P0 首目标是格 3，P1 首目标是格 4），覆盖玩家此前的移动。将概念层 `MovementDefinition.Standard` 改为 `HoldPositions`（`hold-positions`），保留 `MovementDefinition.CompactFrontFirst` 与 Host 目录项 `compact-front-first`（前排压紧）供显式选择；标准规则集描述同步改为「阵位保持」。
+- 联动修复：改为阵位保持后，`BaselineAiController` 原先在射程外只会空过，导致 3v3 近战长局无法结束（Scale 测试 `Long_pve_duel_completes_deterministically_within_budget` 暴露）。基础 AI 现在只用公开投影与 Authority 候选，在无攻击/技能时选择能缩短与最近敌人距离的合法 `prep.swap` 相邻空位；补 AI 推进回归与「标准规则集保持任意 1v1 部署与移动」回归。
+- 验证：`dotnet build AtbDuel.Next.slnx -c Debug` 0 警告 0 错误；10 个测试项目 1213 项全部通过；Node 模块测试 40/40；两套浏览器 E2E（5188 战斗 / 5189 准备）通过；ContentTool validate 2.12.0 / version 2.12.1；`node --check app.js` 通过。
+- 注意：修改 `app.js` 或规则概念后需重启 Host，否则 `/api/build` 资产哈希与静态文件不一致会导致浏览器 E2E 失败。构建前需停止仍占用 `AtbDuel.Authority.dll` 的后台 Host 进程。
+
+## 死亡/占位/清理底层语义裁定与战斗逻辑全面检查（2026-12-29）
+
+- 用户裁定维持「占位但不挡刀、回合末统一清理 die」：`die` 是单调事实（`StateFactKind.Dead` 只写 true，`UnitState.Dead` 为只读兼容镜像，无复活路径）；HP 归零当刻只写 `Dead` 事实、发 `UnitDied`、冻结资源域并取消 pending，不释放格位；死亡到回合末之间占位但目标选择与前排遮挡穿透尸体、`prep.swap` 对 dead 占位报 `TargetDead`；回合末五阶段 `TickStopped → DefeatCleanup → Compaction → VictoryResolution → NextRoundStart` 中无条件 `RemoveUnit` 释放格位。清理边界仅作用于战场实体与占位，事实账本与注册表保留（稀疏真值/单调历史，参与 canonical digest）。
+- `StateFactReadout.CanAct` 语义对齐：由 `Exists && !Dead` 改为 `Exists && !Dead && !Frozen && !Lost`，清理 `ActionSourceDeriver` 与 `ActionContext.HasRegisteredSkillInstance` 中重复的 `!Frozen && !Lost` 判断，更新 `StateOntologyTests` 真值表断言。
+- 回合中途卡死修复：① `FirstFallOutcomePolicy` 在双方对称阵亡且全灭时原返回 `Ongoing`（无 eligible 单位、无胜负），改为回退 `EliminationOutcomePolicy` 判 `Draw`；② `RoundSettlementPipeline.Execute` 的 VictoryResolution 增加兜底，结果仍为 `Ongoing` 且不存在未冻结存活单位时判 `Draw`，避免全员冻结进入不可推进的死局。新增 `TimingKernelTests` 两条回归。
+- 其余链路核对：`AuthorityActionCandidates` 的 `SimulationSnapshot.Dead` 取自权威事实账本而非兼容镜像；连续多段伤害每段重建合法目标并对 dead 短路；`SetFrozen` 冻结 pending 属显式 guard（解冻即恢复）；阶段图构造期保证每个 Combat 节点都有 `OutcomeDecided` 转移。
+- 验证：`dotnet build` 0 警告 0 错误；10 个 .NET 测试项目 1216 项全绿；Node 40/40；ContentTool validate 2.12.0 / 2.12.1；两套浏览器 E2E 全绿。准备 E2E 的 `ATBDUEL_CHARACTER_COLLECTION_PATH` 每次须指向全新临时文件，复用旧文件会因角色个体跨次残留导致技能安装断言失败。
+
+## 统一目标选取原型（射程 vs 攻击形式范围）落地与跨侧占位判据（2026-12-29）
+
+- 用户四项裁定：① 中心格锚点；② 自身格 `0` 允许被模式覆盖；③ 射程距离统一用 `BattlefieldLayout.Distance`；④ 用受影响阵营（`Enemy/Ally/Both`）表达友伤与己方增益；另裁定「跨侧后敌方占位格禁止进入」，并要求主系统更新时回放与辅助模块同步。
+- 新增原理父类 `src/AtbDuel.Kernel/Actions/TargetingPattern.cs`：`TargetingPattern(Reach, Width, Affected, AllowSelf, Blocker, RequiresOccupant)` 与唯一执行管道 `TargetingResolver`（锚点/覆盖格/占位/合法性/分段结算）。宽度 1/2/3 对应偏移 `[0]`/`[-1,0]`/`[-1,0,1]`；偶数宽度向左偏一格保证确定性。旧形态经 `FromLegacy` 推导，`ResolveLegalOccupants` / `CheckLegality` 严格复用旧 `ActionTargeting` 判定与拒绝码，保证旧内容与旧回放逐字节稳定。
+- 贯通链路：`CombatAttackAction` 与 `CombatSkillOrderAction` 收敛到 `TargetingResolver`；内容层新增 `patternWidth / affected / requiresOccupant` 定义、读写与校验（放宽 `Group && HitCount != 1` 以支持群体多段）；`KernelCanonical` 仅对 `HasNonLegacyPattern` 追加 `Width/Affected/Blocker/RequiresOccupant`，`WriteCommand` 已含 `TargetPositionId`；`AuthorityActionCandidates` 新增 `PatternCells` 与 `PatternAnchors`；`ProjectedWeapon`/`ProjectedOrderSkill` 与 Host 概念目录输出模式字段；`ActionRejectCode.PatternOutOfReach = 28`。
+- 跨侧 S0 落地：`PrepSwapAction.CheckLegality` 不再以目标格 `Side` 拒绝，而以占位单位阵营裁定（空格可进、同阵营可换、敌占格报 `TargetMustBeAlly`）；`AuthorityActionCandidates` 取消 `position.Side == actor.Side` 过滤，改由内核模拟准入。默认 `BattlefieldLayout.Linear` 仍不连接中线，跨侧移动发生在显式替换的连通布局概念上（环境可替换 L5）。
+- 前端中心格：`battle.js` 渲染 `patternButton`、覆盖格高亮与技能形式标签；`battle-composer.js`/`battle-commands.js` 透传 `targetPositionId` 并修 `onBoardClick` 对 `data-combat-position` 的命中与空 `data-combat-target` 归一化；`styles.css` 新增 `.cell.pattern-target` 与 `.position-action.pattern`，全部使用既有暖色 token。
+- 回归新增：`TargetingPatternTests`（5 项：自身格与友伤覆盖空格、宽度 2 偏移与不完整放置拒绝、射线首个阻拦、尸体不挡射线、连通布局跨侧空格可进/敌占拒绝）；`BattleCommands.test.mjs` 棋盘中心格按钮点击回归。
+- 验证：`dotnet build` 0 警告 0 错误；10 个 .NET 测试项目共 1221 项全绿；Node 41/41；两套浏览器 E2E 全绿；ContentTool validate 2.12.0 / version 2.12.1。
+- 已知边界：`KernelCanonical.WriteCommand` 的 `TargetPositionId` 采用「有则追加」以兼容旧 v1 摘要，ASCII action id 下无实际碰撞，但后续若再新增方向等字段应按 v1 追加惯例显式写存在标志。
+
+## 旧判定残留复核与收口（2026-12-29）
+
+- 对内核、内容层、Authority、准备、Host、前端、回放七条链路做全量旧判据检索，确认并修掉 6 处仍在生效的旧判定：
+  1. `SkillConcepts.cs:SkillPowerTierResolver.Validate`（由 `AuthoritySession.ValidateSkillInstanceDefinition` 调用）仍按 `TargetSide`/`AllowSelf` 拒绝 `Affected=Both` 友伤与 `Ally` 覆写，与 `ContentValidation.cs:376-380` 双轨冲突；改为 `EffectiveAffected` 判据并补 `PatternWidth`/`Affected` 枚举校验。
+  2. `ContentValidation.cs:435` 属性系数技能校验仍用旧 `TargetSide`；改为 `effectiveAffected`，与伤害等级校验统一。
+  3. `PreparationSession.WeaponDefinitionsEquivalent` 逐字段比较漏掉 `PatternWidth`/`Affected`/`RequiresOccupant`，补齐三字段。
+  4. `HostConceptCatalog` 标准三席线描述仍写「前排优先压紧」，改为「阵位保持（可选前排压紧）」。
+  5. `combat-semantics.js` 的 `describeWeaponSemantics`/`describeSkillTier` 仅按 `canSelectTargetsBehindUnits` 输出旧遮挡文案；新增 `describePatternSemantics` 与 `patternAffectedLabel`，统一输出形式宽度、受影响阵营、中心格锚定、可施放空格、射线阻拦。
+  6. `domain.js` / `preparation.js` / `preparation-editor.js` 仅显示旧 `targetSide`/`allowSelf`；改为优先 `affected` 并补充新形式字段。
+- 保留且核实为合法的旧判定：`ActionTargeting` 仅作 `TargetingResolver` 的 legacy 兼容门（旧内容与旧回放字节稳定）；`IsHomeCell`/`cellsPerSide`/`position.side` 仅用于准备阶段初始布阵公平约定；`AuthorityActionCandidates.IsPatternTargeted` 未纳入 Width=1 的 `FirstEligible` 旧形态属有意保留的全向遮挡兼容路径；`KernelCanonical.WriteCommand` 的 `TargetPositionId` 存在标志为 v1 摘要兼容。
+- 回归新增：`SkillEquipmentTests.Skill_level_validation_uses_pattern_affected_side_instead_of_legacy_target_side`、`Format.test.mjs` 模式语义文案测试。
+- 验证：build 0/0；10 项目 1222 项全绿；Node 42/42；两套浏览器 E2E 全绿；ContentTool validate 2.12.0 / version 2.12.1。
+
+## 存量实例适配与属性设计复核（2026-12-29）
+
+- 内容包 `content/base.v2.json` 实测：22 把武器、22 个技能（66 个等级）均未填写 `patternWidth`/`affected`/`requiresOccupant`，全部经 `FromLegacy` / `EffectiveAffected` 缺省推导保持旧语义。即模式升级目前是「底层容量 + 兼容等价」，**未把任何现有武器/技能迁移到新形式**，默认对局看不到中心格锚点/友伤/空格施法入口。
+- 个体实例层：`CharacterInstance`/`WeaponInstance`/`SkillInstance`/`ArmorInstance` 只存 `DefinitionId` 与可编辑 `Profile`，不复制 pattern；`PlayerCollectionMigrator` 按 `DefinitionId` 从当前内容包重新绑定定义，旧存档（schema 11）无需迁移即可随定义语义更新。`WeaponInstanceProfile.ApplyTo` 保留模板 pattern 三字段，个体可编辑 `Range`/`HitCount`/`TargetMode`，故 `Reach` 跟随个体 `Range` 覆盖。`CharacterInstanceProfile` 无朝向字段，符合「角色只有站位属性」。
+- 战场属性：`BattlefieldDefinition` 的 `Side/Slot/Cell/AdjacentPositionIds` + 可注入 `Distance`（默认 `|Cell差|`）支持任意直线扩展与自定义拓扑；但 `HostConceptCatalog` 仅登记 `standard/duel/duo/asymmetric` 四个概念，未开放任意 N 格 / 4v5 概念选择（代码通用、目录不开放）。
+- 本轮补两处投影/UI 不对称：`HostCatalogWeaponDto`/`HostCatalogSkillLevelDto` 补 `Blocker` 字段（与 `ProjectedWeapon`/`ProjectedOrderSkill` 对齐）；`battle.js` 技能模式文案不再要求 `patternWidth > 1`，Width=1 的友伤/空格施法/射线阻拦同样展示。
+- 验证：build 0/0；10 项目 1222 项全绿；Node 42/42；两套浏览器 E2E 全绿。
+
+## 存量实例语义迁移、中心格锚定显式化与通用战场概念（2026-12-29）
+
+- 设计原则：不新建/删除内容条目、不改已有定义 ID 与数值，仅按语义增补新目标选取字段，使所有存量 `CharacterInstance`/`WeaponInstance`/`SkillInstance` 与既有订单/存档（schema 11）随定义自动获得新效果与描述；`contentVersion` 保持 2.12.0（格式未变），`version` 递增 2.12.1 → 2.13.0。
+- 新增显式锚点开关 `centerAnchored`：`TargetingPattern` 增 `PatternAnchorMode(Free/Center)`，内容层 `EffectiveCenterAnchored = CenterAnchored || PatternWidth > 1 || Affected == Both || !RequiresOccupant`；`IsCenterAnchored` 为 legacy 兼容门与新形态候选的唯一判据，`KernelCanonical.WriteNonLegacyPattern` 追加 `Anchor`（旧 v1 摘要字节不变）。`ProjectedWeapon`/`ProjectedOrderSkill`/Host 目录 DTO 增 `CenterAnchored`，`PreparationSession.WeaponDefinitionsEquivalent` 与 `WeaponInstanceProfile.ApplyTo` 同步。
+- 内容包四项语义迁移（真实内容驱动，非 fixture）：
+  1. `w17 铁胎弓` → 中心格滑块（射程 5、形式宽度 3、Enemy）：弓箭群攻滑块。
+  2. `sk_sig_c08 落日` → 陨石撞击（射程 5、宽度 3、Both 友伤、`requiresOccupant=false` 空格施法）。
+  3. `sk_sig_c03 裂地` → 大剑射线（射程 4、宽度 1、`centerAnchored=true`、`canSelectTargetsBehindUnits=false`），首个受影响敌人截断。
+  4. `sk_role_hidden 金针渡厄` → 己方范围治疗（射程 2、宽度 3、Ally、AllowSelf），自身格 0 可被覆盖。
+- 校验收口：`ContentValidation` 拒绝 `Single + RequiresOccupant=false`（空格施法只适用于 Group/Random）；`SkillPowerTierResolver.Validate` 与 `ContentValidation` 均按 `EffectiveAffected` 同口径。
+- 拓扑线序与射线：`BattlefieldLayout.Step/Ray` 优先取坐标相邻格（连续 Cell 编号，对应相对偏移轴），坐标不连续时退化为按已声明邻接线序步进；`ResolveCells` 与 `AuthorityActionCandidates.PatternAnchors` 统一走 `Step`；射线从施法者沿方向放射至模式最远覆盖格（含中间未落入 Width 窗口的格，尸体与非受影响单位不挡刀）。`AuthorityActionCandidates` 的中心格模式候选 `TargetUnitId=null`，避免把锚点占位者误当作被选目标而拒绝射线穿空格/友军。
+- 通用战场概念：`BattlefieldDefinition.ConnectedLinear(p0, p1)` 支持任意长度/非对称且中线连通的直线；`HostConceptCatalog` 追加 `connected-1v1 / connected-3v3 / connected-4v5 / connected-5v5 / connected-1v5` 五个已注册概念并在能力描述中显示「跨侧连通 是」，保持「按 id 选已注册概念、不开放前端自定义规则」裁定。
+- UI 文案与接口：`combat-semantics.js` 的 `describeSkillTier` 对治疗也输出模式语义；`battle.js`/`domain.js`/`preparation-editor.js`/`battle-composer.js` 对 Width=1 的中心格锚定、友伤与射线阻拦同样展示；`WeaponCompiler` 增 `ToProjectedWeapon(WeaponDefinition)` 单点编译入口。
+- 回归新增：`ContentPatternMigrationTests`（真实内容包编译）、`TargetingPatternTests` 增 3 项（显式 Center Width=1 射线、Ally 覆盖自身格、非连续 Cell 拓扑步进）、`BattlefieldConceptTests` 连通直线、`ContentToolV2Tests` 模式 JSON 往返、`ConceptSelectionHttpTests` 4v5 概念选择、`Format.test.mjs` 中心格锚定与治疗文案。
+- 验证：build 0/0；10 项目 1230 项全绿；Node 42/42；两套浏览器 E2E 全绿；ContentTool validate 2.12.0 / version 2.13.0。

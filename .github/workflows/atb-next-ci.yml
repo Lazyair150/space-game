@@ -42,20 +42,14 @@ jobs:
           node-version: 22
       - name: Check Host browser script syntax
         run: |
-          node --check src/AtbDuel.Host/wwwroot/app.js
-          node --check src/AtbDuel.Host/wwwroot/js/core/host-api.js
-          node --check src/AtbDuel.Host/wwwroot/js/core/app-store.js
-          node --check src/AtbDuel.Host/wwwroot/js/core/dom.js
-          node --check src/AtbDuel.Host/wwwroot/js/core/format.js
-          node --check src/AtbDuel.Host/wwwroot/js/features/replay.js
-          node --check src/AtbDuel.Host/wwwroot/js/features/domain.js
-          node --check src/AtbDuel.Host/wwwroot/js/features/preparation.js
-          node --check src/AtbDuel.Host/wwwroot/js/features/battle.js
-          node --test tests/browser/AppStore.test.mjs
-          node --test tests/browser/Format.test.mjs
-          node --test tests/browser/Dom.test.mjs tests/browser/DomainFeature.test.mjs tests/browser/ReplayFeature.test.mjs
-          node --test tests/browser/PreparationFeature.test.mjs tests/browser/BattleFeature.test.mjs
-          node --check tests/browser/HostBrowserSmoke.mjs
+          for file in \
+            src/AtbDuel.Host/wwwroot/app.js \
+            src/AtbDuel.Host/wwwroot/js/core/*.js \
+            src/AtbDuel.Host/wwwroot/js/features/*.js \
+            tests/browser/*.mjs; do
+            node --check "$file"
+          done
+          node --test tests/browser/*.test.mjs
           node --check tests/browser/HostPreparationBrowserSmoke.mjs
       - name: Browser E2E for Host skill-plan workflow
         shell: bash
@@ -205,8 +199,22 @@ jobs:
               if ($scriptHash -ne $build.appJsSha256) {
                 throw "The downloaded app.js does not match the running Host asset hash."
               }
-              if ($script -notmatch '技能槽与订单配置' -or $script -notmatch 'prepSkillEquipmentEditor') {
-                throw "The current skill inventory UI was not served by the restarted Host."
+              # Verify the served HTML entry, the composition root's import graph and the
+              # actually served feature modules instead of matching strings in local files.
+              $moduleImports = @([regex]::Matches($script, 'from\s+["'']([^"'']+\.js)["'']') | ForEach-Object { $_.Groups[1].Value })
+              foreach ($required in @('/js/core/dom.js', '/js/core/app-store.js', '/js/features/application-shell.js',
+                                     '/js/features/preparation-editor.js', '/js/features/battle-composer.js')) {
+                if ($moduleImports -notcontains $required) {
+                  throw "The served composition root does not import $required."
+                }
+                $moduleResponse = Invoke-WebRequest -UseBasicParsing "$uri$required?v=$($build.appModulesSha256)"
+                if ($moduleResponse.StatusCode -ne 200 -or -not $moduleResponse.Content) {
+                  throw "The imported module $required was not served by the restarted Host."
+                }
+              }
+              $editorScript = (Invoke-WebRequest -UseBasicParsing "$uri/js/features/preparation-editor.js?v=$($build.appModulesSha256)").Content
+              if ($editorScript -notmatch 'prepSkillEquipmentEditor' -or $editorScript -notmatch '技能槽与订单配置') {
+                throw "The served preparation editor module does not expose the skill inventory UI."
               }
             }
             finally {

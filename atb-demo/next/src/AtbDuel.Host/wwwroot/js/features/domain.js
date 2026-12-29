@@ -798,10 +798,10 @@ function describeOrderSkill(skill) {
       ? `随机 ${skill.maxTargets} 个目标`
       : "单个目标";
   const self = skill.allowSelf ? " · 可含自己" : "";
-  const anchored = skill.centerAnchored === true || skill.patternWidth > 1;
+  const anchored = skill.centerAnchored === true;
   const pattern = anchored ? ` · 形式宽度 ${skill.patternWidth ?? 1}（中心格锚定）` : "";
   const emptyCast = skill.requiresOccupant === false ? " · 可施放空格" : "";
-  const blocker = skill.blocker === "FirstEligible" ? " · 射线首个阻拦" : "";
+  const blocker = skill.blocker === "FirstUnit" ? " · 首个占位单位阻拦" : "";
   return `${skill.name}：${effect} · ${side} · ${mode} · 射程 ${skill.range}${self}${pattern}${emptyCast}${blocker}`;
 }
 
@@ -824,7 +824,7 @@ function previewEffectDescription(effect) {
     case "WeaponConsumed":
       return `${unit} 当前武器耗尽`;
     case "RandomChoice":
-      return `随机选择 ${effect.candidateCount ?? "?"} 个候选之一`;
+      return `候选集合 ${effect.candidateCount ?? "?"} 个之一（实际命中与后续状态不可提前确定）`;
     case "OrderAction":
       return `订单宏：交付 ${effect.value ?? "?"} 件，规划代价 ${effect.candidateCount ?? "?"}`;
     default:

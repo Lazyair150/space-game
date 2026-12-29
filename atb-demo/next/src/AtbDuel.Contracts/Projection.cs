@@ -274,11 +274,11 @@ public enum ProjectedPatternAffectedSide
     Both = 2,
 }
 
-/// <summary>射线阻拦规则：None 可越过，FirstEligible 由首个受影响单位截断。</summary>
+/// <summary>射线阻拦规则，与受影响阵营正交：None 可越过，FirstUnit 由首个活着的占位单位截断。</summary>
 public enum ProjectedBlockerRule
 {
     None = 0,
-    FirstEligible = 1,
+    FirstUnit = 1,
 }
 
 /// <summary>

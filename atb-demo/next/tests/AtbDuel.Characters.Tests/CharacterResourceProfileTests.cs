@@ -169,5 +169,47 @@ public sealed class CharacterResourceProfileTests
         Assert.Equal(12000, baseResistance[(int)DamageChannel.Strike]);
     }
 
+    [Fact]
+    public void Character_instance_validation_enforces_combat_envelope_and_resource_stock_integrity()
+    {
+        var role = DomainFixtures.Role(capacity: 4);
+        var baseProfile = CharacterInstanceProfile.FromDefinition(role);
+        CharacterInstance Instance(CharacterInstanceProfile profile)
+            => new(new CharacterInstanceId("char:boundary"), role.Id, "Boundary", profile);
 
+        Assert.Throws<ArgumentException>(() => Instance(baseProfile with { MaxHp = 1_000_001 }).Validate());
+        Assert.Throws<ArgumentException>(() => Instance(baseProfile with { PhysicalAttack = 1_000_001 }).Validate());
+        Assert.Throws<ArgumentException>(() => Instance(baseProfile with { MagicArmor = 1_000_001 }).Validate());
+        Assert.Throws<ArgumentException>(() => Instance(baseProfile with
+        {
+            ChannelResistanceBasisPoints = Enumerable.Repeat(1_000_001, DamageChannelRules.MaxChannelCount).ToArray(),
+        }).Validate());
+
+        var overflow = baseProfile with
+        {
+            ResourceWorld = new CharacterResourceProfile("wood", LiquidKind.Yin, 2,
+            [
+                new CharacterJarStock("wood", LiquidKind.Yin, 2),
+                new CharacterJarStock("fire", LiquidKind.Yang, 1),
+            ]),
+        };
+        Assert.Throws<ArgumentException>(() => Instance(overflow).Validate());
+
+        var duplicate = baseProfile with
+        {
+            ResourceWorld = new CharacterResourceProfile("wood", LiquidKind.Yin, 4,
+            [
+                new CharacterJarStock("wood", LiquidKind.Yin, 1),
+                new CharacterJarStock("wood", LiquidKind.Yin, 1),
+            ]),
+        };
+        Assert.Throws<ArgumentException>(() => Instance(duplicate).Validate());
+
+        var valid = Instance(baseProfile with
+        {
+            ResourceWorld = new CharacterResourceProfile("wood", LiquidKind.Yin, 2,
+            [new CharacterJarStock("wood", LiquidKind.Yin, 2)]),
+        }).Validate();
+        Assert.NotNull(valid.Profile);
+    }
 }

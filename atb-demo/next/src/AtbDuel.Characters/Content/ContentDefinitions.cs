@@ -227,11 +227,8 @@ public sealed record WeaponDefinition(
     /// <summary>受影响阵营缺省推导为敌方，保证旧内容语义与旧回放不变。</summary>
     public PatternAffectedSide EffectiveAffected => Affected ?? PatternAffectedSide.Enemy;
 
-    /// <summary>是否以中心格为锚；新形式字段（宽度/友伤/空格施法）隐式启用中心格锚定。</summary>
-    public bool EffectiveCenterAnchored => CenterAnchored
-        || PatternWidth > 1
-        || EffectiveAffected == PatternAffectedSide.Both
-        || !RequiresOccupant;
+    /// <summary>是否以中心格为锚：仅由内容显式声明，与宽度/受影响阵营/占位要求正交。</summary>
+    public bool EffectiveCenterAnchored => CenterAnchored;
 
     /// <summary>每段连击倍率 μ（基点，10000 = 1.00）；null 表示所有倍率均为 1.00。</summary>
     public IReadOnlyList<int> SegmentMultipliers => SegmentMultipliersBasisPoints is { Count: > 0 }
@@ -312,11 +309,8 @@ public sealed record SkillPowerTierDefinition(
     public PatternAffectedSide EffectiveAffected => Affected
         ?? (TargetSide == SkillTargetSide.Enemy ? PatternAffectedSide.Enemy : PatternAffectedSide.Ally);
 
-    /// <summary>是否以中心格为锚；新形式字段（宽度/友伤/空格施法）隐式启用中心格锚定。</summary>
-    public bool EffectiveCenterAnchored => CenterAnchored
-        || PatternWidth > 1
-        || EffectiveAffected == PatternAffectedSide.Both
-        || !RequiresOccupant;
+    /// <summary>是否以中心格为锚：仅由内容显式声明，与宽度/受影响阵营/占位要求正交。</summary>
+    public bool EffectiveCenterAnchored => CenterAnchored;
 
     /// <summary>
     /// 当前等级的规范效果列表。新内容应填写 <see cref="Effects"/>；旧版

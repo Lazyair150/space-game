@@ -646,3 +646,16 @@
 
 - 不改变速度倍率、行动目标、就绪判定或同 Tick 决胜规则，只修正中间算术的数值宽度。
 - 测试代码已添加，但当前环境无 .NET SDK，未实际运行 build/test；未等待 CI。
+
+## 分支收口：编译修复、迁移器接线、写契约与前端组装修复（2026-12-29）
+
+- 分支 `atb/code-review-hardening` 上前一阶段留下了未完成的半成品：15 个编译错误、Authority 20 / Characters 3 / Contracts 1 / Kernel 16 / Scale 9 / Host 30 个失败用例，以及未提交的 HostWriteResponse / 档案锁 / 编译快照改动。
+- 编译修复：测试引用了已删除的 `WeaponAttackPattern` 与旧的 `ShapeCatalog` 构造；补充可空标注、xUnit 断言重载与 CancellationToken；修正 `DamageSettlementTests` 护甲抗性类型；保留 `PreparationCompileSnapshot.Seats` 数组副本以满足快照隔离测试。
+- 定义比较：`PreparationSession` 在创建时冻结内容（集合成员被重新克隆），record 自动相等按引用比较集合，导致 Host 的原始定义被误判为 `Unknown weapon/armor definition`。改为字段与集合内容的结构比较（武器/防具及已注册防具定义）。
+- 档案迁移：`PlayerCollectionMigrator` 与 `Schema3ArchiveMigration` 已存在但 `Store.Load` 仍在执行旧的内联迁移（不含 schema 3）。Store 实现 `IPlayerCollectionMigrationTarget` 并将 `Load` 委托给迁移器，删除重复旧迁移实现；schema 3/6/9/10 迁移测试通过。
+- Host 写契约与错误映射：测试助手统一识别并解包 `HostWriteResponse`；`HostApiEndpoints` 全部改用 `HostApiErrorMapper`（400 请求 / 409 冲突 / 500 并记录日志），修复 `HostConflictException` 未映射为 409 的缺口；`AppendStep` 缺少步骤时交由 Authority 判定为 `MalformedStep`；修正防具删除错误文案断言。
+- 前端组装：`app.js` 补充缺失的 `createPreparationCommands` / `createBattleComposer` 导入与 `LOCK_SLOT_LABELS`；为 `domain` 注入 `$`；恢复时间线筛选后的 `renderEvents` 调用；集合写命令改为携带 revision 并按 HostWriteResponse 解包/提示拒绝；`preparation-commands.js` 技能卷轴写命令处理拒绝与最新投影；`preparation.js` 将 17 个纯辅助函数提升为模块导出；`battle.js` 返回对象移除未定义的 composer 方法；`host-api.js` 在 `requestJson` 错误中包含服务端 error 正文并新增 `writeRejectText`。
+- 内容与数值测试对齐：`BrokeArmor = OverflowFixed > 0`、旧 Detail 字符串、`maxHp` / `hp`、tick target 校验后的夹具合法化、Random 技能允许重复目标、内容 Demo 版本 2.12.1、等级表测试保留其余等级映射、Contracts 公共表面快照补齐新字段。
+- CI：前端检查改为对全部 `app.js` / `js/core` / `js/features` / `tests/browser/*.mjs` 做 `node --check`，并运行全部 `tests/browser/*.test.mjs`。
+- 验证：`dotnet build AtbDuel.Next.slnx -c Debug` 0 errors；10 个测试项目共 1211 项全部通过；Node 模块测试 38 项通过；两套浏览器 E2E（战斗 / 准备）通过；ContentTool validate 2.12.0 / version 2.12.1。
+- 遗留结构问题（未在本次改动）：`app.js` 仍保留单体 UI 实现，与新拆出的 `character-collection.js`、`preparation-editor.js`、`application-shell.js`、`session-*.js`、`battle-commands.js` 存在重复；目前组装根仅接入 `preparation-commands` 与 `battle-composer`，后续应完成组装根切换并删除重复实现。`LocalDuelService` 未显式释放共享的 Store 档案锁（依赖进程退出回收；Reset 候选与活动服务共享同一 Store，不能简单释放）。

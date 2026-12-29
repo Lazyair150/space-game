@@ -530,7 +530,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
       for (const source of effective.installedSkillSources ?? []) {
         const skill = source.skill;
         const tiers = (skill.definition.powerTiers ?? []).map(tier =>
-          `Lv.${tier.level} ≥${tier.minimumTotalJars} JAR · ${tier.effect} ${tier.value} · ${patternAffectedLabel(tier.affected) ?? tier.targetSide} · ${tier.maxTargets}目标 · 射程${tier.range} · 形式宽度${tier.patternWidth ?? 1}${(tier.centerAnchored === true || tier.patternWidth > 1) ? " · 中心格锚定" : ""}${tier.requiresOccupant === false ? " · 可施放空格" : ""}${tier.blocker === "FirstEligible" ? " · 射线首个阻拦" : ""}`).join("；");
+          `Lv.${tier.level} ≥${tier.minimumTotalJars} JAR · ${tier.effect} ${tier.value} · ${patternAffectedLabel(tier.affected) ?? tier.targetSide} · ${tier.maxTargets}目标 · 射程${tier.range} · 形式宽度${tier.patternWidth ?? 1}${tier.centerAnchored === true ? " · 中心格锚定" : ""}${tier.requiresOccupant === false ? " · 可施放空格" : ""}${tier.blocker === "FirstUnit" ? " · 首个占位单位阻拦" : ""}`).join("；");
         const orders = (skill.orders ?? []).map(order =>
           `${order.id}：${order.totalJars} JAR · 已启用 ${order.enabled ? "是" : "否"} · 触发 Lv.${order.resolvedLevel}`).join("；") || "尚无订单";
         sourceDetails.appendChild(el("div", "loadout-detail",

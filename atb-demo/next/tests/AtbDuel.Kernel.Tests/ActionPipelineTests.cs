@@ -111,7 +111,7 @@ public sealed class ActionPipelineTests
             => ctx.ApplyHeal(actor, actor, _amount);
     }
 
-    private sealed class MixedSettlementAction(int damage, int healing) : IActionDefinition
+    private sealed class MixedSettlementAction(int damage, int healing, bool healSource = false) : IActionDefinition
     {
         public string ActionId => "test.mixed-settlement";
         public ActionLockSlot LockSlot => ActionLockSlot.Prep;
@@ -134,7 +134,7 @@ public sealed class ActionPipelineTests
                 new SkillEffectSpec(CombatChannel.Strike, damage),
                 new SkillEffectSpec(null, -healing),
             ]);
-            ctx.ApplyDamagePacket(actor, target, packet);
+            ctx.ApplyDamagePacket(actor, target, packet, healSource ? actor : null);
         }
     }
     
@@ -673,6 +673,32 @@ public sealed class ActionPipelineTests
     }
 
     [Fact]
+    public void Mixed_packet_can_explicitly_heal_a_distinct_source_like_lifesteal()
+    {
+        var registry = ActionRegistry.Default.With(
+            new MixedSettlementAction(damage: 4, healing: 3, healSource: true));
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 20, hp: 10),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20, hp: 15),
+        ],
+            actions: registry);
+        var plan = Plan(new PlanStep("test.mixed-settlement", Id(2)));
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(11, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(13, match.State.Battle.Find(Id(1))!.Hp);
+
+        var effects = match.Events.Select(entry => entry.Event)
+            .Where(kernelEvent => kernelEvent is DamageDealt or Healed)
+            .ToArray();
+        Assert.Collection(
+            effects,
+            damage => Assert.Equal(Id(2), Assert.IsType<DamageDealt>(damage).Target),
+            heal => Assert.Equal(Id(1), Assert.IsType<Healed>(heal).Target));
+    }
+
+    [Fact]
     public void Lethal_damage_in_mixed_packet_prevents_following_healing_and_emits_death_after_damage()
     {
         var registry = ActionRegistry.Default.With(new MixedSettlementAction(damage: 10, healing: 5));
@@ -892,7 +918,6 @@ public sealed class ActionPipelineTests
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 2, 1, currentWeapon: frontLineWeapon),
-            UnitSeed.Battle(4, KernelSide.Player0, 3, 50, maxHp: 20),
             UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
             UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
         ]);
@@ -908,7 +933,6 @@ public sealed class ActionPipelineTests
         Assert.True(match.SubmitPlan(front).Accepted);
         Assert.Equal(15, match.State.Battle.Find(Id(2))!.Hp);
         Assert.Equal(20, match.State.Battle.Find(Id(3))!.Hp);
-        Assert.Equal(20, match.State.Battle.Find(Id(4))!.Hp);
     }
 
     [Fact]

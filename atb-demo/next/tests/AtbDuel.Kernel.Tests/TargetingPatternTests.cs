@@ -77,7 +77,8 @@ public sealed class TargetingPatternTests
         ]);
 
         var plan = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P0-3"));
-        Assert.True(match.PreviewPlan(plan).Accepted);
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
         Assert.True(match.SubmitPlan(plan).Accepted);
 
         Assert.Equal(17, match.State.Battle.Find(Id(1))!.Hp);
@@ -111,7 +112,7 @@ public sealed class TargetingPatternTests
     [Fact]
     public void First_eligible_blocker_stops_ray_at_first_living_affected_unit()
     {
-        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstEligible);
+        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
@@ -132,7 +133,7 @@ public sealed class TargetingPatternTests
     [Fact]
     public void Dead_occupant_does_not_block_first_eligible_ray()
     {
-        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstEligible);
+        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
@@ -174,7 +175,7 @@ public sealed class TargetingPatternTests
     public void Explicit_center_anchored_width_one_pattern_requires_anchor_and_stops_at_first_enemy_ray()
     {
         // 大剑射线：Width=1 且显式 Center 锚定，方向由中心格派生，首个敌人截断。
-        var pattern = new TargetingPattern(3, 1, AffectedSide.Enemy, Blocker: BlockerRule.FirstEligible,
+        var pattern = new TargetingPattern(3, 1, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit,
             Anchor: PatternAnchorMode.Center);
         var (match, _) = StartPending(
         [
@@ -242,5 +243,110 @@ public sealed class TargetingPatternTests
         Assert.True(match.SubmitPlan(plan).Accepted);
         Assert.Equal(17, match.State.Battle.Find(Id(1))!.Hp);
         Assert.Equal(17, match.State.Battle.Find(Id(2))!.Hp);
+    }
+
+    [Fact]
+    public void First_unit_blocking_is_independent_of_affected_side_and_freezes()
+    {
+        var pattern = new TargetingPattern(
+            4, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit, Anchor: PatternAnchorMode.Center);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 2, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
+            UnitSeed.Battle(2, KernelSide.Player0, 3, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(4, KernelSide.Player1, 5, 50, maxHp: 20),
+        ]);
+
+        // cell 3 的友军是首个占位单位，即使 Affected=Enemy 也截断射线，后排敌人不可达。
+        var blockedByAlly = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P1-1"));
+        Assert.Equal(ActionRejectCode.NoLegalTarget, match.PreviewPlan(blockedByAlly).Reject!.Code);
+
+        match.State.Facts.SetTruth(
+            StateFactKind.Frozen,
+            StateSubjects.Unit(Id(2)),
+            true,
+            "test",
+            "frozen-ally",
+            match.State.Battle.WorldTick,
+            StateFactVisibility.Public);
+        Assert.Equal(ActionRejectCode.NoLegalTarget, match.PreviewPlan(blockedByAlly).Reject!.Code);
+    }
+
+    [Fact]
+    public void Frozen_enemy_blocks_ray_without_receiving_damage()
+    {
+        var pattern = new TargetingPattern(
+            3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit, Anchor: PatternAnchorMode.Center);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
+        ]);
+
+        match.State.Facts.SetTruth(
+            StateFactKind.Frozen,
+            StateSubjects.Unit(Id(2)),
+            true,
+            "test",
+            "frozen-front",
+            match.State.Battle.WorldTick,
+            StateFactVisibility.Public);
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P1-2"));
+        Assert.Equal(ActionRejectCode.NoLegalTarget, match.PreviewPlan(plan).Reject!.Code);
+        Assert.False(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(20, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(20, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
+    [Fact]
+    public void Step_and_trace_never_cross_disconnected_adjacent_cells()
+    {
+        var positions = new[]
+        {
+            new BattlefieldPosition("A", KernelSide.Player0, 1, 10, ["B"]),
+            new BattlefieldPosition("B", KernelSide.Player0, 2, 11, ["A"]),
+            new BattlefieldPosition("C", KernelSide.Player1, 1, 12, ["D"]),
+            new BattlefieldPosition("D", KernelSide.Player1, 2, 13, ["C"]),
+        };
+        var layout = new BattlefieldLayout("disconnected-midline", positions,
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["B", "A"],
+                [KernelSide.Player1] = ["C", "D"],
+            });
+
+        // Cell 11 与 12 编号连续，但未声明邻接：不得跨越。
+        Assert.Null(layout.Step("B", 1, 1));
+        Assert.Empty(layout.Ray("B", 1));
+        Assert.Empty(layout.TraceLine("B", "C", 10));
+    }
+
+    [Fact]
+    public void Branching_battlefield_topology_is_rejected()
+    {
+        var positions = new[]
+        {
+            new BattlefieldPosition("A", KernelSide.Player0, 1, 1, ["B", "C"]),
+            new BattlefieldPosition("B", KernelSide.Player0, 2, 2, ["A"]),
+            new BattlefieldPosition("C", KernelSide.Player1, 1, 3, ["A"]),
+        };
+        Assert.Throws<ArgumentException>(() => new BattlefieldLayout("branch", positions,
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["B", "A"],
+                [KernelSide.Player1] = ["C"],
+            }));
+    }
+
+    [Fact]
+    public void Center_anchor_mode_is_explicit_and_not_derived_from_width_or_affected()
+    {
+        Assert.False(new TargetingPattern(2, 3, AffectedSide.Both, RequiresOccupant: false).IsCenterAnchored);
+        Assert.False(new TargetingPattern(2, 1, AffectedSide.Ally).IsCenterAnchored);
+        Assert.True(new TargetingPattern(2, 1, AffectedSide.Enemy,
+            Anchor: PatternAnchorMode.Center).IsCenterAnchored);
     }
 }

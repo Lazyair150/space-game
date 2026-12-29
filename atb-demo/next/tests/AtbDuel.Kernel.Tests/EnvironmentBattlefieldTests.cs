@@ -214,8 +214,8 @@ public sealed class EnvironmentBattlefieldTests
             [
                 new BattlefieldPosition("P1-2", KernelSide.Player1, 2, 5, ["P1-1", "P1-3"]),
                 new BattlefieldPosition("P0-1", KernelSide.Player0, 1, 1, ["P0-2"]),
-                new BattlefieldPosition("P1-1", KernelSide.Player1, 1, 4, ["P1-2"]),
-                new BattlefieldPosition("P0-3", KernelSide.Player0, 3, 3, ["P0-2"]),
+                new BattlefieldPosition("P1-1", KernelSide.Player1, 1, 4, ["P1-2", "P0-3"]),
+                new BattlefieldPosition("P0-3", KernelSide.Player0, 3, 3, ["P0-2", "P1-1"]),
                 new BattlefieldPosition("P0-2", KernelSide.Player0, 2, 2, ["P0-1", "P0-3"]),
                 new BattlefieldPosition("P1-3", KernelSide.Player1, 3, 6, ["P1-2"]),
             ],

@@ -36,9 +36,9 @@ export function describePatternSemantics(item) {
   const width = Math.max(1, Number(item.patternWidth ?? 1));
   const affected = patternAffectedLabel(item.affected) ?? AFFECTED_LABELS.Enemy;
   const parts = [`形式宽度 ${width}`, `作用 ${affected}`];
-  if (item.centerAnchored === true || width > 1) parts.push("中心格锚定");
+  if (item.centerAnchored === true) parts.push("中心格锚定");
   if (item.requiresOccupant === false) parts.push("可施放空格");
-  parts.push(item.blocker === "FirstEligible" ? "射线首个阻拦"
+  parts.push(item.blocker === "FirstUnit" ? "首个占位单位阻拦"
     : item.canSelectTargetsBehindUnits === false ? "前排遮挡后排" : "允许越过前排");
   return parts.join(" · ");
 }

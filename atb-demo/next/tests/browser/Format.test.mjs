@@ -37,7 +37,7 @@ test("pattern semantics describe range-independent pattern fields", () => {
   assert.equal(patternAffectedLabel("Enemy"), "敌方");
   assert.equal(patternAffectedLabel(null), null);
   const meteor = {
-    patternWidth: 2, affected: "Both", requiresOccupant: false,
+    patternWidth: 2, affected: "Both", requiresOccupant: false, centerAnchored: true,
     blocker: "None", canSelectTargetsBehindUnits: true,
   };
   const text = describePatternSemantics(meteor);
@@ -46,12 +46,13 @@ test("pattern semantics describe range-independent pattern fields", () => {
   assert.match(text, /中心格锚定/);
   assert.match(text, /可施放空格/);
   assert.match(text, /允许越过前排/);
+  assert.doesNotMatch(describePatternSemantics({ ...meteor, centerAnchored: false }), /中心格锚定/);
   assert.match(describeWeaponSemantics({ ...meteor, attackKind: "Physical", hitCount: 1 }), /形式宽度 2/);
   assert.match(describeSkillTier({ ...meteor, effect: "Damage", hitCount: 1 }), /作用 敌友双方/);
-  assert.match(describePatternSemantics({ patternWidth: 1, affected: "Enemy", blocker: "FirstEligible" }), /射线首个阻拦/);
+  assert.match(describePatternSemantics({ patternWidth: 1, affected: "Enemy", blocker: "FirstUnit" }), /首个占位单位阻拦/);
   assert.match(describePatternSemantics({
-    patternWidth: 1, affected: "Enemy", centerAnchored: true, blocker: "FirstEligible",
-  }), /作用 敌方 · 中心格锚定 · 射线首个阻拦/);
+    patternWidth: 1, affected: "Enemy", centerAnchored: true, blocker: "FirstUnit",
+  }), /作用 敌方 · 中心格锚定 · 首个占位单位阻拦/);
   assert.match(describeSkillTier({
     effect: "Heal", patternWidth: 3, affected: "Ally", centerAnchored: true, requiresOccupant: true,
   }), /固定治疗.*形式宽度 3 · 作用 己方 · 中心格锚定/);

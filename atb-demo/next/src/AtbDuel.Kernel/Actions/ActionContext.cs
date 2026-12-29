@@ -258,7 +258,14 @@ internal sealed class ActionContext
     /// Settle a concrete attacker-composed packet against a fresh target defense snapshot,
     /// then submit the result to the mutable match state.
     /// </summary>
-    public void ApplyDamagePacket(UnitState source, UnitState target, DamagePacket packet)
+    /// <summary>
+    /// Settle a concrete attacker-composed packet against a fresh target defense snapshot,
+    /// then submit the result to mutable match state. Healing target is an explicit caller
+    /// decision (defaulting to the damage target for legacy content); lifesteal passes source
+    /// instead, so healing is never inferred solely from the damage target.
+    /// </summary>
+    public void ApplyDamagePacket(
+        UnitState source, UnitState target, DamagePacket packet, UnitState? healingTarget = null)
     {
         if (IsDead(target.Id))
         {
@@ -272,15 +279,18 @@ internal sealed class ActionContext
         var result = Settlement.Resolve(packet, defense);
         ArgumentNullException.ThrowIfNull(result);
         result.ValidateAgainst(packet, defense);
-        CommitDamageSettlement(source, target, result);
+        CommitDamageSettlement(source, target, result, healingTarget);
     }
 
     /// <summary>
     /// Apply a pure settlement result to target state: armor pools first, overflow to true HP,
-    /// then optional direct healing. Preview mutates the clone and records effects; resolution
-    /// emits the existing DamageDealt/Healed facts with a deterministic settlement detail string.
+    /// mark death (if HP reaches zero), then optional healing to the explicitly chosen target.
+    /// Death is terminal: a lethal damage packet prevents the healing portion from reviving
+    /// that target. Preview mutates the clone and records effects; resolution emits the existing
+    /// DamageDealt/Healed facts with a deterministic settlement detail string.
     /// </summary>
-    private void CommitDamageSettlement(UnitState source, UnitState target, DamageSettlementResult result)
+    private void CommitDamageSettlement(
+        UnitState source, UnitState target, DamageSettlementResult result, UnitState? healingTarget)
     {
         ArgumentNullException.ThrowIfNull(result);
         var physicalSpent = result.PhysicalArmorSpentRounded;
@@ -342,7 +352,7 @@ internal sealed class ActionContext
 
         if (result.Healing > 0)
         {
-            ApplyHeal(source, target, result.Healing);
+            ApplyHeal(source, healingTarget ?? target, result.Healing);
         }
     }
 
@@ -431,7 +441,7 @@ internal static class ActionTargeting
         if (ctx.DistanceBetween(actor.Id, target.Id) > range)
             return false;
 
-        return canSelectTargetsBehindUnits || !HasEligibleTargetBetween(ctx, actor, target, side, range);
+        return canSelectTargetsBehindUnits || !HasBlockingUnitBetween(ctx, actor, target);
     }
 
     public static List<UnitState> LegalTargets(
@@ -442,15 +452,20 @@ internal static class ActionTargeting
             .OrderBy(u => u.Id)
             .ToList();
 
-    private static bool HasEligibleTargetBetween(
-        ActionContext ctx, UnitState actor, UnitState target, TargetSide side, int range)
+    /// <summary>
+    /// 沿已声明邻接的一维射线查找首个活着的占位单位。阻挡与 TargetSide / AffectedSide 正交：
+    /// 友军、敌军与冻结单位都可阻挡，尸体不挡刀，施法者自身不阻挡自己。
+    /// </summary>
+    private static bool HasBlockingUnitBetween(
+        ActionContext ctx, UnitState actor, UnitState target)
     {
         var origin = ctx.Battle.PositionFor(actor.Id);
         var destination = ctx.Battle.PositionFor(target.Id);
         if (origin is null || destination is null)
             return true;
 
-        foreach (var position in ctx.Battle.Battlefield.TraceLine(origin.Id, destination.Id, range))
+        foreach (var position in ctx.Battle.Battlefield.TraceLine(
+                     origin.Id, destination.Id, ctx.DistanceBetween(actor.Id, target.Id)))
         {
             if (string.Equals(position.Id, destination.Id, StringComparison.Ordinal))
                 break;
@@ -458,14 +473,7 @@ internal static class ActionTargeting
             var occupantId = ctx.FindPosition(position.Id)?.OccupantUnitId;
             if (occupantId is not UnitId blockerId || blockerId == actor.Id || ctx.IsDead(blockerId))
                 continue;
-            var blocker = ctx.Find(blockerId);
-            if (blocker is null || ctx.IsFrozen(blockerId))
-                continue;
-
-            var sameTargetSide = side == TargetSide.Enemy
-                ? blocker.Side != actor.Side
-                : blocker.Side == actor.Side;
-            if (sameTargetSide)
+            if (ctx.Find(blockerId) is not null)
                 return true;
         }
 
@@ -526,7 +534,7 @@ internal static class ActionTargeting
         {
             return ActionRejectCode.TargetOutOfRange;
         }
-        if (!canSelectTargetsBehindUnits && HasEligibleTargetBetween(ctx, actor, target, side, range))
+        if (!canSelectTargetsBehindUnits && HasBlockingUnitBetween(ctx, actor, target))
         {
             return ActionRejectCode.TargetNotAllowed;
         }

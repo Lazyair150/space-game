@@ -135,7 +135,7 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
             weapon.PatternWidth,
             weapon.EffectiveAffected.ToString(),
             weapon.RequiresOccupant,
-            weapon.CanSelectTargetsBehindUnits ? "None" : "FirstEligible",
+            weapon.CanSelectTargetsBehindUnits ? "None" : "FirstUnit",
             weapon.EffectiveCenterAnchored)).ToArray(),
         content.Document.Skills.Select(skill => new HostCatalogSkillDto(
             skill.Id,
@@ -167,7 +167,7 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
                     tier.PatternWidth,
                     tier.EffectiveAffected.ToString(),
                     tier.RequiresOccupant,
-                    tier.CanSelectTargetsBehindUnits ? "None" : "FirstEligible",
+                    tier.CanSelectTargetsBehindUnits ? "None" : "FirstUnit",
                     tier.EffectiveCenterAnchored))
                 .ToArray(),
             skill.ExclusiveRoleIds)).ToArray(),

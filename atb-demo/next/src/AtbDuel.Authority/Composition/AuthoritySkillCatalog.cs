@@ -30,13 +30,9 @@ internal static class AuthoritySkillCatalog
                 _ => throw new ArgumentOutOfRangeException(nameof(affected), affected, "Unknown affected side."),
             },
             allowSelf,
-            canSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstEligible,
+            canSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstUnit,
             requiresOccupant,
-            centerAnchored || width > 1
-                || affected == PatternAffectedSide.Both
-                || !requiresOccupant
-                ? PatternAnchorMode.Center
-                : PatternAnchorMode.Free);
+            centerAnchored ? PatternAnchorMode.Center : PatternAnchorMode.Free);
 
     internal static ProjectedPatternAffectedSide ToProjectedAffected(AffectedSide affected) => affected switch
     {
@@ -49,7 +45,7 @@ internal static class AuthoritySkillCatalog
     internal static ProjectedBlockerRule ToProjectedBlocker(BlockerRule blocker) => blocker switch
     {
         BlockerRule.None => ProjectedBlockerRule.None,
-        BlockerRule.FirstEligible => ProjectedBlockerRule.FirstEligible,
+        BlockerRule.FirstUnit => ProjectedBlockerRule.FirstUnit,
         _ => throw new ArgumentOutOfRangeException(nameof(blocker), blocker, "Unknown blocker rule."),
     };
 
@@ -379,7 +375,7 @@ internal static class AuthoritySkillCatalog
                 _ => throw new ArgumentOutOfRangeException(nameof(tier)),
             }),
             RequiresOccupant = tier.RequiresOccupant,
-            Blocker = ToProjectedBlocker(tier.CanSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstEligible),
+            Blocker = ToProjectedBlocker(tier.CanSelectTargetsBehindUnits ? BlockerRule.None : BlockerRule.FirstUnit),
             CenterAnchored = tier.EffectiveCenterAnchored,
             AttributeGrade = tier.AttributeGrade?.ToString(),
         };

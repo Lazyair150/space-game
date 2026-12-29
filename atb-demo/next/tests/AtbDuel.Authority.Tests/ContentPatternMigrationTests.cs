@@ -61,7 +61,7 @@ public sealed class ContentPatternMigrationTests
         Assert.Equal(1, rayProjection.PatternWidth);
         Assert.Equal(ProjectedPatternAffectedSide.Enemy, rayProjection.Affected);
         Assert.True(rayProjection.CenterAnchored);
-        Assert.Equal(ProjectedBlockerRule.FirstEligible, rayProjection.Blocker);
+        Assert.Equal(ProjectedBlockerRule.FirstUnit, rayProjection.Blocker);
 
         var healProjection = AuthoritySkillCatalog.ToProjectedOrderSkill(heal, heal.PowerTiers![0]);
         Assert.Equal(3, healProjection.PatternWidth);

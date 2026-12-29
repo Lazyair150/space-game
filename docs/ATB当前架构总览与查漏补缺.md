@@ -333,3 +333,46 @@ AdoptSessionFrom 现在先对已验证候选执行 ResumePersistence，成功后
 - 7/7 武器类别配置默认段数和段倍率；16/22 武器继承类别默认，其他保留显式覆盖。
 - 8 个技能定义（24 个等级实例）使用两段或三段倍率；Group 技能仍为单段。Random 的 MaxTargets 与 HitCount 分别表示每段目标槽数和攻击段数。
 - 这些数据是用于对局演示与后续调参的临时模型，不是最终平衡结论。测试代码已补充，但因环境无 .NET SDK 未实际运行。
+
+
+## 19. 战斗语义与架构边界裁定（2026-12-29，代码审查修复落地）
+
+依据源码静态审查清单，先统一玩法语义与底层契约，再同步代码、内容、UI 与验证。以下均为已确认并落入实现的规则，不再由调用方隐式推断。
+
+### 19.1 阻挡者与目标阵营正交（P0）
+
+- `AffectedSide` 只决定谁承受效果；`BlockerRule` 只决定射线是否沿途截断，二者独立。
+- `BlockerRule.None` 允许越过前排；`BlockerRule.FirstUnit` 沿已声明邻接射线遇到**首个活着的占位单位**即截断，不论其阵营、不论是否冻结。
+- 尸体（`Dead`）不挡刀，延续 `die` 占位不挡刀、回合末统一清理的裁定；施法者自身格不阻挡自己的射线。
+- 冻结单位仍阻挡射线，但不可作为目标承受效果；首个阻挡者若不可受影响，其后目标也不可达。
+- `ActionTargeting.HasBlockingUnitBetween` 与 `TargetingResolver.ResolveOccupants` 共用同一语义；投影/内容/前端把 `FirstEligible` 更名为 `FirstUnit`，文案为「首个占位单位阻拦」。
+
+### 19.2 一维线性战场拓扑（P1）
+
+- 当前版本明确只支持一维线性战场：构造 `BattlefieldLayout` 时校验每格在同一方向上至多一个邻接节点，分叉/环形拓扑被拒绝。
+- `Step`、`Ray`、`TraceLine` 只走已声明邻接表，不再因 Cell 编号连续就跨越未连通的拓扑边。
+- `BattlefieldLayout.Linear` 默认在两侧中线声明连接边，使跨侧移动、中线射线与邻接拓扑一致。
+- 未来支持分叉、环形或多方向战场时，必须引入显式方向/路径/射线策略，不能继续扩展 Cell 差值逻辑。
+
+### 19.3 锚点模式显式化（P1）
+
+- `PatternAnchorMode` 仅由内容字段 `centerAnchored` 决定；`IsCenterAnchored` / `EffectiveCenterAnchored` 不再从 `Width > 1`、`Affected == Both`、`!RequiresOccupant` 隐式推导。
+- 内容包 `base.v2.json` 中需要中心格锚定的武器与技能等级已显式声明 `centerAnchored: true`；准备界面、战斗界面与模式语义文案同步按显式字段渲染。
+
+### 19.4 伤害、治疗与结构化结果
+
+- 统一属性系数规则（武器与技能共用 `DamagePacketComposer.ComposeAttack`）：`D = B + A × C / 10000`，系数是攻击力贡献而非面板缩放；面板为 0 时属性不产生伤害。当前仅支持 Physical/Magic 二选一，不支持混合属性。
+- 多通道结算：相同通道先合并计算一次抗性舍入，再按最大余数法分配回原始组件；护甲按内容作者声明的面板组件顺序依次消耗，事件与回放保留原始面板顺序。
+- 混合包提交顺序：先伤害、再死亡标记、最后治疗；死亡是终态，致死伤害阻止同一包的治疗复活。`ApplyDamagePacket` 的 `healingTarget` 由调用方显式传入（默认伤害目标），吸血等场景可指向攻击者，不再仅凭伤害目标推导治疗对象。
+- `DamageDealt` 的 `Outcomes` 是精确数值协议；`Detail` 仅为兼容摘要，Web 事件日志优先使用 `formatDamageOutcomes(event.damageOutcomes)`，仅在结构化数据缺席时回退。
+
+### 19.5 个体验证、事务与前端验证
+
+- `CharacterInstance.Validate` 负责结构完整性与战斗计算安全包络（HP/攻/防/抗性上限、资源域库存结构与容量）；`CharacterInstanceProfile.Validate` 负责模板引用、类别目录与 JAR 形状目录等上下文规则，两层不互相替代。
+- `TransferResourcesTo` 明确为允许部分提交的宏事件（ADR-0029）：`NotEligible` 状态不变；`Completed` 发布双方转移事件并刷新读数；`Faulted` 保留已完成子步骤、不发布完成事件、双方以 `resource-transfer-faulted` 进入不可恢复冻结终态。
+- 预览与正式分叉共用 `CreateForkCore` 重建逻辑，差异仅在是否复用事务备用实例；随机预览仅表达候选集合，不消耗随机数、不预测实际命中与后续状态。
+- Windows 启动器与 CI 不再以入口 `app.js` 字符串匹配证明功能存在：改为核对 HTML 入口、组合根导入链、服务端实际提供的模块，以及浏览器 E2E 的真实 DOM 与交互。
+
+### 19.6 回归验证
+
+- Debug 与 Release 构建 0 警告 0 错误；10 个 .NET 测试项目全通过；Node 模块测试 42/42；两套浏览器 E2E 全通过；`ContentTool validate content/base.v2.json` 通过（contentVersion=2.12.0，version=2.13.0）；`verify-host.ps1` 运行期身份与模块导入链校验通过。

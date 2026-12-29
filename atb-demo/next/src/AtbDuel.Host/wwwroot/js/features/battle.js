@@ -338,7 +338,7 @@ function renderBoard() {
         if (stepPreview.reject) {
           detail = `<div class="muted small">预计拒绝：${htmlEscape(stepPreview.reject.code)}</div>`;
         } else if ((stepPreview.effects ?? []).length) {
-          detail = `<div class="muted small">预计：${htmlEscape(stepPreview.effects.map(previewEffectDescription).join("；"))}</div>`;
+          detail = `<div class="muted small">预计（确定结果与随机候选集合分开表达）：${htmlEscape(stepPreview.effects.map(previewEffectDescription).join("；"))}</div>`;
         }
         lines.push(`<div class="preview-line">第 ${stepPreview.stepIndex + 1} 步 [${htmlEscape(lock)}] ${htmlEscape(describeComposerStep(step))}${detail}</div>`);
       }
@@ -506,11 +506,11 @@ function renderBoard() {
           && (composer.combat.targetPositionId ?? null) === anchorId;
         const effectWord = skill?.effect === "Heal" ? "治疗" : "伤害";
         const patternParts = skill ? [
-          (skill.centerAnchored === true || skill.patternWidth > 1) ? "中心格锚定" : null,
+          skill.centerAnchored === true ? "中心格锚定" : null,
           skill.patternWidth > 1 ? `形式宽度 ${skill.patternWidth}` : null,
           skill.affected === "Both" ? "友伤" : null,
           skill.requiresOccupant === false ? "可施放空格" : null,
-          skill.blocker === "FirstEligible" ? "射线首个阻拦" : null,
+          skill.blocker === "FirstUnit" ? "首个占位单位阻拦" : null,
         ].filter(Boolean) : [];
         const patternInfo = patternParts.length ? ` · ${patternParts.join(" · ")}` : "";
         const skillLabel = skill ? `${skill.name}（${effectWord} ${skill.value} · 射程 ${skill.range}${patternInfo}）` : "主动技能";

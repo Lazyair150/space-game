@@ -194,6 +194,10 @@ internal static class DamagePacketComposer
             return DamagePacket.Empty;
         }
 
+        // 统一属性系数规则（武器与技能共用本入口）：D = B + A * C / 10000，
+        // 其中 B 为面板总值，A 为 AttackKind 选定的单一属性，C 为属性系数（基点）。
+        // 系数是攻击力贡献，不是整个面板的缩放；面板为 0 时属性不产生伤害。
+        // 当前仅支持 Physical/Magic 二选一，混合属性不在本版本语义内。
         var totalFixed = checked(
             checked((long)baseDamage * Scale)
             + checked((long)profile.AttributeCoefficientBasisPoints * stat));
@@ -488,9 +492,9 @@ internal static class DamageSettlement
         long magicSpent = 0;
         long hpLoss = 0;
 
-        // Channel-level resistance rounding is precomputed above, but armor is still
-        // consumed in the packet's original component order. Components that share a layer
-        // therefore compete for the same remaining pool in a deterministic, authored order.
+        // 多通道结算规则：相同通道先合并计算一次抗性舍入，再按最大余数法把舍入结果
+        // 分配回原始组件；护甲仍按内容作者声明的面板组件顺序依次消耗，事件与回放
+        // 保留原始面板顺序。同层通道共享护甲池，逐通道归属依赖顺序，但总溢出不变。
         for (var componentIndex = 0; componentIndex < packet.Components.Count; componentIndex++)
         {
             var component = packet.Components[componentIndex];

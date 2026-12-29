@@ -65,6 +65,8 @@ internal sealed class BattlefieldLayout
         foreach (var position in copied)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
+            var forwardNeighbors = 0;
+            var backwardNeighbors = 0;
             foreach (var adjacentId in position.AdjacentPositionIds)
             {
                 if (string.IsNullOrWhiteSpace(adjacentId) || !seen.Add(adjacentId))
@@ -75,7 +77,17 @@ internal sealed class BattlefieldLayout
                     throw new ArgumentException($"Position '{position.Id}' references unknown adjacent position '{adjacentId}'.", nameof(positions));
                 if (!neighbor.AdjacentPositionIds.Contains(position.Id, StringComparer.Ordinal))
                     throw new ArgumentException($"Adjacency between '{position.Id}' and '{adjacentId}' must be symmetric.", nameof(positions));
+                var cellDelta = Math.Sign(neighbor.Cell - position.Cell);
+                if (cellDelta > 0) forwardNeighbors++;
+                else if (cellDelta < 0) backwardNeighbors++;
             }
+
+            // 当前版本明确只支持一维线性战场：每个格位在同一方向上至多一个邻接后继。
+            // 分叉、环形与多方向拓扑必须引入显式方向/路径/射线策略，不能靠 Cell 差值近似。
+            if (forwardNeighbors > 1 || backwardNeighbors > 1)
+                throw new ArgumentException(
+                    $"Battlefield '{id}' position '{position.Id}' branches in one direction; only one-dimensional linear topology is supported.",
+                    nameof(positions));
         }
 
         _home = new Dictionary<KernelSide, IReadOnlyList<BattlefieldPosition>>();
@@ -176,9 +188,8 @@ internal sealed class BattlefieldLayout
     }
 
     /// <summary>
-    /// 沿一维线序步进：优先取坐标相邻格（连续 Cell 编号，与用户的相对偏移轴一致），
-    /// 坐标不连续时退化为按已声明邻接的线序方向步进；无后继时返回 null。
-    /// 目标选取的线序由此统一给出，射程仍由 <see cref="Distance"/> 裁决。
+    /// 沿已声明邻接的一维线序步进：只走当前格位邻接表中同方向的节点，绝不因 Cell 编号
+    /// 连续就跨过未连接的拓扑边。方向由 Cell 坐标差决定，射程仍由 <see cref="Distance"/> 裁决。
     /// </summary>
     public BattlefieldPosition? Step(string fromPositionId, int direction, int steps)
     {
@@ -188,19 +199,12 @@ internal sealed class BattlefieldLayout
         for (var taken = 0; taken < steps; taken++)
         {
             BattlefieldPosition? next = null;
-            if (_byCell.TryGetValue(current.Cell + direction, out var byCoordinate))
+            foreach (var adjacentId in current.AdjacentPositionIds)
             {
-                next = byCoordinate;
-            }
-            else
-            {
-                foreach (var adjacentId in current.AdjacentPositionIds)
-                {
-                    var neighbor = _byId[adjacentId];
-                    if (Math.Sign(neighbor.Cell - current.Cell) != direction) continue;
-                    if (next is null || Math.Abs(neighbor.Cell - current.Cell) < Math.Abs(next.Cell - current.Cell))
-                        next = neighbor;
-                }
+                var neighbor = _byId[adjacentId];
+                if (Math.Sign(neighbor.Cell - current.Cell) != direction) continue;
+                if (next is null || Math.Abs(neighbor.Cell - current.Cell) < Math.Abs(next.Cell - current.Cell))
+                    next = neighbor;
             }
             if (next is null) return null;
             current = next;
@@ -224,9 +228,8 @@ internal sealed class BattlefieldLayout
     }
 
     /// <summary>
-    /// Returns the ordered sequence of battlefield positions on the cell-coordinate line from
-    /// just beyond the origin through the selected destination. Cell ids are the line coordinate;
-    /// the distance operator still enforces the caller's range.
+    /// 沿已声明邻接的一维线序返回从起点之后到目标格（含）的格位链；距离算子裁决射程。
+    /// 目标若不在邻接链上则返回空，避免跨越未连通的 Cell 编号。
     /// </summary>
     public IReadOnlyList<BattlefieldPosition> TraceLine(
         string fromPositionId,
@@ -244,14 +247,17 @@ internal sealed class BattlefieldLayout
         if (direction == 0 || _distances[(from.Id, toward.Id)] > maxDistance)
             return [];
 
-        return Positions
-            .Where(position =>
-                direction > 0
-                    ? position.Cell > from.Cell && position.Cell <= toward.Cell
-                    : position.Cell < from.Cell && position.Cell >= toward.Cell)
-            .Where(position => _distances[(from.Id, position.Id)] <= maxDistance)
-            .OrderBy(position => direction * position.Cell)
-            .ToArray();
+        var result = new List<BattlefieldPosition>();
+        foreach (var position in Ray(from.Id, direction))
+        {
+            if (direction > 0 ? position.Cell > toward.Cell : position.Cell < toward.Cell)
+                break;
+            if (_distances[(from.Id, position.Id)] <= maxDistance)
+                result.Add(position);
+            if (string.Equals(position.Id, toward.Id, StringComparison.Ordinal))
+                return result;
+        }
+        return [];
     }
 
     public static BattlefieldLayout Linear(int positionsPerSide, string? id = null)
@@ -267,6 +273,11 @@ internal sealed class BattlefieldLayout
                 var adjacent = new List<string>(2);
                 if (slot > 1) adjacent.Add(StablePositionId(side, slot - 1));
                 if (slot < positionsPerSide) adjacent.Add(StablePositionId(side, slot + 1));
+                // 默认一维战场必须与中线相连，跨侧移动与中线射线才与声明的邻接拓扑一致。
+                if (side == KernelSide.Player0 && slot == positionsPerSide)
+                    adjacent.Add(StablePositionId(KernelSide.Player1, 1));
+                if (side == KernelSide.Player1 && slot == 1)
+                    adjacent.Add(StablePositionId(KernelSide.Player0, positionsPerSide));
                 positions.Add(new BattlefieldPosition(
                     StablePositionId(side, slot),
                     side,

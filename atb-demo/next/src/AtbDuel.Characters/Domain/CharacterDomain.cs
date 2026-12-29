@@ -66,9 +66,11 @@ public sealed class CharacterDomain : IDisposable
 
     /// <summary>
     /// 执行从当前资源域（X）向 <paramref name="target"/>（Y）转移资源的宏事件。
-    /// 不具备转移条件并不视为错误：prep.swap 仍然合法，只是不执行附带的资源转移事件。
-    /// 已启动的事件若发生故障，则保留此前已完成的变更，
-    /// 并冻结两个资源域（ADR-0029）。
+    /// 业务契约（ADR-0029）：这是一个由多个子步骤组成、允许部分提交的宏事件，而非原子交换。
+    /// - NotEligible：转移条件不成立，双方状态不变；prep.swap 仍然合法，只是没有附带资源转移。
+    /// - Completed：全部子步骤完成，发布两侧 ResourceTransferredDomainEvent 并刷新订单读数。
+    /// - Faulted：已完成的子步骤保留，未完成部分不再执行；不发布完成事件，
+    ///   双方资源域以 "resource-transfer-faulted" 冻结进入不可恢复终态，阻止继续使用不确定状态。
     /// </summary>
     public ResourceTransferAttempt TransferResourcesTo(CharacterDomain target, int? causeEventId = null)
     {
