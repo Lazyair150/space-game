@@ -21,7 +21,7 @@ internal static class LocalDuelReplayUseCases
         Action<LocalDuelService, HostTranscriptOperation, int> replayOperation,
         Func<LocalDuelService, string?> getReplayDigest,
         Action<LocalDuelService> adoptSession,
-        Action<IReadOnlyList<HostTranscriptOperation>> replaceTranscript,
+        Action<List<HostTranscriptOperation>> replaceTranscript,
         Action<LocalDuelService> endReplay,
         Func<LocalDuelService, HostStateDto> snapshotCandidate)
     {
@@ -47,14 +47,18 @@ internal static class LocalDuelReplayUseCases
         if (transcript.Operations is null)
             throw new ArgumentException("Transcript operations are required.");
 
+        // Snapshot caller-owned input and stage the replacement list before touching
+        // the live service. This prevents concurrent caller mutation and keeps the
+        // post-adoption transcript swap allocation-free.
+        var operations = transcript.Operations.ToList();
         using var replay = createReplay(transcript);
         beginReplay(replay);
         try
         {
-            restoreStartingCollection(replay, transcript.Operations);
-            for (var index = 0; index < transcript.Operations.Count; index++)
+            restoreStartingCollection(replay, operations);
+            for (var index = 0; index < operations.Count; index++)
             {
-                var operation = transcript.Operations[index]
+                var operation = operations[index]
                     ?? throw new ArgumentException($"Transcript operation {index} is null.");
                 replayOperation(replay, operation, index);
             }
@@ -68,7 +72,7 @@ internal static class LocalDuelReplayUseCases
             // failure must not occur after the live session and archive have been adopted.
             var candidateState = snapshotCandidate(replay);
             adoptSession(replay);
-            replaceTranscript(transcript.Operations);
+            replaceTranscript(operations);
             return candidateState;
         }
         finally
