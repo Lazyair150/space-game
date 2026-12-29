@@ -113,6 +113,7 @@
 - [x] `atb-demo/verify.bat` 默认只构建和测试 `next/AtbDuel.Next.slnx`，不再构建冻结原型。
 - [x] `atb-demo/run.bat` 已标记为历史原型入口，并明确提示当前版本使用 `play.bat`。
 - [x] `atb-demo/README.md` 已说明当前启动/验证入口和冻结区域。
+- [x] `atb-demo/next/README.md` 已补充 Next 工程入口、项目职责、构建命令和 xUnit v3 测试执行方式。
 - [ ] 继续核对历史 ContentTool、根目录旧内容包及旧工具入口，确认哪些只需保留作对照、哪些可移动到归档区；不得改动旧原型运行时代码。
 
 ## 4. P2：兼容代码与 Web 语义收敛
