@@ -14,9 +14,11 @@ internal static class LocalDuelCharacterUseCases
         HostCharacterCreateRequest request,
         PreparationSession? preparation,
         PlayerCharacterCollectionStore collection,
+        HostTranscript transcript,
         Func<PlayerSide> activeSeat,
         Func<HostStateDto> snapshot)
     {
+        ArgumentNullException.ThrowIfNull(transcript);
         if (preparation is null || preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
             throw new InvalidOperationException("Characters can only be added to the active player's collection during preparation.");
         if (request.Revision is not { } revision || revision != preparation.Revision)
@@ -39,6 +41,7 @@ internal static class LocalDuelCharacterUseCases
         }
 
         // Skill instances belong to the seat inventory; creating a character never duplicates them.
+        transcript.RecordCharacterCreate(owner, created);
         return new HostWriteResponse(true, null, snapshot());
     }
 
