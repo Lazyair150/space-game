@@ -114,6 +114,22 @@ public sealed class TranscriptReplayerTests
             () => null!);
         Assert.True(updated.Accepted);
 
+        var selection = new PreparationSlotSelection(roleId, 0, null, null, CharacterInstanceId: characterId);
+        var setSlot = preparation.SetSlot(PlayerSide.Player0, preparation.Revision, 0, selection);
+        Assert.True(setSlot.Accepted, setSlot.Reject.ToString());
+        var normalizedSelection = preparation.GetSelection(PlayerSide.Player0, 0);
+        liveCollection.SaveLoadout(PlayerSide.Player0, normalizedSelection);
+        transcript.RecordPrep(
+            HostPreparationOperation.SetSlot,
+            new HostPreparationRequest
+            {
+                Operation = HostPreparationOperation.SetSlot,
+                Revision = preparation.Revision,
+                SlotIndex = 0,
+                Selection = selection,
+            },
+            normalizedSelection);
+
         var target = new StubReplayTarget
         {
             ContentRuntime = content,
