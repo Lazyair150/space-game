@@ -23,7 +23,7 @@ internal static class LocalDuelReplayUseCases
         Action<LocalDuelService> adoptSession,
         Action<IReadOnlyList<HostTranscriptOperation>> replaceTranscript,
         Action<LocalDuelService> endReplay,
-        Func<HostStateDto> snapshot)
+        Func<LocalDuelService, HostStateDto> snapshotCandidate)
     {
         if (fixtureMode)
             throw new InvalidOperationException("Transcript import is not available in fixture mode.");
@@ -64,9 +64,12 @@ internal static class LocalDuelReplayUseCases
             if (!string.Equals(digest, transcript.Digest, StringComparison.Ordinal))
                 throw new InvalidOperationException("Transcript digest mismatch: reconstructed battle differs from the recording.");
 
+            // Materialize the response while the candidate is still isolated. A projection
+            // failure must not occur after the live session and archive have been adopted.
+            var candidateState = snapshotCandidate(replay);
             adoptSession(replay);
             replaceTranscript(transcript.Operations);
-            return snapshot();
+            return candidateState;
         }
         finally
         {
