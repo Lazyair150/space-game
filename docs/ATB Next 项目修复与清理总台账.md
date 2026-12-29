@@ -105,7 +105,8 @@
 - [x] 治疗目标由调用方显式指定；普通治疗、友方治疗和吸血式治疗有独立目标测试。
 - [x] 伤害先提交、死亡事件随后发出；致死包中的后续治疗不能复活目标。
 - [x] 同通道抗性先合并舍入再分配回组件；不同通道按原始组件顺序消耗共享护甲池，结构化 Outcomes 保留顺序。
-- [ ] 战斗事件时间线已优先显示结构化 Outcomes，Detail 仅作缺失 Outcomes 时的兼容展示；统计与回放消费者仍需端到端核对。
+- [x] Authority 投影复制结构化 DamageOutcomes；战斗事件时间线优先显示 Outcomes，Detail 仅在 Outcomes 缺失时作为兼容展示。
+- [ ] 统计与回放 UI 的所有消费者仍需端到端核对，确认不把 Detail 当作结构化数据输入。
 - [x] 固定点 UI 显示改为完整 4 位小数，保留 1/10000 精度；新增浏览器格式测试已随 CI #1575（43 项 Node browser tests）通过；Host.Tests 89 项、Kernel.Tests 206 项、Scale.Tests 10 项均 0 Error / 0 Failed。CI：https://github.com/Lazyair150/space-game/actions/runs/52555377761
 
 ### 3.5 角色与装备个体关系
