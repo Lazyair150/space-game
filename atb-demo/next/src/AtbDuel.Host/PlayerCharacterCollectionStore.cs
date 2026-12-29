@@ -110,24 +110,35 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
             }
         }
 
-        if (_path is not null && File.Exists(_path))
+        try
         {
-            try
+            if (_path is not null && File.Exists(_path))
             {
-                Load();
+                try
+                {
+                    Load();
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // 不覆盖无法读取的档案：保留原文件不变，
+                    // 仅为当前会话创建内存初始库存。
+                    PreserveArchive("archive.unreadable");
+                    SeedStarterCharacters();
+                }
             }
-            catch (System.Text.Json.JsonException)
+            else
             {
-                // 不覆盖无法读取的档案：保留原文件不变，
-                // 仅为当前会话创建内存初始库存。
-                PreserveArchive("archive.unreadable");
                 SeedStarterCharacters();
+                Save();
             }
         }
-        else
+        catch
         {
-            SeedStarterCharacters();
-            Save();
+            // A constructor that fails after acquiring the cross-process archive lock
+            // will never reach Dispose. Release the handle here so later Host instances
+            // are not forced into read-only recovery mode until process termination.
+            Interlocked.Exchange(ref _archiveLock, null)?.Dispose();
+            throw;
         }
     }
 
