@@ -47,6 +47,32 @@ public sealed class HostWriteFaultInjectionTests
     }
 
     [Fact]
+    public void Store_constructor_failure_releases_the_archive_lock()
+    {
+        var contentPack = HostContentRuntime.Load(AppContext.BaseDirectory).Document;
+        var path = Path.Combine(Path.GetTempPath(), "atb-constructor-fault-" + Guid.NewGuid().ToString("N") + ".json");
+        var lockPath = CharacterCollectionArchiveLock.LockPathFor(path);
+        try
+        {
+            Assert.Throws<IOException>(() => new PlayerCharacterCollectionStore(
+                contentPack,
+                persistent: true,
+                archivePath: path,
+                archiveWriter: (_, _) => throw new IOException("Injected initial archive write failure.")));
+
+            // The failed constructor cannot be disposed by its caller. The constructor's
+            // catch path must therefore release the OS handle before this acquisition.
+            using var recoveredLock = new FileStream(
+                lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(lockPath)) File.Delete(lockPath);
+        }
+    }
+
+    [Fact]
     public void Every_inventory_write_rolls_back_authority_store_revision_and_transcript_on_archive_failure()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory).Document;
