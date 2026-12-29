@@ -149,6 +149,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Check local Next-only verification entry point
+        shell: pwsh
+        run: |
+          & "$PWD\\atb-demo\\verify.bat" --help
+          if ($LASTEXITCODE -ne 0) { throw "verify.bat --help failed." }
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
