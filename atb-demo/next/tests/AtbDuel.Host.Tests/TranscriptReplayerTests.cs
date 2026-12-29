@@ -71,6 +71,20 @@ public sealed class TranscriptReplayerTests
         Assert.Equal(operation.CharacterRoleId, replayed.RoleId);
         Assert.Equal(operation.CharacterName, replayed.Name);
         Assert.Equal(operation.CharacterProfile, replayed.Profile);
+
+        // Concept replacement uses the separate preparation-rebuild path, not the battle
+        // transcript dispatcher above. It must replay the creation before any later SetSlot.
+        var rebuildTarget = new StubReplayTarget
+        {
+            ContentRuntime = content,
+            Collection = liveCollection,
+            Preparation = preparation,
+        };
+        var rebuilt = LocalDuelTranscriptReplayer.RebuildPreparation(
+            rebuildTarget,
+            HostConceptCatalog.Default,
+            transcript.Operations);
+        Assert.True(rebuilt.Revision > 1);
     }
 
     [Fact]
