@@ -96,7 +96,19 @@ public sealed class CharacterDomain : IDisposable
                 .Zones.SelectMany(zone => zone.Jars).Select(jar => jar.Id).ToHashSet(StringComparer.Ordinal);
         }
 
-        var outcome = transfer.ExecuteResourceTransfer(target._backend);
+        ResourceTransferAttempt outcome;
+        try
+        {
+            outcome = transfer.ExecuteResourceTransfer(target._backend);
+        }
+        catch (Exception)
+        {
+            // The backend macro is explicitly allowed to partially commit. An exception is
+            // therefore indistinguishable from a faulted partial transfer at this boundary:
+            // freeze both domains and publish the same structured recovery record rather
+            // than allowing either side to continue from an uncertain resource state.
+            outcome = ResourceTransferAttempt.Faulted;
+        }
         if (outcome == ResourceTransferAttempt.Completed && beforeSourceJars is not null
             && beforeTargetJars is not null
             && _backend is ICharacterDomainDetailSource sourceSnapshot
