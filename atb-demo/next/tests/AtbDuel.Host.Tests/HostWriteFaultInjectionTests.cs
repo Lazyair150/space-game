@@ -86,6 +86,36 @@ public sealed class HostWriteFaultInjectionTests
     }
 
     [Fact]
+    public void Disposed_store_rejects_writes_and_releases_archive_lock()
+    {
+        var contentPack = HostContentRuntime.Load(AppContext.BaseDirectory).Document;
+        var path = Path.Combine(Path.GetTempPath(), "atb-disposed-store-" + Guid.NewGuid().ToString("N") + ".json");
+        var lockPath = CharacterCollectionArchiveLock.LockPathFor(path);
+        var store = new PlayerCharacterCollectionStore(contentPack, persistent: true, archivePath: path);
+        try
+        {
+            Assert.True(store.ArchiveLockHeld);
+            store.Dispose();
+            store.Dispose();
+
+            Assert.False(store.ArchiveLockHeld);
+            Assert.Throws<ObjectDisposedException>(() =>
+                store.Create(PlayerSide.Player0, contentPack.Roles[0].Id, null));
+            Assert.Throws<ObjectDisposedException>(store.SavePendingChanges);
+
+            // A second owner can acquire the lock immediately after disposal.
+            using var replacementLock = new FileStream(
+                lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            store.Dispose();
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(lockPath)) File.Delete(lockPath);
+        }
+    }
+
+    [Fact]
     public void Every_inventory_write_rolls_back_authority_store_revision_and_transcript_on_archive_failure()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory).Document;
