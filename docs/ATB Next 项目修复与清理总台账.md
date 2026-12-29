@@ -71,7 +71,7 @@
 
 ### 3.2 跨层写事务
 
-- [ ] BeginBattle 的订单能力注册与开战合并为 Kernel 原子命令：整批校验后暂存注册；若阶段图拒绝 BeginBattle，则同时撤销待执行能力和 ReplayLog 命令，避免被拒绝的开战污染后续重试。已覆盖“第二项 Unit 不存在”和“无 BeginBattle 转换”两种回归场景，等待 CI 验证。
+- [x] BeginBattle 的订单能力注册与开战合并为 Kernel 原子命令：整批校验后暂存注册；若阶段图拒绝 BeginBattle，则同时撤销待执行能力和 ReplayLog 命令，避免被拒绝的开战污染后续重试。覆盖“第二项 Unit 不存在”和“无 BeginBattle 转换”两种回归场景；CI `52555278854` 全绿（Kernel.Tests 206 项、Authority.Tests 160 项、Host.Tests 89 项、Characters.Tests 135 项、ResourceWorld.Tests 623 项、Scale.Tests 10 项及其余套件全部 0 Error / 0 Failed；Debug/Release Build、浏览器 E2E、Windows Launcher Smoke 均通过）。
 
 - [x] 资源域跨域转移后端异常保护：若转移适配器在部分提交后抛出异常，CharacterDomain 将其归一为 Faulted，冻结双方并保留结构化故障事件；模拟“源侧版本变化 + 目标侧 JAR 到达后抛错”的回归测试已通过 CI `52553544628`（Characters.Tests 135 项，0 Error / 0 Failed；完整 ATB Next CI 与 Windows Launcher Smoke 均通过）。
 
@@ -100,7 +100,7 @@
 - [x] 伤害先提交、死亡事件随后发出；致死包中的后续治疗不能复活目标。
 - [x] 同通道抗性先合并舍入再分配回组件；不同通道按原始组件顺序消耗共享护甲池，结构化 Outcomes 保留顺序。
 - [ ] 战斗事件时间线已优先显示结构化 Outcomes，Detail 仅作缺失 Outcomes 时的兼容展示；统计与回放消费者仍需端到端核对。
-- [x] 固定点 UI 显示改为完整 4 位小数，保留 1/10000 精度；新增浏览器格式测试，等待最新 CI 验证。
+- [x] 固定点 UI 显示改为完整 4 位小数，保留 1/10000 精度；新增浏览器格式测试已随 CI `52555278854` 的 Host browser script checks / Node tests 通过。
 
 ### 3.5 角色与装备个体关系
 
