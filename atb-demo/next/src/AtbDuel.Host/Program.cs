@@ -131,11 +131,11 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
             weapon.SegmentMultipliers.ToArray(),
             weapon.HitCountInheritedFromCategory,
             weapon.SegmentMultipliersInheritedFromCategory,
-            weapon.CanSelectTargetsBehindUnits,
+            weapon.EffectiveBlocker == PatternBlockerRule.None,
             weapon.PatternWidth,
             weapon.EffectiveAffected.ToString(),
             weapon.RequiresOccupant,
-            weapon.CanSelectTargetsBehindUnits ? "None" : "FirstUnit",
+            weapon.EffectiveBlocker.ToString(),
             weapon.EffectiveCenterAnchored)).ToArray(),
         content.Document.Skills.Select(skill => new HostCatalogSkillDto(
             skill.Id,
@@ -163,11 +163,11 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
                     tier.HitCount,
                     tier.SegmentMultipliersBasisPoints?.ToArray()
                         ?? Enumerable.Repeat(10000, tier.HitCount).ToArray(),
-                    tier.CanSelectTargetsBehindUnits,
+                    tier.EffectiveBlocker == PatternBlockerRule.None,
                     tier.PatternWidth,
                     tier.EffectiveAffected.ToString(),
                     tier.RequiresOccupant,
-                    tier.CanSelectTargetsBehindUnits ? "None" : "FirstUnit",
+                    tier.EffectiveBlocker.ToString(),
                     tier.EffectiveCenterAnchored))
                 .ToArray(),
             skill.ExclusiveRoleIds)).ToArray(),

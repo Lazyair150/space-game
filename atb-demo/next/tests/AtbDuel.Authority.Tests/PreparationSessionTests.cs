@@ -225,9 +225,9 @@ public sealed class PreparationSessionTests
         var roleB = pack.Roles[1];
         var weaponA = pack.Weapons.First(w => roleA.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
         var weaponB = pack.Weapons.First(w => roleB.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
-        var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-a");
+        var inventory = session.GetSkillInventory(PlayerSide.Player0);
         Assert.Equal(pack.Skills.Count, inventory.Instances.Count);
-        Assert.Equal(inventory.Instances.Select(item => item.Id), session.GetSkillInventory(PlayerSide.Player0, "char-b").Instances.Select(item => item.Id));
+        Assert.Equal(inventory.Instances.Select(item => item.Id), session.GetSkillInventory(PlayerSide.Player0).Instances.Select(item => item.Id));
 
         var characterSkillA = inventory.Instances.First(skill => skill.Kind == SkillKind.Character);
         var weaponSkillA = inventory.Instances.First(skill => skill.Kind == SkillKind.Weapon);
@@ -278,7 +278,7 @@ public sealed class PreparationSessionTests
     {
         var pack = Pack.Value;
         var session = AuthorityFixtures.CreatePreparation(pack, 23UL);
-        var skill = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.DefinitionId == "sk_axe");
+        var skill = session.GetSkillInventory(PlayerSide.Player0).Instances.First(s => s.DefinitionId == "sk_axe");
         var definition = pack.Skills.Single(s => s.Id == "sk_axe");
         var thresholds = definition.PowerTiers!.OrderBy(t => t.Level).ToArray();
         Assert.Equal(3, thresholds.Length);
@@ -313,7 +313,7 @@ public sealed class PreparationSessionTests
         Assert.Equal(PreparationRejectCode.InvalidLoadout, invalidLiquid.Reject);
 
         // Configuring one skill never wipes another skill's configured orders.
-        var other = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.DefinitionId != "sk_axe");
+        var other = session.GetSkillInventory(PlayerSide.Player0).Instances.First(s => s.DefinitionId != "sk_axe");
         var otherFloor = (int)pack.Skills.Single(item => item.Id == other.DefinitionId).PowerTiers!.Min(tier => tier.MinimumTotalJars);
         Assert.True(session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, other.Id.Value,
             [new SkillOrderInstance("o-other", [new OrderRequirement(Wood, LiquidKind.Yin, otherFloor)])]).Accepted);
@@ -331,7 +331,7 @@ public sealed class PreparationSessionTests
     public void Changing_order_requirement_liquid_to_an_unused_combination_is_accepted_and_duplicates_have_a_specific_reject()
     {
         var session = AuthorityFixtures.CreatePreparation(Pack.Value, 31UL);
-        var skill = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.DefinitionId == "sk_bow");
+        var skill = session.GetSkillInventory(PlayerSide.Player0).Instances.First(s => s.DefinitionId == "sk_bow");
         var requirements = new[]
         {
             new OrderRequirement(Wood, LiquidKind.Yin, 1),
@@ -376,7 +376,7 @@ public sealed class PreparationSessionTests
     {
         var session = AuthorityFixtures.CreatePreparation(Pack.Value, 29UL);
         var owner = new CharacterInstanceId("char-1");
-        var library = session.GetSkillInventory(PlayerSide.Player0, owner.Value);
+        var library = session.GetSkillInventory(PlayerSide.Player0);
         var original = library.Instances.First(item => item.Kind == SkillKind.Character);
         var definition = Pack.Value.Skills.Single(item => item.Id == original.DefinitionId);
         var copy = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
@@ -656,7 +656,7 @@ public sealed class PreparationSessionTests
     public void Skill_instance_identity_cannot_be_registered_to_characters_on_different_seats()
     {
         var session = AuthorityFixtures.CreatePreparation(Pack.Value, 44UL);
-        var source = session.GetSkillInventory(PlayerSide.Player0, "char-global-source");
+        var source = session.GetSkillInventory(PlayerSide.Player0);
         var scroll = source.Instances.First();
 
         Assert.Throws<InvalidOperationException>(() =>
@@ -676,8 +676,8 @@ public sealed class PreparationSessionTests
         const string targetCharacterId = "char-scroll-target";
 
         var session = AuthorityFixtures.CreatePreparation(pack, 43UL);
-        var sourceLibrary = session.GetSkillInventory(PlayerSide.Player0, sourceCharacterId);
-        _ = session.GetSkillInventory(PlayerSide.Player0, targetCharacterId);
+        var sourceLibrary = session.GetSkillInventory(PlayerSide.Player0);
+        _ = session.GetSkillInventory(PlayerSide.Player0);
         var scroll = sourceLibrary.Instances.First(item =>
             item.Kind == SkillKind.Character
             && pack.Skills.Single(definition => definition.Id == item.DefinitionId).PowerTiers!
@@ -732,7 +732,7 @@ public sealed class PreparationSessionTests
 
         // Both character contexts resolve the same seat-owned inventory. Ownership never moves
         // when the installation host changes; only the composition relation is reassigned.
-        var stillOwned = session.GetSkillInventory(PlayerSide.Player0, targetCharacterId);
+        var stillOwned = session.GetSkillInventory(PlayerSide.Player0);
         var retainedScroll = Assert.Single(stillOwned.Instances, item => item.Id == scroll.Id);
         var retainedOrder = Assert.Single(retainedScroll.Orders);
         Assert.Equal(order.Id, retainedOrder.Id);
@@ -862,7 +862,7 @@ public sealed class PreparationSessionTests
     {
         var pack = Pack.Value;
         var session = AuthorityFixtures.CreatePreparation(pack, 31UL);
-        var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-1");
+        var inventory = session.GetSkillInventory(PlayerSide.Player0);
         var characterSkill = inventory.Instances.First(s => s.Kind == SkillKind.Character);
         var definition = pack.Skills.Single(skill => skill.Id == characterSkill.DefinitionId);
         var secondScroll = CharacterSkillLibrary.CreateAdditionalInstance(definition, inventory);
@@ -1151,8 +1151,8 @@ public sealed class PreparationSessionTests
         Assert.Equal(PreparationRejectCode.NotCurrentSeat, session.SetSlot(PlayerSide.Player1, 0, 0, valid).Reject);
         Assert.Equal(PreparationRejectCode.InvalidSlot, session.SetSlot(PlayerSide.Player0, 0, 9, valid).Reject);
 
-        var skill = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.Kind == SkillKind.Character);
-        var wrongKindSkill = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.Kind == SkillKind.Weapon);
+        var skill = session.GetSkillInventory(PlayerSide.Player0).Instances.First(s => s.Kind == SkillKind.Character);
+        var wrongKindSkill = session.GetSkillInventory(PlayerSide.Player0).Instances.First(s => s.Kind == SkillKind.Weapon);
         Assert.Equal(
             PreparationRejectCode.SkillKindMismatch,
             session.SetSlot(PlayerSide.Player0, 0, 0, valid with { CharacterSkillInstanceIds = [wrongKindSkill.Id.Value] }).Reject);

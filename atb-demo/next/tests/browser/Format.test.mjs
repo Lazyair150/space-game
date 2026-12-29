@@ -8,7 +8,7 @@ import {
   capacityLabel,
   htmlEscape,
 } from "../../src/AtbDuel.Host/wwwroot/js/core/format.js";
-import { describePatternSemantics, describeSkillTier, describeWeaponSemantics, patternAffectedLabel } from "../../src/AtbDuel.Host/wwwroot/js/core/combat-semantics.js";
+import { describePatternSemantics, describePatternSummary, describeSkillTier, describeWeaponSemantics, patternAffectedLabel } from "../../src/AtbDuel.Host/wwwroot/js/core/combat-semantics.js";
 
 test("shared formatters preserve established labels", () => {
   assert.equal(sideName("Player0"), "玩家一");
@@ -56,4 +56,9 @@ test("pattern semantics describe range-independent pattern fields", () => {
   assert.match(describeSkillTier({
     effect: "Heal", patternWidth: 3, affected: "Ally", centerAnchored: true, requiresOccupant: true,
   }), /固定治疗.*形式宽度 3 · 作用 己方 · 中心格锚定/);
+  assert.equal(describePatternSummary({
+    centerAnchored: true, patternWidth: 2, affected: "Both", requiresOccupant: false, blocker: "FirstUnit",
+  }), "中心格锚定 · 形式宽度 2 · 友伤 · 可施放空格 · 首个占位单位阻拦");
+  assert.equal(describePatternSummary({ patternWidth: 1, blocker: "None" }), "允许越过前排");
+  assert.equal(describePatternSummary(null), "");
 });

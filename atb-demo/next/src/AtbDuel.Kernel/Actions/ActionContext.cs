@@ -256,10 +256,6 @@ internal sealed class ActionContext
 
     /// <summary>
     /// Settle a concrete attacker-composed packet against a fresh target defense snapshot,
-    /// then submit the result to the mutable match state.
-    /// </summary>
-    /// <summary>
-    /// Settle a concrete attacker-composed packet against a fresh target defense snapshot,
     /// then submit the result to mutable match state. Healing target is an explicit caller
     /// decision (defaulting to the damage target for legacy content); lifesteal passes source
     /// instead, so healing is never inferred solely from the damage target.

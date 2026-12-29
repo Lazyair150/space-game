@@ -5,6 +5,7 @@ import { $, el, button, setNotice } from "/js/core/dom.js";
 import { sideName, orderStageLabel, liquidLabel, producerOutputLabel, capacityLabel, htmlEscape } from "/js/core/format.js";
 import { API, requestJson, fetchReadOnlyReplay } from "/js/core/host-api.js";
 import { getState, setState } from "/js/core/app-store.js";
+import { describePatternSummary } from "/js/core/combat-semantics.js";
 import {
   prepShapeId, prepShapeValue, prepShapeName, prepLiquidName, prepCategoryText,
   prepRequirementText, prepChannelName, prepSkillLevelsText,
@@ -168,6 +169,7 @@ const battleFeature = createBattleFeature({
   describeComposer: battleComposer.describeComposer,
   describeComposerStep: battleComposer.describeComposerStep,
   describeComposerError,
+  describePatternSummary,
 });
 const {
   renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel,

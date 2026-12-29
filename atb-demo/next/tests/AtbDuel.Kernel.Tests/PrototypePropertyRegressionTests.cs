@@ -11,27 +11,10 @@ public sealed class PrototypePropertyRegressionTests
 {
     private sealed record PlayoutSummary(int Steps, KernelOutcome Outcome, string Digest);
 
-    private static string FindRepositoryRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "content", "base", "pack.json")) &&
-                File.Exists(Path.Combine(dir.FullName, "tests", "AtbDuel.Tests", "Golden", "base-duel.trace.txt")))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException("Cannot locate atb-demo repository root from " + AppContext.BaseDirectory);
-    }
-
     [Fact]
     public void Random_playouts_from_prototype_setup_maintain_invariants_and_terminate()
     {
-        var fixture = PrototypeGoldenHarness.LoadStartingBattle(FindRepositoryRoot());
+        var fixture = PrototypeGoldenHarness.LoadStartingBattle(PrototypeArchiveLocator.FindPrototypeRoot());
 
         for (ulong seed = 1; seed <= 12; seed++)
         {
@@ -44,7 +27,7 @@ public sealed class PrototypePropertyRegressionTests
     [Fact]
     public void Random_playouts_are_deterministic_and_replayable()
     {
-        var fixture = PrototypeGoldenHarness.LoadStartingBattle(FindRepositoryRoot());
+        var fixture = PrototypeGoldenHarness.LoadStartingBattle(PrototypeArchiveLocator.FindPrototypeRoot());
 
         foreach (ulong seed in new ulong[] { 1, 5, 9 })
         {

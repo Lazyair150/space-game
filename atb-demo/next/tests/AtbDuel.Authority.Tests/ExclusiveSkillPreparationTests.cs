@@ -19,7 +19,7 @@ public sealed class ExclusiveSkillPreparationTests
         var weapon = FirstWeaponFor(pack, role);
 
         var session = AuthorityFixtures.CreatePreparation(pack, 991UL);
-        var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-1");
+        var inventory = session.GetSkillInventory(PlayerSide.Player0);
         var ownSkillId = inventory.Instances.Single(instance => instance.DefinitionId == ownSkill.Id).Id.Value;
         var otherSkillId = inventory.Instances.Single(instance => instance.DefinitionId == otherSkill.Id).Id.Value;
         var own = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, ownSkillId));
@@ -40,7 +40,7 @@ public sealed class ExclusiveSkillPreparationTests
         var weapon = FirstWeaponFor(pack, role);
 
         var session = AuthorityFixtures.CreatePreparation(pack, 992UL);
-        var generalInstanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
+        var generalInstanceId = session.GetSkillInventory(PlayerSide.Player0)
             .Instances.Single(instance => instance.DefinitionId == general.Id).Id.Value;
         var accepted = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, generalInstanceId));
         Assert.True(accepted.Accepted, accepted.Reject.ToString());
@@ -84,7 +84,7 @@ public sealed class ExclusiveSkillPreparationTests
         Assert.True(floor > 1);
 
         var session = AuthorityFixtures.CreatePreparation(pack, 993UL);
-        var instanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
+        var instanceId = session.GetSkillInventory(PlayerSide.Player0)
             .Instances.Single(instance => instance.DefinitionId == skill.Id).Id.Value;
         var lowEnabled = new SkillOrderInstance("order-1", [new OrderRequirement(role.World!.Shape, role.World!.Liquid, floor - 1)], Enabled: true);
         var configured = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, instanceId, [lowEnabled]);
@@ -108,7 +108,7 @@ public sealed class ExclusiveSkillPreparationTests
         var wrongLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
 
         var session = AuthorityFixtures.CreatePreparation(pack, 994UL);
-        var instanceId = session.GetSkillInventory(PlayerSide.Player0, "char-1")
+        var instanceId = session.GetSkillInventory(PlayerSide.Player0)
             .Instances.Single(instance => instance.DefinitionId == skill.Id).Id.Value;
         var foreignOrder = new SkillOrderInstance("order-2", [new OrderRequirement(role.World!.Shape, wrongLiquid, floor)]);
 

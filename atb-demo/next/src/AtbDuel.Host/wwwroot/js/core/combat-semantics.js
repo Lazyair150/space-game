@@ -43,6 +43,20 @@ export function describePatternSemantics(item) {
   return parts.join(" · ");
 }
 
+// Compact single-source presentation for battle option labels and preparation tier lists.
+// Both callers consume Host/Authority projections; neither recomputes gameplay semantics.
+export function describePatternSummary(item) {
+  if (!item) return "";
+  const parts = [];
+  if (item.centerAnchored === true) parts.push("中心格锚定");
+  if (Math.max(1, Number(item.patternWidth ?? 1)) > 1) parts.push(`形式宽度 ${item.patternWidth}`);
+  if (item.affected === "Both") parts.push("友伤");
+  if (item.requiresOccupant === false) parts.push("可施放空格");
+  parts.push(item.blocker === "FirstUnit" || item.canSelectTargetsBehindUnits === false
+    ? "首个占位单位阻拦" : "允许越过前排");
+  return parts.join(" · ");
+}
+
 export function describeWeaponSemantics(weapon) {
   if (!weapon) return "";
   const magic = weapon.attackKind === "Magic";

@@ -1,7 +1,7 @@
 // Battle feature: battlefield navigation, match header and board projection.
 // Live application state and cross-feature queries are injected at the composition boundary.
 export function createBattleFeature(dependencies) {
-  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, getLastSeed, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, isAwaitingHandoff, cancelAutoTick, htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels, conceptSlots, describeDamagePanel, lockSlotLabels, previewEffectDescription, unitLabelFor, findSkillOrderInstance, buildComposerSteps, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError } = dependencies;
+  const { $, getBattleActiveTab, getState, getMetaInfo, getApiVersion, getLastSeed, statusLabels, isPublicView, sideLabel, updatePublicViewControl, updateMetaDisplay, getBattleUi, isAwaitingHandoff, cancelAutoTick, htmlEscape, roleDisplayName, weaponName, el, sideName, orderStageLabel, eventLabels, conceptSlots, describeDamagePanel, lockSlotLabels, previewEffectDescription, unitLabelFor, findSkillOrderInstance, buildComposerSteps, baseContext, prepOptionContext, combatOptionContext, describeComposer, describeComposerStep, describeComposerError, describePatternSummary } = dependencies;
   const battleUi = getBattleUi();
 
 
@@ -505,14 +505,8 @@ function renderBoard() {
           && (composer.combat.targetUnitId ?? null) === targetId
           && (composer.combat.targetPositionId ?? null) === anchorId;
         const effectWord = skill?.effect === "Heal" ? "治疗" : "伤害";
-        const patternParts = skill ? [
-          skill.centerAnchored === true ? "中心格锚定" : null,
-          skill.patternWidth > 1 ? `形式宽度 ${skill.patternWidth}` : null,
-          skill.affected === "Both" ? "友伤" : null,
-          skill.requiresOccupant === false ? "可施放空格" : null,
-          skill.blocker === "FirstUnit" ? "首个占位单位阻拦" : null,
-        ].filter(Boolean) : [];
-        const patternInfo = patternParts.length ? ` · ${patternParts.join(" · ")}` : "";
+        const patternSummary = describePatternSummary(skill);
+        const patternInfo = patternSummary ? ` · ${patternSummary}` : "";
         const skillLabel = skill ? `${skill.name}（${effectWord} ${skill.value} · 射程 ${skill.range}${patternInfo}）` : "主动技能";
         const orderInfo = findSkillOrderInstance(combatCtx.view, candidate.skillInstanceId, candidate.skillOrderInstanceId);
         const planLabel = orderInfo?.order ? ` · 订单需求 ${orderInfo.order.totalJars} Jar · 触发 Lv.${orderInfo.order.resolvedLevel}` : "";

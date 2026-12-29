@@ -45,6 +45,8 @@ public static class SkillPowerTierRules
             if (tier.PatternWidth > ContentValidation.MaxHitCount) errors.Add(new("skill.powerTier.patternWidth.tooLarge", tierPath + ".patternWidth", "Power tier attack pattern width exceeds the supported bound."));
             if (tier.Affected is { } affected && !Enum.IsDefined(affected))
                 errors.Add(new("skill.powerTier.affected.invalid", tierPath + ".affected", "Power tier affected side is invalid."));
+            if (tier.Blocker is { } tierBlocker && !Enum.IsDefined(tierBlocker))
+                errors.Add(new("skill.powerTier.blocker.invalid", tierPath + ".blocker", "Power tier blocker rule is invalid."));
             var effectiveAffected = tier.EffectiveAffected;
             if (tier.Effect == SkillEffect.Damage
                 && (effectiveAffected == PatternAffectedSide.Ally || (tier.AllowSelf && effectiveAffected != PatternAffectedSide.Both)))

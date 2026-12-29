@@ -214,7 +214,7 @@ public sealed partial class PreparationSession
             .Concat(selection.ReserveWeaponSkillInstanceIds)
             .Select(id => id.Value)
             .ToArray();
-        var skillViews = BuildSkillInstanceViews(SkillLibraryFor(seatIndex))
+        var skillViews = BuildSkillInstanceViews(_skillInventories[seatIndex])
             .ToDictionary(skill => skill.InstanceId, StringComparer.Ordinal);
         var installedSkillSources = new List<PreparationInstalledSkillSourceView>();
         AddInstalledSkillSources("角色技能槽", selection.CharacterSkillInstanceIds);

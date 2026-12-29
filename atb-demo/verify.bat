@@ -3,17 +3,14 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-rem atb-demo quality gate:
-rem   1. prototype (frozen, M0-M5): Debug/Release build + tests
-rem   2. next solution: Debug/Release build + architecture/contracts/kernel/characters/integration/authority/scale/v3-compat/host tests + content tool smoke
+rem ATB Next quality gate (the only current ATB development entry).
+rem The frozen M0-M5 prototype is isolated under ..\archive\atb-prototype-m0-m5
+rem and verified separately with verify-legacy.bat.
 rem Usage:
-rem   verify.bat            run all checks
+rem   verify.bat            build and test ATB Next (Debug and Release)
 rem   verify.bat --no-pause do not wait on failure (CI/automation)
 rem Keep this file pure ASCII.
 
-set "PROTO_SOLUTION=AtbDuel.slnx"
-set "PROTO_TESTS_DEBUG=tests\AtbDuel.Tests\bin\Debug\net10.0\AtbDuel.Tests.dll"
-set "PROTO_TESTS_RELEASE=tests\AtbDuel.Tests\bin\Release\net10.0\AtbDuel.Tests.dll"
 set "NEXT_DIR=next"
 set "NEXT_SOLUTION=%NEXT_DIR%\AtbDuel.Next.slnx"
 set "NEXT_TESTS_DEBUG=%NEXT_DIR%\tests\AtbDuel.Architecture.Tests\bin\Debug\net10.0\AtbDuel.Architecture.Tests.dll"
@@ -58,26 +55,17 @@ if errorlevel 1 (
     goto fail
 )
 
-echo [verify] 1/4 prototype: build Debug and Release
-dotnet build "%PROTO_SOLUTION%" -c Debug --nologo
-if errorlevel 1 goto fail
-dotnet build "%PROTO_SOLUTION%" -c Release --nologo
-if errorlevel 1 goto fail
-
-echo [verify] 2/4 prototype: run tests Debug and Release
-rem xunit v3 test project is an Exe; .NET 10 SDK no longer supports dotnet test (VSTest).
-dotnet "%PROTO_TESTS_DEBUG%"
-if errorlevel 1 goto fail
-dotnet "%PROTO_TESTS_RELEASE%"
-if errorlevel 1 goto fail
-
-echo [verify] 3/4 next solution: build Debug and Release
+echo [verify] 1/3 next solution: build Debug and Release
 dotnet build "%NEXT_SOLUTION%" -c Debug --nologo
 if errorlevel 1 goto fail
 dotnet build "%NEXT_SOLUTION%" -c Release --nologo
 if errorlevel 1 goto fail
 
-echo [verify] 4/4 next solution: content tool smoke + architecture, contracts, kernel, characters, integration, authority, scale, v3 compatibility and host tests
+echo [verify] 2/3 next solution: content tool smoke
+dotnet "%NEXT_CONTENT_TOOL_DEBUG%" validate "%NEXT_CONTENT_PACK%"
+if errorlevel 1 goto fail
+
+echo [verify] 3/3 next solution: all xunit v3 test executables (Debug and Release)
 dotnet "%NEXT_TESTS_DEBUG%"
 if errorlevel 1 goto fail
 dotnet "%NEXT_TESTS_RELEASE%"
@@ -102,8 +90,6 @@ dotnet "%NEXT_AUTHORITY_DEBUG%"
 if errorlevel 1 goto fail
 dotnet "%NEXT_AUTHORITY_RELEASE%"
 if errorlevel 1 goto fail
-dotnet "%NEXT_CONTENT_TOOL_DEBUG%" validate "%NEXT_CONTENT_PACK%"
-if errorlevel 1 goto fail
 dotnet "%NEXT_SCALE_DEBUG%"
 if errorlevel 1 goto fail
 dotnet "%NEXT_SCALE_RELEASE%"
@@ -126,9 +112,10 @@ exit /b 0
 
 :usage
 echo.
-echo atb-demo quality gate
-echo   verify.bat            prototype build/tests + next solution build/tests
+echo ATB Next quality gate
+echo   verify.bat            build and test ATB Next (Debug and Release)
 echo   verify.bat --no-pause do not wait on failure
+echo   Frozen prototype: ..\archive\atb-prototype-m0-m5\verify-legacy.bat
 echo.
 exit /b 0
 

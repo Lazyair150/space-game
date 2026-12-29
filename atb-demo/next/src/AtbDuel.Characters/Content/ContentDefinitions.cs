@@ -202,7 +202,9 @@ public sealed record ArmorDefinition(
 /// <see cref="HitCount"/> 是一次普攻产生的独立攻击段数。
 /// Random 与 HitCount 组合时构成多段随机分配：每段重新建立候选集合，
 /// 允许重复命中仍存活的目标；目标死亡后不再进入后续候选集合。
-/// CanSelectTargetsBehindUnits 是每把武器独立声明的攻击特征：false 时，目标阵营中前方第一个仍可选取的角色会遮挡其后的角色；true 时允许越过前排选择后方目标。该属性不从射程、AttackKind（物理/法术）或 TargetMode（单体/群体/随机）推断；群体和随机模式同样先应用此规则筛选候选目标。
+/// 射线阻挡由 <see cref="Blocker"/>（或旧兼容字段 <see cref="CanSelectTargetsBehindUnits"/>）声明，与受影响阵营正交：
+/// FirstUnit 遇到首个活着的占位单位即截断射线，友军与冻结单位同样阻挡，尸体不挡刀；None 允许越过前排任意占位单位。
+/// 该语义不从射程、AttackKind（物理/法术）或 TargetMode（单体/群体/随机）推断。
 /// 每段伤害来自 <see cref="DamagePanel"/>：各通道分量之和构成基础伤害 B，
 /// 并按 r_c = amount_c / B 的比例分配，再乘以持有者对应的物理或法术攻击
 /// 及相应基点系数进行缩放。
@@ -296,9 +298,10 @@ public enum SkillTargetSide
 /// <summary>
 /// 技能中一个完整定义的效果等级（Lv.1/Lv.2/Lv.3）。每个等级都有自己的
 /// 完整效果语义，以及激活该等级所需的最低 JAR 总量。不存在
-/// 难度键、技能个体等级或按订单覆盖效果。CanSelectTargetsBehindUnits 是该技能等级自身的攻击语义：
-/// false 表示目标阵营前排角色会遮挡后方目标；true 表示可以越过。它不由 Range、AttackKind 或 TargetMode 推断，
-/// 技能不同等级也可分别配置。
+/// 难度键、技能个体等级或按订单覆盖效果。射线阻挡由 <see cref="Blocker"/>（或旧兼容字段
+/// <see cref="CanSelectTargetsBehindUnits"/>）按技能等级独立声明，与受影响阵营正交：
+/// FirstUnit 遇到首个活着的占位单位即截断射线，友军与冻结单位同样阻挡，尸体不挡刀；None 允许穿过。
+/// 它不由 Range、AttackKind 或 TargetMode 推断。
 /// </summary>
 public sealed record SkillPowerTierDefinition(
     int Level,

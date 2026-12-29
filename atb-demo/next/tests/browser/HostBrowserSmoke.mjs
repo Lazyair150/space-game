@@ -66,6 +66,31 @@ if (!battleModuleSource.includes("view?.battle?.phase")) {
 }
 console.log("Runtime identity verified: build=" + buildIdentity.buildId + ", host=" + buildIdentity.hostAssemblySha256 + ", app.js=" + fetchedAssetHash + ", styles.css=" + fetchedCssHash);
 
+// WEB-02: new target-mode semantics must come from the real Host catalogue projection,
+// not from a JavaScript reimplementation. Verify the migrated content definitions.
+const metaResponse = await fetch(baseUrl + "/api/meta", { cache: "no-store" });
+if (!metaResponse.ok) throw new Error("Host did not expose /api/meta for target-mode verification.");
+const meta = await metaResponse.json();
+const catalogSkills = meta?.catalog?.skills ?? [];
+const catalogWeapons = meta?.catalog?.weapons ?? [];
+const meteor = catalogSkills.find(skill => skill.id === "sk_sig_c08");
+const ray = catalogSkills.find(skill => skill.id === "sk_sig_c03");
+const groupHeal = catalogSkills.find(skill => skill.id === "sk_role_hidden");
+const bow = catalogWeapons.find(weapon => weapon.id === "w17");
+if (!meteor?.powerTiers?.every(tier => tier.centerAnchored === true && tier.affected === "Both" && tier.requiresOccupant === false)) {
+  throw new Error("Host catalogue lost sk_sig_c08 friendly-fire empty-cell center pattern.");
+}
+if (!ray?.powerTiers?.every(tier => tier.centerAnchored === true && tier.blocker === "FirstUnit")) {
+  throw new Error("Host catalogue lost sk_sig_c03 FirstUnit ray pattern.");
+}
+if (!groupHeal?.powerTiers?.every(tier => tier.centerAnchored === true && tier.affected === "Ally" && tier.patternWidth === 3)) {
+  throw new Error("Host catalogue lost sk_role_hidden three-cell ally heal pattern.");
+}
+if (!bow || bow.centerAnchored !== true || bow.patternWidth <= 1 || bow.blocker !== "None") {
+  throw new Error("Host catalogue lost w17 center-anchored group bow pattern.");
+}
+console.log("Host catalogue target-mode projection verified: meteor/ray/heal/bow.");
+
 async function postJson(path, body) {
   const response = await fetch(baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!response.ok) throw new Error(path + " returned HTTP " + response.status + ": " + await response.text());

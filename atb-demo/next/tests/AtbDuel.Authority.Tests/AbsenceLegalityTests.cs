@@ -68,7 +68,7 @@ public sealed class AbsenceLegalityTests
         var pack = Pack.Value;
         var session = AuthorityFixtures.CreatePreparation(pack, 502UL);
         var role = pack.Roles[0];
-        var weaponSkill = session.GetSkillInventory(PlayerSide.Player0, "char-unarmed")
+        var weaponSkill = session.GetSkillInventory(PlayerSide.Player0)
             .Instances.First(skill => skill.Kind == SkillKind.Weapon);
         var selection = new PreparationSlotSelection(
             role.Id,
@@ -174,7 +174,7 @@ public sealed class AbsenceLegalityTests
         };
         var session = AuthorityFixtures.CreatePreparation(pack, 505UL);
         var weapon = pack.Weapons.First(w => worldlessRole.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
-        var library = session.GetSkillInventory(PlayerSide.Player0, "char-nodomain");
+        var library = session.GetSkillInventory(PlayerSide.Player0);
         var characterSkill = library.Instances.First(instance => instance.Kind == SkillKind.Character);
         var definition = pack.Skills.Single(skill => skill.Id == characterSkill.DefinitionId);
         var floor = definition.PowerTiers!.Min(tier => tier.MinimumTotalJars);

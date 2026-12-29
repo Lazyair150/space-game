@@ -10,27 +10,10 @@ namespace AtbDuel.Kernel.Tests;
 /// </summary>
 public sealed class PrototypeGoldenRegressionTests
 {
-    private static string FindRepositoryRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "content", "base", "pack.json")) &&
-                File.Exists(Path.Combine(dir.FullName, "tests", "AtbDuel.Tests", "Golden", "base-duel.trace.txt")))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException("Cannot locate atb-demo repository root from " + AppContext.BaseDirectory);
-    }
-
     [Fact]
     public void Historical_skill_trace_is_archival_not_the_current_skill_contract()
     {
-        var root = FindRepositoryRoot();
+        var root = PrototypeArchiveLocator.FindPrototypeRoot();
         var fixture = PrototypeGoldenHarness.LoadStartingBattle(root);
         var trace = File.ReadAllText(Path.Combine(root, "tests", "AtbDuel.Tests", "Golden", "base-duel.trace.txt"));
 
@@ -47,7 +30,7 @@ public sealed class PrototypeGoldenRegressionTests
     [Fact]
     public void Prototype_starting_battle_fixture_is_deterministic()
     {
-        var root = FindRepositoryRoot();
+        var root = PrototypeArchiveLocator.FindPrototypeRoot();
         var first = PrototypeGoldenHarness.LoadStartingBattle(root);
         var second = PrototypeGoldenHarness.LoadStartingBattle(root);
 
