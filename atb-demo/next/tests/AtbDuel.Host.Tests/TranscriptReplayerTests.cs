@@ -25,6 +25,55 @@ public sealed class TranscriptReplayerTests
     }
 
     [Fact]
+    public void Character_creation_is_recorded_rewound_and_replayed_with_stable_identity()
+    {
+        var content = HostContentRuntime.Load(AppContext.BaseDirectory);
+        using var liveCollection = new PlayerCharacterCollectionStore(
+            content.Document, persistent: false, suppressWrites: true);
+        var preparation = PreparationSession.Create(content.Document, seed: 9917);
+        var transcript = new HostTranscript();
+
+        var created = LocalDuelCharacterUseCases.CreateCharacter(
+            new HostCharacterCreateRequest
+            {
+                Revision = preparation.Revision,
+                RoleId = content.Document.Roles[0].Id,
+                Name = "Transcript-created character",
+            },
+            preparation,
+            liveCollection,
+            transcript,
+            () => PlayerSide.Player0,
+            () => null!);
+
+        Assert.True(created.Accepted);
+        var operation = Assert.Single(transcript.Operations);
+        Assert.Equal("collection.character.create", operation.Op);
+        Assert.Equal(PlayerSide.Player0, operation.Seat);
+        Assert.Equal(content.Document.Roles[0].Id, operation.CharacterRoleId);
+        Assert.Equal("Transcript-created character", operation.CharacterName);
+        Assert.False(string.IsNullOrWhiteSpace(operation.CharacterInstanceId));
+
+        using var candidateCollection = liveCollection.CreateIsolatedCopy(content.Document);
+        HostCollectionTranscriptRewinder.RewindToTranscriptStart(candidateCollection, transcript.Operations);
+        Assert.False(candidateCollection.TryGet(PlayerSide.Player0, operation.CharacterInstanceId!, out _));
+
+        var replayPreparation = PreparationSession.Create(content.Document, seed: 9917);
+        var target = new StubReplayTarget
+        {
+            ContentRuntime = content,
+            Collection = candidateCollection,
+            Preparation = replayPreparation,
+        };
+        LocalDuelTranscriptReplayer.ReplayTranscriptOperation(target, operation, 0);
+
+        Assert.True(candidateCollection.TryGet(PlayerSide.Player0, operation.CharacterInstanceId!, out var replayed));
+        Assert.Equal(operation.CharacterRoleId, replayed.RoleId);
+        Assert.Equal(operation.CharacterName, replayed.Name);
+        Assert.Equal(operation.CharacterProfile, replayed.Profile);
+    }
+
+    [Fact]
     public void Unknown_operation_reports_its_transcript_index()
     {
         var target = new StubReplayTarget();
@@ -104,7 +153,8 @@ public sealed class TranscriptReplayerTests
     private sealed class StubReplayTarget : IHostReplayTarget
     {
         public HostConceptSelection Concepts { get; set; } = HostConceptCatalog.Default;
-        public HostContentRuntime Content => null!;
+        public HostContentRuntime Content => ContentRuntime!;
+        public HostContentRuntime? ContentRuntime { get; set; }
         public PlayerCharacterCollectionStore Collection { get; set; } = null!;
         public PreparationSession? Preparation { get; set; }
         public AuthoritySession? Session { get; set; }
