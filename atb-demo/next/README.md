@@ -43,6 +43,6 @@ Use the CI workflow as the authoritative full test matrix. A successful build al
 
 ## Current project documentation
 
-- [ATB Next repair and cleanup ledger](../../../docs/ATB%20Next%20项目修复与清理总台账.md)
-- [Host transcript and replay responsibility matrix](../../../docs/ATB%20Next%20Host%20转录与回放责任矩阵.md)
-- [Architecture review snapshot](../../../docs/ATB当前架构总览与查漏补缺.md)
+- [ATB Next repair and cleanup ledger](../../docs/ATB%20Next%20项目修复与清理总台账.md)
+- [Host transcript and replay responsibility matrix](../../docs/ATB%20Next%20Host%20转录与回放责任矩阵.md)
+- [Architecture review snapshot](../../docs/ATB当前架构总览与查漏补缺.md)
