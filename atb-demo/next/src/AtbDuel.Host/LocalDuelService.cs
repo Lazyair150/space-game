@@ -150,7 +150,7 @@ public sealed class LocalDuelService : IDisposable
         _seed = replay._seed;
         _activeSeat = replay._activeSeat;
         _intentCounter = replay._intentCounter;
-        _draftId = null;
+        _draftId = replay._draftId;
         _aiNote = null;
         replay._session = null;
         replay._preparation = null;
@@ -497,7 +497,7 @@ public sealed class LocalDuelService : IDisposable
                 AdoptSessionFrom,
                 operations => _transcript.ReplaceOperations(operations),
                 replay => replay._transcript.EndReplay(),
-                Snapshot);
+                replay => replay.Snapshot());
         }
     }
 
