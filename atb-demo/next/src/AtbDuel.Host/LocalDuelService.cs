@@ -197,6 +197,9 @@ public sealed class LocalDuelService : IDisposable
             // Materialize the response before changing the live references. Projection failures
             // are candidate-build failures too, and must not leave a half-reset service.
             var nextState = candidate.Snapshot();
+            // Stage every allocation before changing live references. The transcript swap
+            // below is a reference assignment and must not fail after the session commit.
+            var emptyTranscript = new List<HostTranscriptOperation>();
             var previousSession = _session;
 
             _session = candidate._session;
@@ -207,7 +210,7 @@ public sealed class LocalDuelService : IDisposable
             _activeSeat = candidate._activeSeat;
             _draftId = candidate._draftId;
             _aiNote = candidate._aiNote;
-            _transcript.ReplaceOperations(new List<HostTranscriptOperation>());
+            _transcript.ReplaceOperations(emptyTranscript);
 
             candidate._session = null;
             candidate._preparation = null;
