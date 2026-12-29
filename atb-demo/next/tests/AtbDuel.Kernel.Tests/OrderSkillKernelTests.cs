@@ -94,6 +94,26 @@ public sealed class OrderSkillKernelTests
     }
 
     [Fact]
+    public void Order_ability_registration_batch_rejects_atomically_when_any_unit_is_missing()
+    {
+        var match = KernelMatch.Create(
+            17,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+                UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            ]);
+
+        Assert.False(match.RegisterOrderAbilities([(Id(1), 1), (Id(99), 2)]));
+        Assert.Empty(match.ExportReplay().Commands);
+
+        // The valid first entry was not partially installed by the rejected batch.
+        Assert.True(match.RegisterOrderAbility(Id(1), 1));
+        Assert.True(match.RegisterOrderAbility(Id(2), 2));
+        Assert.Equal(2, match.ExportReplay().Commands.Count(command =>
+            command.CommandId == KernelCommandIds.RegisterOrderAbility));
+    }
+
+    [Fact]
     public void Delivered_single_order_damages_only_the_chosen_enemy_after_resolution_without_consuming_a_weapon()
     {
         var port = new ScriptedOrderPort();
