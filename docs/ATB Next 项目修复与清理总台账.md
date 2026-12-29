@@ -47,13 +47,15 @@
 - [x] 新增构造失败锁释放、Store Dispose 幂等、释放后拒绝写入与锁重获测试。
 - [x] Transcript 导入先物化候选响应快照，再接管活动会话，避免响应投影失败发生在提交之后。
 - [x] 新增候选响应投影失败不得接管活动会话的回归测试。
-- [ ] 上述最新回归测试仍需等待包含对应提交的 CI 完成。
+- [x] 最新回归测试已由 GitHub Actions #1551 执行通过：Host.Tests 89 项、Kernel.Tests 204 项，全部 0 Error / 0 Failed；Debug/Release Build、浏览器 E2E、架构/集成测试、Windows Launcher Smoke 与 Scale.Tests 10 项均通过。
+  - CI：https://github.com/Lazyair150/space-game/actions/runs/52552111269
+  - 验证代码提交：`27942e01bb896e538e2d530f32e9d49df4a115f9`
 
 ### 2.3 工程验证
 
 - [x] CI 覆盖 Debug/Release 构建、内容包校验、浏览器脚本检查、浏览器 E2E、架构测试、集成测试、各测试程序集和性能测试。
 - [x] Windows Launcher Smoke 已修复模块 URI 拼接，并在先前 CI 运行中通过。
-- [ ] 本轮新增的 Host 生命周期与库存回滚修改必须在包含最新提交的 CI 中重新验证；不能用较早运行结果代替。
+- [x] 本轮 Host 生命周期、档案锁和 Transcript 接管修改已在 CI #1551 全绿验证；文档后续变更不触发代码 CI。
 
 ## 3. P1：可靠性与规则正确性收尾
 
