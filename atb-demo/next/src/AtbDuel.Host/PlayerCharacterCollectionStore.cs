@@ -449,29 +449,31 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
         var previousCompositions = _characterCompositions.Selections.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var previousWeapons = _weaponInventory.Inventories[owner];
         var previousRegistry = _skillInventory.WeaponRegistries[owner];
-        _skillInventory.Inventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
-        foreach (var pair in _characterCompositions.Selections.ToArray())
-        {
-            if (!_characterInventory.TryGet(pair.Key, out var host) || host.Owner != owner)
-                continue;
-            var composition = pair.Value;
-            var characterSkillIds = (composition.CharacterSkillInstanceIds ?? [])
-                .Where(id => !string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal))
-                .ToArray();
-            _characterCompositions.Selections[pair.Key] = composition with { CharacterSkillInstanceIds = characterSkillIds };
-        }
-
-        var weaponSeeds = _weaponInventory.Inventories[owner].Instances.Select(instance =>
-            new WeaponInstanceSeed(
-                instance.Id,
-                instance.Definition,
-                GetWeaponSkillSlotIds(instance)
-                    .Select(id => string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal) ? null : id)
-                    .ToArray(),
-                instance.Profile));
-        RebuildWeaponInventory(owner, weaponSeeds);
         try
         {
+            // Keep every in-memory mutation inside the rollback boundary. In particular,
+            // rebuilding weapon skill registries can fail before persistence is attempted.
+            _skillInventory.Inventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
+            foreach (var pair in _characterCompositions.Selections.ToArray())
+            {
+                if (!_characterInventory.TryGet(pair.Key, out var host) || host.Owner != owner)
+                    continue;
+                var composition = pair.Value;
+                var characterSkillIds = (composition.CharacterSkillInstanceIds ?? [])
+                    .Where(id => !string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal))
+                    .ToArray();
+                _characterCompositions.Selections[pair.Key] = composition with { CharacterSkillInstanceIds = characterSkillIds };
+            }
+
+            var weaponSeeds = _weaponInventory.Inventories[owner].Instances.Select(instance =>
+                new WeaponInstanceSeed(
+                    instance.Id,
+                    instance.Definition,
+                    GetWeaponSkillSlotIds(instance)
+                        .Select(id => string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal) ? null : id)
+                        .ToArray(),
+                    instance.Profile));
+            RebuildWeaponInventory(owner, weaponSeeds);
             Save();
         }
         catch
