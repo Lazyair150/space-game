@@ -470,18 +470,41 @@ internal sealed class KernelMatch
     public bool RegisterOrderAbility(int unitId, int orderId) => RegisterOrderAbility(new UnitId(unitId), orderId);
 
     public bool RegisterOrderAbility(UnitId unitId, int orderId)
+        => RegisterOrderAbilities([(unitId, orderId)]);
+
+    /// <summary>
+    /// Atomically registers a batch of owner-private order abilities. Validation is completed
+    /// for the entire batch before either the pending registry or replay command list changes.
+    /// </summary>
+    public bool RegisterOrderAbilities(IReadOnlyList<(UnitId UnitId, int OrderId)> registrations)
     {
-        if (!_state.Battle.PhaseAllows(KernelPhaseCapability.Configure)
-            || orderId <= 0
-            || _state.Battle.Find(unitId) is null
-            || _pendingOrderAbilities.Contains(new PendingOrderAbility(unitId, orderId)))
+        ArgumentNullException.ThrowIfNull(registrations);
+        var candidates = registrations.ToArray();
+        if (!_state.Battle.PhaseAllows(KernelPhaseCapability.Configure))
         {
             return false;
         }
 
-        _pendingOrderAbilities.Add(new PendingOrderAbility(unitId, orderId));
-        _commands.Add(new KernelCommandRecord(
-            KernelCommandIds.RegisterOrderAbility, UnitId: unitId, OrderId: orderId));
+        var seen = new HashSet<PendingOrderAbility>();
+        foreach (var (unitId, orderId) in candidates)
+        {
+            var ability = new PendingOrderAbility(unitId, orderId);
+            if (orderId <= 0
+                || _state.Battle.Find(unitId) is null
+                || _pendingOrderAbilities.Contains(ability)
+                || !seen.Add(ability))
+            {
+                return false;
+            }
+        }
+
+        foreach (var (unitId, orderId) in candidates)
+        {
+            _pendingOrderAbilities.Add(new PendingOrderAbility(unitId, orderId));
+            _commands.Add(new KernelCommandRecord(
+                KernelCommandIds.RegisterOrderAbility, UnitId: unitId, OrderId: orderId));
+        }
+
         return true;
     }
 
