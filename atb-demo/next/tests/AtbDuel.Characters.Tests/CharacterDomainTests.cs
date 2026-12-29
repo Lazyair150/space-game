@@ -58,6 +58,37 @@ public sealed class CharacterDomainTests
     }
 
     [Fact]
+    public void Resource_transfer_backend_exception_freezes_both_domains_and_records_partial_commit()
+    {
+        var (source, sourceFactory) = NewDomain();
+        var (target, targetFactory) = NewDomain(DomainFixtures.Setup(id: new CharacterDomainId(2)));
+        using var sourceScope = source;
+        using var targetScope = target;
+
+        sourceFactory.Last!.ThrowDuringResourceTransfer = true;
+
+        var outcome = source.TransferResourcesTo(target, causeEventId: 73);
+
+        Assert.Equal(ResourceTransferAttempt.Faulted, outcome);
+        Assert.True(source.IsFrozen);
+        Assert.True(target.IsFrozen);
+        Assert.Equal("resource-transfer-faulted", source.FrozenReason);
+        Assert.Equal("resource-transfer-faulted", target.FrozenReason);
+        Assert.Equal(0, source.CaptureResource().JarCount);
+        Assert.Equal(1, target.CaptureResource().JarCount);
+
+        var sourceFault = Assert.IsType<ResourceTransferFaultedDomainEvent>(Assert.Single(source.Events));
+        var targetFault = Assert.IsType<ResourceTransferFaultedDomainEvent>(Assert.Single(target.Events));
+        Assert.Equal(73, sourceFault.CauseEventId);
+        Assert.Equal(73, targetFault.CauseEventId);
+        Assert.Equal(target.Id, sourceFault.Counterpart);
+        Assert.Equal(source.Id, targetFault.Counterpart);
+        Assert.Equal((0, 1, 0, 1),
+            (sourceFault.BeforeSourceVersion, sourceFault.AfterSourceVersion,
+             sourceFault.BeforeTargetVersion, sourceFault.AfterTargetVersion));
+    }
+
+    [Fact]
     public void Public_collection_properties_are_read_only_views_not_mutable_list_leaks()
     {
         var (domain, _) = NewDomain();
