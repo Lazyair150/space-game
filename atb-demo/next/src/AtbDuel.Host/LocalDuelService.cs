@@ -228,7 +228,7 @@ public sealed class LocalDuelService : IDisposable
         lock (_gate)
         {
             return LocalDuelCharacterUseCases.CreateCharacter(
-                request, _preparation, _characterCollection, ActivePreparationSeat, Snapshot);
+                request, _preparation, _characterCollection, _transcript, ActivePreparationSeat, Snapshot);
         }
     }
 
