@@ -7,11 +7,21 @@ on:
       - 'atb/**'
       - '!zcode-cleanup-*'
     paths:
-      - "atb-demo/**"
+      - "atb-demo/next/**"
+      - "atb-demo/play.bat"
+      - "atb-demo/verify.bat"
+      - "atb-demo/start-host.ps1"
+      - "atb-demo/stop-stale-host.ps1"
+      - "atb-demo/verify-host.ps1"
       - ".github/workflows/atb-next-ci.yml"
   pull_request:
     paths:
-      - "atb-demo/**"
+      - "atb-demo/next/**"
+      - "atb-demo/play.bat"
+      - "atb-demo/verify.bat"
+      - "atb-demo/start-host.ps1"
+      - "atb-demo/stop-stale-host.ps1"
+      - "atb-demo/verify-host.ps1"
       - ".github/workflows/atb-next-ci.yml"
 
 permissions:
