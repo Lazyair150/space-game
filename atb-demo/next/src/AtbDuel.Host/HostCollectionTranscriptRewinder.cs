@@ -16,7 +16,21 @@ internal static class HostCollectionTranscriptRewinder
     {
         foreach (var operation in operations.Reverse())
         {
-            if (operation.Op == "collection.transfer")
+            if (operation.Op == "collection.character.create")
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its owner seat.");
+                var characterId = operation.CharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its individual id.");
+                var roleId = operation.CharacterRoleId
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its role id.");
+                if (!collection.TryGet(owner, characterId, out var created))
+                    throw new InvalidOperationException($"Transcript-created character '{characterId}' is not present while rewinding.");
+                if (!string.Equals(created.RoleId, roleId, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Transcript-created character '{characterId}' has a conflicting role while rewinding.");
+                collection.RemoveUncommittedCharacter(characterId);
+            }
+            else if (operation.Op == "collection.transfer")
             {
                 var from = operation.FromSeat
                     ?? throw new InvalidOperationException("Transcript character transfer is missing its source seat.");
