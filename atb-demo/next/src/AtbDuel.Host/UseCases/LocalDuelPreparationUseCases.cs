@@ -95,6 +95,7 @@ internal static class LocalDuelPreparationUseCases
             _ => PlayerSide.Player0,
         };
         PreparationCommandResult result;
+        PlayerOwnedCharacterProfile? createdCharacter = null;
         switch (operation)
         {
             case HostPreparationOperation.SetSlot:
@@ -130,6 +131,7 @@ internal static class LocalDuelPreparationUseCases
                     {
                         ownedCharacter = characterCollection.Create(seat, selection.RoleId, null, persist: false);
                         createdCharacterId = ownedCharacter.CharacterInstanceId;
+                        createdCharacter = ownedCharacter;
                         selection = selection with { CharacterInstanceId = createdCharacterId };
                         preparation.RegisterCharacterProfile(seat, createdCharacterId, ownedCharacter.RoleId, ownedCharacter.Profile!);
                     }
@@ -240,6 +242,12 @@ internal static class LocalDuelPreparationUseCases
 
         if (result.Accepted)
         {
+            // SetSlot may create a new character individual as part of the same accepted
+            // command. Record its stable identity before the composition operation so replay
+            // can rebuild the individual before applying the slot selection.
+            if (createdCharacter is not null)
+                transcript.RecordCharacterCreate(seat, createdCharacter);
+
             var normalizedSelection = operation == HostPreparationOperation.SetSlot && request.SlotIndex is { } recordedSlot
                 ? preparation.GetSelection(seat, recordedSlot)
                 : null;
