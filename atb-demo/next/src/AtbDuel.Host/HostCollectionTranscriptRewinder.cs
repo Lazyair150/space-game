@@ -28,6 +28,10 @@ internal static class HostCollectionTranscriptRewinder
                     throw new InvalidOperationException($"Transcript-created character '{characterId}' is not present while rewinding.");
                 if (!string.Equals(created.RoleId, roleId, StringComparison.Ordinal))
                     throw new InvalidOperationException($"Transcript-created character '{characterId}' has a conflicting role while rewinding.");
+                // A SetSlot recorded after creation may have persisted an independent
+                // composition for this new character. Rewind that composition before
+                // removing the individual from the isolated candidate archive.
+                collection.ClearLoadout(owner, characterId);
                 collection.RemoveUncommittedCharacter(characterId);
             }
             else if (operation.Op == "collection.transfer")
