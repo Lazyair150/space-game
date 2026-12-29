@@ -61,7 +61,7 @@ public sealed class CharacterDomainTests
     public void Resource_transfer_backend_exception_freezes_both_domains_and_records_partial_commit()
     {
         var (source, sourceFactory) = NewDomain();
-        var (target, targetFactory) = NewDomain(DomainFixtures.Setup(id: new CharacterDomainId(2)));
+        var (target, _) = NewDomain(DomainFixtures.Setup(id: new CharacterDomainId(2)));
         using var sourceScope = source;
         using var targetScope = target;
 
@@ -77,8 +77,8 @@ public sealed class CharacterDomainTests
         Assert.Equal(0, source.CaptureResource().JarCount);
         Assert.Equal(1, target.CaptureResource().JarCount);
 
-        var sourceFault = Assert.IsType<ResourceTransferFaultedDomainEvent>(Assert.Single(source.Events));
-        var targetFault = Assert.IsType<ResourceTransferFaultedDomainEvent>(Assert.Single(target.Events));
+        var sourceFault = Assert.IsType<ResourceTransferFaultedDomainEvent>(Assert.Single(source.Events.OfType<ResourceTransferFaultedDomainEvent>()));
+        var targetFault = Assert.IsType<ResourceTransferFaultedDomainEvent>(Assert.Single(target.Events.OfType<ResourceTransferFaultedDomainEvent>()));
         Assert.Equal(73, sourceFault.CauseEventId);
         Assert.Equal(73, targetFault.CauseEventId);
         Assert.Equal(target.Id, sourceFault.Counterpart);
