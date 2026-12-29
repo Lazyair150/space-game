@@ -509,6 +509,50 @@ internal sealed class KernelMatch
     }
 
     /// <summary>
+    /// Registers the preparation-owned order abilities and begins battle as one host command.
+    /// If the phase graph rejects the transition, the temporary registrations and their replay
+    /// commands are removed so a rejected BeginBattle cannot poison a later retry.
+    /// </summary>
+    public bool RegisterOrderAbilitiesAndBeginBattle(
+        IReadOnlyList<(UnitId UnitId, int OrderId)> registrations)
+    {
+        ArgumentNullException.ThrowIfNull(registrations);
+        var commandStart = _commands.Count;
+        var candidates = registrations.ToArray();
+        if (!RegisterOrderAbilities(candidates))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (BeginBattle())
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            RollbackOrderAbilityRegistration(candidates, commandStart);
+            throw;
+        }
+
+        RollbackOrderAbilityRegistration(candidates, commandStart);
+        return false;
+    }
+
+    private void RollbackOrderAbilityRegistration(
+        IReadOnlyList<(UnitId UnitId, int OrderId)> registrations,
+        int commandStart)
+    {
+        _commands.RemoveRange(commandStart, _commands.Count - commandStart);
+        foreach (var (unitId, orderId) in registrations)
+        {
+            _pendingOrderAbilities.Remove(new PendingOrderAbility(unitId, orderId));
+        }
+    }
+
+    /// <summary>
     /// 根据当前状态和行动者推导可执行来源槽。此处只负责来源候选
     /// 推导；合法性校验与模拟仍统一由 ActionPipeline 负责。
     /// </summary>
