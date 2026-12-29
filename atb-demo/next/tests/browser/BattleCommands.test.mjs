@@ -80,7 +80,48 @@ test("manual tick pauses auto tick and restores busy flag", async () => {
   assert.equal(battleUi.autoTick, false);
   assert.equal(battleUi.ticking, false);
   assert.equal(busy, false);
-  assert.deepEqual(requests, [{ url: "/api/intent", payload: { kind: "AdvanceTick" } }]);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "/api/intent");
+  assert.equal(requests[0].payload.kind, "AdvanceTick");
+  assert.equal(typeof requests[0].payload.commandId, "string");
+  assert.ok(requests[0].payload.commandId.length > 0);
+});
+
+test("an identical intent retry after transport failure reuses its command id", async () => {
+  let busy = false;
+  const requests = [];
+  let attempts = 0;
+  const commands = createBattleCommands({
+    getState: () => ({ view: { status: "Active" } }),
+    setState: () => {},
+    getBusy: () => busy,
+    setBusy: value => { busy = value; },
+    battleUi: { autoTick: false, ticking: false, submitting: false, syncing: false, timer: null },
+    render: () => {},
+    renderActionPanel: () => {},
+    updateBattleControls: () => {},
+    isPublicView: () => false,
+    isAwaitingHandoff: () => false,
+    cancelAutoTick: () => {},
+    resetComposerState: () => {},
+    buildComposerSteps: () => [],
+    describeComposerError: String,
+    pushComposerHistory: () => {},
+    prepOptionContext: () => ({ candidates: [] }),
+    setNotice: () => {},
+    requestJson: async (url, payload) => {
+      requests.push({ url, payload });
+      if (attempts++ === 0) throw new Error("connection dropped after submit");
+      return { ack: { accepted: true }, state: { view: { status: "Active" } } };
+    },
+    API: { draft: "/api/draft", intent: "/api/intent" },
+  });
+
+  await commands.submitIntent({ kind: "AdvanceTick" });
+  await commands.submitIntent({ kind: "AdvanceTick" });
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].payload.commandId, requests[1].payload.commandId);
+  assert.ok(requests[0].payload.commandId);
 });
 
 test("board click accepts center-cell pattern buttons carrying data-combat-position", () => {
