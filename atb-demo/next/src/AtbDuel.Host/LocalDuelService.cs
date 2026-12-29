@@ -1,6 +1,7 @@
 using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
+using System.Diagnostics;
 
 namespace AtbDuel.Host;
 
@@ -70,13 +71,13 @@ public sealed class LocalDuelService : IDisposable
             // Construction transfers ownership of the archive lock to this service.
             // If session/preparation initialization fails, release it before propagating
             // the original exception so a failed Host startup cannot strand the archive.
-            _session?.Dispose();
+            DisposeSessionSafely(_session);
             _session = null;
             _preparation = null;
             if (_ownsCharacterCollection)
             {
                 _ownsCharacterCollection = false;
-                _characterCollection.Dispose();
+                DisposeCollectionSafely(_characterCollection);
             }
             throw;
         }
@@ -154,9 +155,11 @@ public sealed class LocalDuelService : IDisposable
         replay._session = null;
         replay._preparation = null;
         replay._ownsCharacterCollection = false;
-        previousSession?.Dispose();
+        // The new session is already authoritative. Retired-resource cleanup must not
+        // turn a successful adoption into an apparent failed import.
+        DisposeSessionSafely(previousSession);
         if (previousOwnsCollection)
-            previousCollection.Dispose();
+            DisposeCollectionSafely(previousCollection);
     }
 
     private long PreparationRevision
@@ -211,7 +214,7 @@ public sealed class LocalDuelService : IDisposable
 
             // The new state is already authoritative; disposing the previous session must
             // never happen before the candidate has been fully constructed and adopted.
-            previousSession?.Dispose();
+            DisposeSessionSafely(previousSession);
             return nextState;
         }
     }
@@ -511,6 +514,31 @@ public sealed class LocalDuelService : IDisposable
         int index)
         => LocalDuelTranscriptReplayer.ReplayTranscriptOperation(new ReplayTarget(replay), operation, index);
 
+    private static void DisposeSessionSafely(AuthoritySession? session)
+    {
+        if (session is null) return;
+        try
+        {
+            session.Dispose();
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceError("Failed to dispose a retired Authority session: {0}", exception);
+        }
+    }
+
+    private static void DisposeCollectionSafely(PlayerCharacterCollectionStore collection)
+    {
+        try
+        {
+            collection.Dispose();
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceError("Failed to release a retired player collection archive lock: {0}", exception);
+        }
+    }
+
     public void Dispose()
     {
         // Serialize shutdown with every public operation. Dispose may be called by the
@@ -521,13 +549,13 @@ public sealed class LocalDuelService : IDisposable
                 return;
 
             _disposed = true;
-            _session?.Dispose();
+            DisposeSessionSafely(_session);
             _session = null;
             _preparation = null;
             if (_ownsCharacterCollection)
             {
                 _ownsCharacterCollection = false;
-                _characterCollection.Dispose();
+                DisposeCollectionSafely(_characterCollection);
             }
         }
     }
