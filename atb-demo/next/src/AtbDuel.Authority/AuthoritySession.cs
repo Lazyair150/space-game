@@ -665,12 +665,14 @@ public sealed partial class AuthoritySession : IDisposable
             }
         }
 
-        foreach (var registration in registrations.OrderBy(item => item.Unit).ThenBy(item => item.Order))
+        var orderedRegistrations = registrations
+            .OrderBy(item => item.Unit)
+            .ThenBy(item => item.Order)
+            .Select(item => (item.Unit, item.Order))
+            .ToArray();
+        if (!_match.RegisterOrderAbilities(orderedRegistrations))
         {
-            if (!_match.RegisterOrderAbility(registration.Unit, registration.Order))
-            {
-                return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
-            }
+            return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
         }
 
         if (!_match.BeginBattle())
