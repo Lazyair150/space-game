@@ -88,7 +88,8 @@
 
 - [x] 已建立并补全 Kernel ReplayLog、Authority ProjectedReplay、HostTranscript、只读导出、CharacterDomain 事件、ResourceWorld ExecutionEvent、CommitEnvelope/CommitFaultRecord 与库存档案的责任矩阵（`docs/ATB Next Host 转录与回放责任矩阵.md`）。
 - [x] 矩阵明确各类记录的输入范围、持久化方式、可见性/私有信息、状态覆盖范围、编号坐标、导入权限和恢复能力；明确 CommitId、WorldVersion、ExecutionEvent.Sequence 与 GlobalTick 不可混用。
-- [x] 明确 HostTranscript 是完整 Host 命令转录，不是库存审计日志；库存 archive 是当前快照，二者没有共同提交序号或崩溃恢复日志。
+- [x] 明确 HostTranscript 是可回放的 Host 命令转录子集，不是完整 Host 命令审计；库存 archive 是当前快照，二者没有共同提交序号或崩溃恢复日志。
+- [ ] 当前没有角色个体创建的 Transcript 操作；回放候选把最终档案中的角色视作转录基线，需决定这是否符合所需历史语义。
 - [ ] 对每种库存变更验证正向重放与逆向恢复是否成对覆盖。
 - [ ] 内容摘要不匹配、操作不支持、回放中途失败时，实时会话保持不变。
 
