@@ -59,11 +59,11 @@ test("damage event formatting prefers structured outcomes and uses Detail only a
     }],
   });
 
-  assert.match(structured, /逐通道结算 打击：原始 0\\.0049 · 抵甲需求 0\\.0049 · 实际耗甲 0 · HP 溢出 0\\.0049/);
+  assert.match(structured, /逐通道结算 打击：原始 0\.0049 · 抵甲需求 0\.0049 · 实际耗甲 0 · HP 溢出 0\.0049/);
   assert.doesNotMatch(structured, /承伤（兼容摘要）/);
 
   const legacy = feature.formatEvent({ kind: "DamageDealt", detail: "Strike:1:2:1" });
-  assert.match(legacy, /承伤（兼容摘要）Strike:吸甲1\\/溢出2\\/破甲/);
+  assert.match(legacy, /承伤（兼容摘要）Strike:吸甲1\/溢出2\/破甲/);
 });
 
 test("domain feature keeps resource shape projection local", () => {
