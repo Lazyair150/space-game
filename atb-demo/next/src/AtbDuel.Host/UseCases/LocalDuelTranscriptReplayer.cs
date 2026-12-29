@@ -47,7 +47,7 @@ internal static class LocalDuelTranscriptReplayer
         {
             // 在与实时库存隔离、且已回退到命令转录起点的副本上重建。
             // 如果重放被拒绝，实时库存仍保持最终状态。
-            var candidateCollection = target.Collection.CreateIsolatedCopy(target.Content.Document);
+            using var candidateCollection = target.Collection.CreateIsolatedCopy(target.Content.Document);
             HostCollectionTranscriptRewinder.RewindToTranscriptStart(candidateCollection, operations);
             var candidate = target.CreatePreparation();
             target.RestoreSkillInventories(candidate, candidateCollection);
