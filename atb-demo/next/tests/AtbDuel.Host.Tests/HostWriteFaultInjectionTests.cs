@@ -160,7 +160,7 @@ public sealed class HostWriteFaultInjectionTests
             {
                 () => LocalDuelCharacterUseCases.CreateCharacter(
                     new HostCharacterCreateRequest { Revision = revision, RoleId = content.Roles[0].Id, Name = "fault-created" },
-                    session, collection, () => owner, () => null!),
+                    session, collection, transcript, () => owner, () => null!),
                 () => LocalDuelEquipmentUseCases.CreateWeaponInstance(
                     new HostWeaponInstanceCreateRequest { Revision = revision, DefinitionId = content.Weapons[0].Id },
                     session, collection, transcript, () => owner, () => null!),
