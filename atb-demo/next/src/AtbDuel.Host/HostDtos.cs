@@ -4,9 +4,10 @@ using AtbDuel.Contracts;
 
 namespace AtbDuel.Host;
 
-/// <summary>Transport-agnostic request from the local page: only the intent payload, never a revision or slot.</summary>
+/// <summary>Transport-agnostic intent payload plus a client-generated idempotency key; revision and seat remain Host-owned.</summary>
 public sealed class HostIntentRequest
 {
+    public string? CommandId { get; init; }
     public IntentKind Kind { get; init; }
     public ActionPlan? Plan { get; init; }
     public int? UnitId { get; init; }
