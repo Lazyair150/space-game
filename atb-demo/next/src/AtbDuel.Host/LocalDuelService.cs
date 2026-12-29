@@ -32,6 +32,7 @@ public sealed class LocalDuelService : IDisposable
     private bool _ownsCharacterCollection;
     private bool _disposed;
     private readonly HostTranscript _transcript = new();
+    private readonly HostIntentCommandLedger _intentCommands = new();
     private AuthoritySession? _session;
     private PreparationSession? _preparation;
     private HostConceptSelection _concepts = HostConceptCatalog.Default;
@@ -152,6 +153,7 @@ public sealed class LocalDuelService : IDisposable
         _intentCounter = replay._intentCounter;
         _draftId = replay._draftId;
         _aiNote = null;
+        _intentCommands.Clear();
         replay._session = null;
         replay._preparation = null;
         replay._ownsCharacterCollection = false;
@@ -211,6 +213,7 @@ public sealed class LocalDuelService : IDisposable
             _draftId = candidate._draftId;
             _aiNote = candidate._aiNote;
             _transcript.ReplaceOperations(emptyTranscript);
+            _intentCommands.Clear();
 
             candidate._session = null;
             candidate._preparation = null;
@@ -326,8 +329,12 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
-            return LocalDuelBattleUseCases.Submit(
-                RequireBattleSession(),
+            var session = RequireBattleSession();
+            if (_intentCommands.TryResolve(seat, request, session.Revision, Snapshot, out var replayed))
+                return replayed;
+
+            var response = LocalDuelBattleUseCases.Submit(
+                session,
                 seat,
                 _hotSeat,
                 _activeSeat,
@@ -337,6 +344,8 @@ public sealed class LocalDuelService : IDisposable
                 draftId => _draftId = draftId,
                 DriveAi,
                 Snapshot);
+            _intentCommands.Record(seat, request, response.Ack);
+            return response;
         }
     }
 
