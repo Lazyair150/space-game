@@ -93,7 +93,7 @@ internal static class DomainFixtures
     }
 }
 
-internal sealed class FakeDomainBackend : ICharacterDomainBackend
+internal sealed class FakeDomainBackend : ICharacterDomainBackend, ICharacterDomainResourceTransferBackend
 {
     private readonly CharacterDomainSetup _setup;
     private readonly HashSet<LiquidKind> _acceptedLiquids;
@@ -118,6 +118,8 @@ internal sealed class FakeDomainBackend : ICharacterDomainBackend
     public string BackendId => "fake";
 
     public bool FailWorkbenchInstall { get; set; }
+
+    public bool ThrowDuringResourceTransfer { get; set; }
 
     public OrderMacroOutcome NextOrderOutcome { get; set; } = OrderMacroOutcome.Delivered;
 
@@ -251,6 +253,25 @@ internal sealed class FakeDomainBackend : ICharacterDomainBackend
             preview.TotalJars,
             preview.TotalJars * 2,
             preview.PlannerCost);
+    }
+
+    public ResourceTransferAttempt ExecuteResourceTransfer(ICharacterDomainBackend target)
+    {
+        if (target is not FakeDomainBackend targetBackend)
+        {
+            return ResourceTransferAttempt.NotEligible;
+        }
+
+        if (!ThrowDuringResourceTransfer)
+        {
+            return ResourceTransferAttempt.NotEligible;
+        }
+
+        // Simulate a cross-world macro that commits a source-side version change and
+        // a target-side resource mutation before the adapter throws.
+        _version++;
+        targetBackend.AddJar(DomainFixtures.Wood, LiquidKind.Yin);
+        throw new InvalidOperationException("Injected failure after partial resource transfer.");
     }
 
     public void Dispose() => Disposed = true;
