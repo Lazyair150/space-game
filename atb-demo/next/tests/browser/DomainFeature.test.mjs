@@ -34,6 +34,38 @@ test("domain feature reads the shared state projection and formats event facts",
   assert.equal(feature.resourceZoneLabel(0), "资源区");
 });
 
+test("damage event formatting prefers structured outcomes and uses Detail only as a legacy fallback", () => {
+  const view = {
+    battle: { units: [{ unitId: 7, roleName: "先锋" }, { unitId: 8, roleName: "守卫" }] },
+    ownUnits: [],
+  };
+  const feature = createFeature(() => ({ view }));
+  const structured = feature.formatEvent({
+    kind: "DamageDealt",
+    unitId: 7,
+    targetUnitId: 8,
+    amount: 0,
+    beforeHp: 10,
+    afterHp: 10,
+    detail: "Strike:1:2:1",
+    damageOutcomes: [{
+      channel: "Strike",
+      rawDamageFixed: 49,
+      armorConsumptionFixed: 49,
+      armorSpentFixed: 0,
+      overflowFixed: 49,
+      bypassedArmor: false,
+      brokeArmor: false,
+    }],
+  });
+
+  assert.match(structured, /逐通道结算 打击：原始 0\\.0049 · 抵甲需求 0\\.0049 · 实际耗甲 0 · HP 溢出 0\\.0049/);
+  assert.doesNotMatch(structured, /承伤（兼容摘要）/);
+
+  const legacy = feature.formatEvent({ kind: "DamageDealt", detail: "Strike:1:2:1" });
+  assert.match(legacy, /承伤（兼容摘要）Strike:吸甲1\\/溢出2\\/破甲/);
+});
+
 test("domain feature keeps resource shape projection local", () => {
   const feature = createFeature(() => null);
   assert.equal(feature.resourceShapeMeta("木").symbol, "◆");
