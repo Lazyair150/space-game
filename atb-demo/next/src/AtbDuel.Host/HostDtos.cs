@@ -129,6 +129,8 @@ public sealed record HostTranscriptOperation(
     IReadOnlyList<SkillOrderInstance>? SkillOrders = null,
     IReadOnlyDictionary<string, string>? Concepts = null,
     string? CharacterInstanceId = null,
+    string? CharacterRoleId = null,
+    string? CharacterName = null,
     PlayerSide? FromSeat = null,
     PlayerSide? ToSeat = null,
     string? SourceCharacterInstanceId = null,
