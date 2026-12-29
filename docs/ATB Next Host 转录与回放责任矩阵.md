@@ -5,15 +5,23 @@
 
 ## 1. 当前数据通道
 
-| 数据/机制 | 当前所有者 | 输入与记录内容 | 持久化/生命周期 | 能力与边界 |
+| 数据/机制 | 权威所有者 | 输入范围与内容 | 可见性/敏感性 | 持久化、版本与恢复边界 |
 |---|---|---|---|---|
-| Kernel ReplayLog / Authority replay digest | Authority / Kernel 会话 | 已接受的战斗意图、计划和确定性战斗状态 | 会话内；导出 digest 用于最终一致性校验 | 能验证回放后的战斗摘要，不等于完整 Host 库存审计 |
-| HostTranscript | `LocalDuelService` 持有的 `HostTranscript` | 已接受的准备、概念、角色/装备/技能库存命令、战斗意图、热座交接 | 内存列表；通过 Session Export API 显式导出 DTO | 是 Host 命令转录，不是自动落盘的持久审计日志 |
-| HostTranscript DTO | Contracts / Host API | 格式版本、API 版本、内容版本与哈希、seed、hot-seat 模式、操作序列、最终 digest | 由调用方导出/保存/导入；Host 本身不替用户归档导出文件 | 提供可验证的跨会话回放输入；当前要求精确匹配 API 与内容 |
-| HostCollectionTranscriptRewinder | Host 回放用例 | 逆序撤销转录中能恢复起点的库存变化 | 仅在隔离的候选 Store 上执行 | 只负责库存逆向还原，不创建会话、不执行正向命令、不触碰活动 Store |
-| LocalDuelTranscriptReplayer | Host 回放用例 | 经窄接口读取候选准备会话、库存和命令端口 | 仅候选会话生命周期内 | 通过 Host 用例入口重放；未知命令或无效字段带操作序号失败 |
-| CharacterDomain.Events | 每个 CharacterDomain 实例 | 资源域内模块、订单、资源变化、冻结、跨域转移等领域事件；支持关联 Kernel CauseEventId | 随 CharacterDomain 实例存在；不是 HostTranscript 的库存命令列表 | 用于描述资源域内部发生的事实；不能单独代表整场战斗或完整 Host 命令历史 |
-| PlayerCharacterCollectionStore archive | Host 库存 Store | 角色、席位技能库存、装配、武器与防具个体及 Profile | 原子档案替换；独占档案写锁控制写入 | 是玩家可编辑库存的持久化快照，不包含完整战斗状态与 Host 命令顺序 |
+| Kernel ReplayLog | `KernelMatch` | 初始 UnitSeed/技能、规则集/战场/阶段图/可见性配置、已接受 Kernel 命令、最终摘要 | 权威内部数据，包含隐藏单位、技能和装备事实；不得直接作为客户端投影 | 随 KernelMatch 会话存在；可用于确定性重建和摘要核对；不包含 Host 库存命令、概念选择或完整 Host 状态 |
+| Authority ProjectedEvent / ProjectedReplay | `AuthorityProjector` | 从 Kernel 与 Authority 事实按 ViewerScope 投影初始视图、事件流和最终视图 | 按 Public、Owner、AuthorityOnly 字段声明过滤；Owner 只见所属单位私有事实；每个观察者有独立连续序号 | 会话内投影；可从权威会话回放重建；不是完整权威事件账本，不能反向重建隐藏状态 |
+| HostTranscript | `LocalDuelService` 持有的 `HostTranscript` | 已接受的准备、概念、角色/装备/技能库存命令、战斗意图和热座交接 | 完整 Host 操作载荷可能包含 Profile、技能个体与库存私有信息；属于有权限的会话工件，不是观战数据 | 内存操作列表；通过 Session Export API 显式导出；Host 不自动落盘；用于候选会话重建，不是持久化库存审计日志 |
+| HostTranscript DTO | Contracts / Host API | 格式/API/内容版本与哈希、seed、hot-seat 模式、操作序列、最终 Kernel digest | 与 HostTranscript 同级的私有输入工件；导出者/导入者必须有会话权限 | 由调用方保存和归档；当前要求精确匹配 API 与内容版本；不提供历史格式自动迁移 |
+| HostReadOnlyReplayExporter 输出 | `HostReadOnlyReplayExporter` | 调用 `AuthoritySession.ExportProjectedReplay(viewer)`，附加规则/准备协议上下文 | 严格按请求的 ViewerScope；不导出 Kernel ReplayLog，不混入 HostTranscript 操作载荷 | 只读导出视图；不负责持久化；不是完整会话恢复输入 |
+| CharacterDomain.Events | 每个 `CharacterDomain` 实例 | 资源域内模块、订单、生产、资源变化、冻结和跨域转移事件；可关联 CauseEventId | 资源域/拥有者私有事实；不能把其他角色资源域或隐藏数据直接拼进公共投影 | 随资源域实例存在；供 Authority 生成相应拥有者视图；不是整场战斗或 Host 命令历史 |
+| ResourceWorld ExecutionEventStream | 单次 `Execution` | 执行阶段、步骤检查、资源观察和执行过程事件 | 资源执行过程观察；是否对 Host 暴露由上层拥有者视图决定，不是公共战斗事件源 | 单次 Execution 内从 1 编号；内存观察流；观察者异常单独记录，不改变发布结果；不是持久化事件源或世界提交账本 |
+| World CommitEnvelope / WorldCommitRecord | `World` / `WorldCommitLedger` | 一次成功 Primitive Transition 的提交身份、业务事实、变化区/队列/通道及提交后版本 | 世界内部提交账目；不能等同于玩家可见事件流 | WorldIncarnationId 内 CommitId 单调递增；只保留最近 256 个 envelope，并另存 Last；不保存旧值、不提供回滚/自动恢复，也不是无限历史日志 |
+| World CommitFaultRecord | `World` / `WorldCommitLedger` | Validate、Apply、Publish 等阶段的故障位置、异常、事实/参与者/Primitive 进度 | 内部故障诊断，不是普通业务成功事件 | 独立于成功提交记录；RequiresRecovery=true；故障世界拒绝普通后续提交；不承诺自动回滚，必须由独立恢复流程处理 |
+| WorldResourceSnapshot | `WorldResourceSnapshotCache` / `World` | 一次成功提交后的当前资源区、工作台和版本快照 | 依拥有者资源域投影规则提供，不是公开回放 | 表示当前提交后状态，不支持按全局事件序号查询历史；WorldVersion 是提交后版本，不是时间戳 |
+| PlayerCharacterCollectionStore archive | Host 库存 Store | 角色、席位技能库存、装配、武器与防具个体及 Profile | 玩家私有库存数据 | 原子档案替换；独占档案写锁控制写入；是库存快照，不包含完整战斗状态或 Host 命令顺序 |
+
+**编号不可互换：** Kernel/Authority 的观察者序号、单次 Execution 的 `ExecutionEvent.Sequence`、World 的 `CommitId`、提交后的 `WorldVersion` 和角色资源域 `GlobalTick` 属于不同坐标。`CommitId` 只在同一 `WorldIncarnationId` 内有意义；`WorldVersion` 不是时间戳；Execution 序号在每次 Execution 内重新开始。
+
+**责任区分：** Kernel ReplayLog 是战斗确定性重建输入；Authority ProjectedReplay 是观察者过滤后的只读视图；HostTranscript 是完整 Host 命令转录；库存 archive 是玩家库存当前快照；ResourceWorld ExecutionEvent 是执行过程观察；WorldCommitLedger 是有界提交/故障账目。它们不能互相替代，也没有共同的全局提交序号。
 
 ## 2. 回放导入的实际提交顺序
 
