@@ -46,6 +46,7 @@ public sealed class CharacterCreationArchiveFailureTests
                 request,
                 session,
                 collection,
+                new HostTranscript(),
                 () => PlayerSide.Player0,
                 () => null!));
 
