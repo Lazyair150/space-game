@@ -54,6 +54,7 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
     private CharacterCollectionArchiveLock? _archiveLock;
     private bool _archivePreserved;
     private bool _suppressWrites;
+    private int _disposed;
 
     /// <summary>
     /// 磁盘库存档案被保留为只读、而没有重置或重写的原因。
@@ -643,14 +644,20 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
 
     private void EnsureArchiveEditable()
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_archivePreserved)
             throw new HostConflictException("The collection archive is preserved for recovery; inventory and loadout edits are disabled until it is repaired.");
+        if (_path is not null && _archiveLock is null)
+            throw new HostConflictException("The collection archive write lock is not held; inventory and loadout edits are disabled.");
     }
 
     private void Save()
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_path is null || _archivePreserved || _suppressWrites)
             return;
+        if (_archiveLock is null)
+            throw new HostConflictException("The collection archive write lock is not held; refusing to persist inventory changes.");
 
         var document = new PersistedDocument(CurrentSchemaVersion, _characterInventory.Records.Values
             .Select(character => character with { Loadout = null })
@@ -686,6 +693,9 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
     /// </summary>
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         var archiveLock = Interlocked.Exchange(ref _archiveLock, null);
         archiveLock?.Dispose();
     }
