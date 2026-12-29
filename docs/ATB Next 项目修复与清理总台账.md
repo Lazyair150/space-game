@@ -51,15 +51,16 @@
   - CI：https://github.com/Lazyair150/space-game/actions/runs/52552111269
 - [x] 伤害显示精度与浏览器格式测试由 CI #1575 通过；Host.Tests 89 项、Kernel.Tests 206 项、Node browser tests 43 项、Scale.Tests 10 项均 0 Failed。
   - CI：https://github.com/Lazyair150/space-game/actions/runs/52555377761
-- [ ] Reset Transcript 预分配修复正在由 CI #1576 验证。
+- [x] Reset Transcript 预分配修复由 CI #1576 全绿验证；Debug/Release Build、浏览器脚本与 E2E、架构/集成/单元测试、Scale 与 Windows Launcher 均通过。
   - CI：https://github.com/Lazyair150/space-game/actions/runs/52555819578
+  - 代码提交：`3cd5387f0c3e9a6fd79fb36b9bdcaf9797e5c46c`
 
 ### 2.3 工程验证
 
 - [x] CI 覆盖 Debug/Release 构建、内容包校验、浏览器脚本检查、浏览器 E2E、架构测试、集成测试、各测试程序集和性能测试。
 - [x] Windows Launcher Smoke 已修复模块 URI 拼接，并在先前 CI 运行中通过。
 - [x] Host 生命周期与档案锁修复由 CI #1551 验证通过；固定点显示修复由 CI #1575 验证通过。
-- [ ] Reset 提交边界修复等待 CI #1576 完成。
+- [x] Reset 提交边界修复由 CI #1576 全绿验证。
 
 ## 3. P1：可靠性与规则正确性收尾
 
