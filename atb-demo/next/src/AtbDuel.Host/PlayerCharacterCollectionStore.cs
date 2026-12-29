@@ -500,7 +500,7 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
         }
     }
 
-    public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name, bool persist = true)
+    public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name, bool persist = true, string? instanceId = null)
     {
         EnsureArchiveEditable();
         if (!_roles.TryGetValue(roleId, out var role))
@@ -511,7 +511,7 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
         if (displayName.Length > 48)
             throw new ArgumentException("Character name cannot exceed 48 characters.", nameof(name));
 
-        var id = "char-" + Guid.NewGuid().ToString("N");
+        var id = string.IsNullOrWhiteSpace(instanceId) ? "char-" + Guid.NewGuid().ToString("N") : instanceId.Trim();
         var character = new PlayerOwnedCharacterProfile(
             id, owner, role.Id, displayName, null, CharacterInstanceProfile.FromDefinition(role));
         _ = character.Instance;
