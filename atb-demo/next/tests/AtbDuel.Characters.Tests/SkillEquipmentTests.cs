@@ -281,13 +281,19 @@ public sealed class SkillEquipmentTests
 
         var friendlyFire = MakeDefinition(new SkillPowerTierDefinition(
             1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Group, false,
-            PatternWidth: 2, Affected: PatternAffectedSide.Both, RequiresOccupant: false));
+            PatternWidth: 2, Affected: PatternAffectedSide.Both, RequiresOccupant: false, CenterAnchored: true));
         Assert.Empty(SkillPowerTierResolver.Validate(friendlyFire));
         Assert.Empty(ContentValidation.Validate(friendlyFire));
 
+        // 声明新形式字段但不显式声明中心锚定：内容校验必须拒绝隐式推导。
+        Assert.NotEmpty(ContentValidation.Validate(MakeDefinition(friendlyFire.PowerTiers![0] with
+        {
+            Level = 1, CenterAnchored = false,
+        })));
+
         var friendlyFireWithSelf = MakeDefinition(new SkillPowerTierDefinition(
             1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, true,
-            PatternWidth: 3, Affected: PatternAffectedSide.Both));
+            PatternWidth: 3, Affected: PatternAffectedSide.Both, CenterAnchored: true));
         Assert.Empty(SkillPowerTierResolver.Validate(friendlyFireWithSelf));
         Assert.Empty(ContentValidation.Validate(friendlyFireWithSelf));
 
@@ -313,5 +319,36 @@ public sealed class SkillEquipmentTests
             1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
             CenterAnchored: true, RequiresOccupant: false));
         Assert.NotEmpty(ContentValidation.Validate(singleWithoutOccupant));
+    }
+
+    [Fact]
+    public void Content_and_runtime_tier_validation_share_one_rule_set()
+    {
+        SkillDefinition MakeDefinition(SkillPowerTierDefinition tier) => new(
+            "skill:shared", "共享校验", "test", SkillKind.Weapon, null,
+            [
+                tier with { Level = 1, MinimumTotalJars = 2, Value = 5 },
+                tier with { Level = 2, MinimumTotalJars = 4, Value = 7 },
+                tier with { Level = 3, MinimumTotalJars = 6, Value = 9 },
+            ]);
+
+        var valid = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Group, false,
+            PatternWidth: 2, Affected: PatternAffectedSide.Both, RequiresOccupant: false, CenterAnchored: true));
+        Assert.Empty(ContentValidation.Validate(valid));
+        Assert.Empty(SkillPowerTierResolver.Validate(valid));
+
+        // 两个入口对同一条玩法规则的判定必须一致，不会出现一边通过一边拒绝。
+        var invalid = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Group, false,
+            PatternWidth: 2, Affected: PatternAffectedSide.Both, RequiresOccupant: false, CenterAnchored: false));
+        Assert.NotEmpty(ContentValidation.Validate(invalid));
+        Assert.NotEmpty(SkillPowerTierResolver.Validate(invalid));
+
+        var allyDamage = MakeDefinition(new SkillPowerTierDefinition(
+            1, 2, 5, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+            Affected: PatternAffectedSide.Ally));
+        Assert.NotEmpty(ContentValidation.Validate(allyDamage));
+        Assert.NotEmpty(SkillPowerTierResolver.Validate(allyDamage));
     }
 }

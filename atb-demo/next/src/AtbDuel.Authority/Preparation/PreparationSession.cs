@@ -999,9 +999,8 @@ public sealed partial class PreparationSession
         return composition;
     }
 
-    // Compatibility name retained for callers that still carry a character context.
-    // Skill inventory ownership is seat-scoped; characterInstanceId is intentionally not an owner key.
-    private SkillLibrary GetOrCreateSkillLibrary(int seatIndex, string characterInstanceId)
+    // 技能库存按席位拥有；调用方直接以席位索引访问，不再保留无意义的角色 ID 参数（G4）。
+    private SkillLibrary SkillLibraryFor(int seatIndex)
         => _skillInventories[seatIndex];
 
     private WeaponInstanceProfile? FindWeaponProfile(int seatIndex, string? weaponInstanceId)
@@ -1011,41 +1010,12 @@ public sealed partial class PreparationSession
                 : null;
 
     /// <summary>
-    /// 内容定义包含集合成员，record 自动生成的相等性会按集合引用比较。
-    /// 准备会话持有冻结后的内容副本，而调用方可能仍持有原文档中的等值定义，
-    /// 因此这里按内容字段比较，避免把等价定义误判成未知定义。
+    /// 统一使用内容定义结构指纹比较冻结副本与调用方定义（INS-04）。
+    /// 新增字段自动纳入比较，避免逐字段手写比较遗漏目标模式等字段。
     /// </summary>
     private static bool WeaponDefinitionsEquivalent(WeaponDefinition left, WeaponDefinition right)
-        => ReferenceEquals(left, right)
-           || (left.Id == right.Id
-               && left.Name == right.Name
-               && left.Category == right.Category
-               && left.HitCount == right.HitCount
-               && left.Range == right.Range
-               && left.TargetMode == right.TargetMode
-               && left.TickModifier == right.TickModifier
-               && left.AttackKind == right.AttackKind
-               && left.PhysicalCoefficientBasisPoints == right.PhysicalCoefficientBasisPoints
-               && left.MagicCoefficientBasisPoints == right.MagicCoefficientBasisPoints
-               && left.Note == right.Note
-               && left.SkillSlotCapacity == right.SkillSlotCapacity
-               && left.HitCountInheritedFromCategory == right.HitCountInheritedFromCategory
-               && left.SegmentMultipliersInheritedFromCategory == right.SegmentMultipliersInheritedFromCategory
-               && left.CanSelectTargetsBehindUnits == right.CanSelectTargetsBehindUnits
-               && left.PatternWidth == right.PatternWidth
-               && left.Affected == right.Affected
-               && left.RequiresOccupant == right.RequiresOccupant
-               && left.CenterAnchored == right.CenterAnchored
-               && left.AttributeGrade == right.AttributeGrade
-               && (left.DamagePanel ?? []).SequenceEqual(right.DamagePanel ?? [])
-               && (left.SegmentMultipliersBasisPoints ?? []).SequenceEqual(right.SegmentMultipliersBasisPoints ?? []));
+        => ContentDefinitionFingerprint.StructurallyEqual(left, right);
 
     private static bool ArmorDefinitionsEquivalent(ArmorDefinition left, ArmorDefinition right)
-        => ReferenceEquals(left, right)
-           || (left.Id == right.Id
-               && left.Name == right.Name
-               && left.PhysicalArmor == right.PhysicalArmor
-               && left.MagicArmor == right.MagicArmor
-               && left.Note == right.Note
-               && (left.ChannelResistances ?? []).SequenceEqual(right.ChannelResistances ?? []));
+        => ContentDefinitionFingerprint.StructurallyEqual(left, right);
 }

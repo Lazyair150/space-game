@@ -38,7 +38,7 @@ export function describePatternSemantics(item) {
   const parts = [`形式宽度 ${width}`, `作用 ${affected}`];
   if (item.centerAnchored === true) parts.push("中心格锚定");
   if (item.requiresOccupant === false) parts.push("可施放空格");
-  parts.push(item.blocker === "FirstUnit" ? "首个占位单位阻拦"
+  parts.push(item.blocker === "FirstUnit" ? "首个占位单位阻拦射线（友军/冻结亦阻挡，尸体不挡；首个不受影响则停止）"
     : item.canSelectTargetsBehindUnits === false ? "前排遮挡后排" : "允许越过前排");
   return parts.join(" · ");
 }

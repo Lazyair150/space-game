@@ -13,6 +13,9 @@ namespace AtbDuel.Host;
 internal sealed class CharacterCollectionArchiveLock : IDisposable
 {
     private static readonly ConcurrentDictionary<string, CharacterCollectionArchiveLock> ProcessLocks = new(StringComparer.OrdinalIgnoreCase);
+    // 进程内获取/释放必须与句柄打开原子化，否则同一进程并发 TryAcquire
+    // 可能把释放瞬间的自建句柄误判为「另一个进程持锁」（TX-01）。
+    private static readonly object Gate = new();
 
     private readonly string _lockPath;
     private readonly FileStream? _handle;
@@ -41,29 +44,33 @@ internal sealed class CharacterCollectionArchiveLock : IDisposable
         var lockPath = LockPathFor(archivePath);
         var key = Path.GetFullPath(lockPath);
 
-        while (true)
+        lock (Gate)
         {
-            var existing = ProcessLocks.GetOrAdd(
-                key,
-                _ => new CharacterCollectionArchiveLock(lockPath, OpenExclusive(lockPath)));
-
-            if (existing._handle is null)
+            while (true)
             {
-                // 该路径的锁已被另一个进程独占：同进程内也不再取第二把锁。
-                return null;
-            }
+                var existing = ProcessLocks.GetOrAdd(
+                    key,
+                    _ => new CharacterCollectionArchiveLock(lockPath, OpenExclusive(lockPath)));
 
-            lock (existing)
-            {
-                if (existing._disposed)
+                if (existing._handle is null)
                 {
-                    // 已被释放：从字典移除后重试，重新打开句柄。
+                    // 该路径的锁已被另一个进程独占：同进程内也不再取第二把锁。
                     ProcessLocks.TryRemove(new KeyValuePair<string, CharacterCollectionArchiveLock>(key, existing));
-                    continue;
+                    return null;
                 }
 
-                existing._processReferences++;
-                return existing;
+                lock (existing)
+                {
+                    if (existing._disposed)
+                    {
+                        // 已被释放：从字典移除后重试，重新打开句柄。
+                        ProcessLocks.TryRemove(new KeyValuePair<string, CharacterCollectionArchiveLock>(key, existing));
+                        continue;
+                    }
+
+                    existing._processReferences++;
+                    return existing;
+                }
             }
         }
     }
@@ -97,22 +104,27 @@ internal sealed class CharacterCollectionArchiveLock : IDisposable
 
     public void Dispose()
     {
-        lock (this)
+        lock (Gate)
         {
-            if (_disposed)
+            lock (this)
             {
-                return;
-            }
+                if (_disposed)
+                {
+                    return;
+                }
 
-            _disposed = true;
-            if (--_processReferences > 0)
-            {
-                // 同进程内仍有其他持有者：句柄必须继续把持。
-                return;
-            }
+                // 引用计数归零前锁对象仍然有效：此时绝不能标记 _disposed，
+                // 否则后续 TryAcquire 会把仍在把持句柄的共享锁从字典剔除并误判为跨进程冲突。
+                if (--_processReferences > 0)
+                {
+                    // 同进程内仍有其他持有者：句柄必须继续把持。
+                    return;
+                }
 
-            ProcessLocks.TryRemove(new KeyValuePair<string, CharacterCollectionArchiveLock>(_lockPath, this));
-            _handle?.Dispose();
+                _disposed = true;
+                ProcessLocks.TryRemove(new KeyValuePair<string, CharacterCollectionArchiveLock>(_lockPath, this));
+                _handle?.Dispose();
+            }
         }
     }
 }

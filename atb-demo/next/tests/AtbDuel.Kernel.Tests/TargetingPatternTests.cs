@@ -67,7 +67,8 @@ public sealed class TargetingPatternTests
     public void Centered_pattern_applies_to_own_cell_and_both_sides_without_occupant_requirement()
     {
         // 陨石式：射程 2、形式宽度 3、中心格 3、敌友皆受影响、自身格 0 可被覆盖且空格可施放。
-        var pattern = new TargetingPattern(2, 3, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false);
+        var pattern = new TargetingPattern(2, 3, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false,
+            Anchor: PatternAnchorMode.Center);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
@@ -90,7 +91,8 @@ public sealed class TargetingPatternTests
     [Fact]
     public void Width_two_pattern_covers_self_cell_and_rejects_incomplete_placement()
     {
-        var pattern = new TargetingPattern(1, 2, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false);
+        var pattern = new TargetingPattern(1, 2, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false,
+            Anchor: PatternAnchorMode.Center);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
@@ -112,7 +114,8 @@ public sealed class TargetingPatternTests
     [Fact]
     public void First_eligible_blocker_stops_ray_at_first_living_affected_unit()
     {
-        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit);
+        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit,
+            Anchor: PatternAnchorMode.Center);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
@@ -133,7 +136,8 @@ public sealed class TargetingPatternTests
     [Fact]
     public void Dead_occupant_does_not_block_first_eligible_ray()
     {
-        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit);
+        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy, Blocker: BlockerRule.FirstUnit,
+            Anchor: PatternAnchorMode.Center);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
@@ -194,7 +198,8 @@ public sealed class TargetingPatternTests
     [Fact]
     public void Ally_pattern_covers_self_cell_and_allies_within_the_window()
     {
-        var pattern = new TargetingPattern(2, 3, AffectedSide.Ally, AllowSelf: true, RequiresOccupant: true);
+        var pattern = new TargetingPattern(2, 3, AffectedSide.Ally, AllowSelf: true, RequiresOccupant: true,
+            Anchor: PatternAnchorMode.Center);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, hp: 10, currentWeapon: PatternWeapon(pattern)),
@@ -232,7 +237,8 @@ public sealed class TargetingPatternTests
         Assert.Null(layout.Step("N1", -1, 1));
         Assert.Equal("N3", layout.Ray("N2", 1)[0].Id);
 
-        var pattern = new TargetingPattern(1, 3, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false);
+        var pattern = new TargetingPattern(1, 3, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false,
+            Anchor: PatternAnchorMode.Center);
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 20, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
@@ -348,5 +354,156 @@ public sealed class TargetingPatternTests
         Assert.False(new TargetingPattern(2, 1, AffectedSide.Ally).IsCenterAnchored);
         Assert.True(new TargetingPattern(2, 1, AffectedSide.Enemy,
             Anchor: PatternAnchorMode.Center).IsCenterAnchored);
+    }
+
+    [Fact]
+    public void Explicit_legacy_compatibility_state_is_not_inferred_from_rule_attributes()
+    {
+        Assert.False(new TargetingPattern(2, 1, AffectedSide.Enemy).IsLegacyUnitTargeted);
+        Assert.False(new TargetingPattern(2, 3, AffectedSide.Both, RequiresOccupant: false).IsLegacyUnitTargeted);
+        Assert.True(TargetingPattern.FromLegacy(TargetSide.Enemy, 2, false, true).IsLegacyUnitTargeted);
+        Assert.True(new TargetingPattern(2, 1, AffectedSide.Enemy, LegacyUnitSelection: true).IsLegacyUnitTargeted);
+    }
+
+    [Fact]
+    public void Reach_limits_only_the_anchor_and_pattern_out_of_bounds_is_separate()
+    {
+        // 锚点恰好在最大射程（cell 5，距 cell 3 为 2），宽度 3 覆盖 cell 4/5/6，不受射程截断。
+        var pattern = new TargetingPattern(2, 3, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false,
+            Anchor: PatternAnchorMode.Center);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
+            UnitSeed.Battle(4, KernelSide.Player1, 6, 50, maxHp: 20),
+        ]);
+
+        var outOfReach = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P1-3"));
+        Assert.Equal(ActionRejectCode.PatternOutOfReach, match.PreviewPlan(outOfReach).Reject!.Code);
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P1-2"));
+        Assert.True(match.PreviewPlan(plan).Accepted, match.PreviewPlan(plan).Reject?.Code.ToString());
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(17, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(17, match.State.Battle.Find(Id(3))!.Hp);
+        Assert.Equal(17, match.State.Battle.Find(Id(4))!.Hp);
+
+        // 边界锚点（cell 6）宽度 3 需要 cell 7，拓扑不存在 → PatternOutOfBounds（与超射程区分）。
+        var edgePattern = new TargetingPattern(3, 3, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false,
+            Anchor: PatternAnchorMode.Center);
+        var (edgeMatch, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(edgePattern)),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+        ]);
+        var edge = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P1-3"));
+        Assert.Equal(ActionRejectCode.PatternOutOfBounds, edgeMatch.PreviewPlan(edge).Reject!.Code);
+    }
+
+    [Fact]
+    public void Free_anchor_mode_does_not_expand_center_pattern()
+    {
+        var pattern = new TargetingPattern(2, 3, AffectedSide.Both, AllowSelf: true, RequiresOccupant: false,
+            Anchor: PatternAnchorMode.Free);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20,
+                currentWeapon: PatternWeapon(pattern, mode: TargetMode.Single)),
+            UnitSeed.Battle(2, KernelSide.Player0, 2, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 4, 50, maxHp: 20),
+        ]);
+
+        // Free 模式只接受显式目标单位，不会以中心格自动展开宽度 3。
+        var anchorOnly = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P0-3"));
+        Assert.Equal(ActionRejectCode.TargetRequired, match.PreviewPlan(anchorOnly).Reject!.Code);
+        var explicitTarget = Plan(new PlanStep(BaselineActions.CombatAttack, TargetUnitId: Id(3)));
+        Assert.True(match.SubmitPlan(explicitTarget).Accepted);
+        Assert.Equal(20, match.State.Battle.Find(Id(1))!.Hp);
+        Assert.Equal(20, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(17, match.State.Battle.Find(Id(3))!.Hp);
+    }
+
+    [Fact]
+    public void Single_center_pattern_requires_an_explicit_target_unit()
+    {
+        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy,
+            Blocker: BlockerRule.None, Anchor: PatternAnchorMode.Center);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20,
+                currentWeapon: PatternWeapon(pattern, mode: TargetMode.Single)),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
+        ]);
+
+        var anchorOnly = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P1-2"));
+        Assert.Equal(ActionRejectCode.TargetRequired, match.PreviewPlan(anchorOnly).Reject!.Code);
+        Assert.False(match.SubmitPlan(anchorOnly).Accepted);
+
+        var explicitTarget = Plan(new PlanStep(BaselineActions.CombatAttack,
+            TargetPositionId: "P1-2", TargetUnitId: Id(3)));
+        Assert.True(match.SubmitPlan(explicitTarget).Accepted);
+        Assert.Equal(17, match.State.Battle.Find(Id(3))!.Hp);
+        Assert.Equal(20, match.State.Battle.Find(Id(2))!.Hp);
+    }
+
+    [Fact]
+    public void Same_cell_center_anchor_exempts_first_unit_ray()
+    {
+        var pattern = new TargetingPattern(1, 3, AffectedSide.Enemy,
+            Blocker: BlockerRule.FirstUnit, Anchor: PatternAnchorMode.Center);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+        ]);
+
+        // direction=0：中心与施法者同格，作为特殊范围攻击豁免射线阻挡，覆盖自身格与相邻格。
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack, TargetPositionId: "P0-3"));
+        Assert.True(match.PreviewPlan(plan).Accepted, match.PreviewPlan(plan).Reject?.Code.ToString());
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(17, match.State.Battle.Find(Id(2))!.Hp);
+    }
+
+    [Fact]
+    public void Custom_distance_matrix_must_satisfy_distance_axioms_and_adjacency_consistency()
+    {
+        var positions = new[]
+        {
+            new BattlefieldPosition("A", KernelSide.Player0, 1, 1, ["B"]),
+            new BattlefieldPosition("B", KernelSide.Player1, 1, 2, ["A"]),
+        };
+        var homes = new Dictionary<KernelSide, IReadOnlyList<string>>
+        {
+            [KernelSide.Player0] = ["A"],
+            [KernelSide.Player1] = ["B"],
+        };
+        var valid = new BattlefieldLayout("custom-distance", positions, homes,
+            (from, to) => from.Id == to.Id ? 0 : 1);
+        Assert.Equal(1, valid.Distance("A", "B"));
+
+        Assert.Throws<ArgumentException>(() => new BattlefieldLayout("adjacent-zero", positions, homes,
+            (_, _) => 0));
+        Assert.Throws<ArgumentException>(() => new BattlefieldLayout("nonzero-self", positions, homes,
+            (from, to) => from.Id == to.Id ? 1 : 2));
+        Assert.Throws<ArgumentException>(() => new BattlefieldLayout("asymmetric", positions, homes,
+            (from, to) => from.Id == "B" && to.Id == "A" ? 2 : 1));
+
+        var three = new[]
+        {
+            new BattlefieldPosition("A", KernelSide.Player0, 1, 1, ["B"]),
+            new BattlefieldPosition("B", KernelSide.Player0, 2, 2, ["A", "C"]),
+            new BattlefieldPosition("C", KernelSide.Player1, 1, 3, ["B"]),
+        };
+        var threeHomes = new Dictionary<KernelSide, IReadOnlyList<string>>
+        {
+            [KernelSide.Player0] = ["B", "A"],
+            [KernelSide.Player1] = ["C"],
+        };
+        // A→B=1, B→C=1, A→C=3 违反三角不等式。
+        Assert.Throws<ArgumentException>(() => new BattlefieldLayout("triangle", three, threeHomes,
+            (from, to) => from.Id == "A" && to.Id == "C" || from.Id == "C" && to.Id == "A" ? 3 : 1));
+        Assert.NotNull(valid);
     }
 }

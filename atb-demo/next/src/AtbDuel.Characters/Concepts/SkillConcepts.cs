@@ -187,73 +187,15 @@ public static class SkillPowerTierResolver
             .LastOrDefault();
     }
 
+    /// <summary>
+    /// 权威会话调用入口：与内容包校验共用 <see cref="SkillPowerTierRules"/>，
+    /// 只把结构化错误码转换为面向诊断的字符串。
+    /// </summary>
     public static IReadOnlyList<string> Validate(SkillDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        var errors = new List<string>();
-        var tiers = definition.PowerTiers;
-        if (tiers is null || tiers.Count != 3)
-        {
-            errors.Add($"Skill '{definition.Id}' must define exactly three effect levels (Lv.1, Lv.2, Lv.3).");
-            return errors;
-        }
-
-        var byLevel = new Dictionary<int, SkillPowerTierDefinition>();
-        foreach (var tier in tiers)
-        {
-            if (tier is null)
-            {
-                errors.Add($"Skill '{definition.Id}' contains a null power tier.");
-                continue;
-            }
-            if (tier.Level is < 1 or > 3)
-            {
-                errors.Add($"Skill '{definition.Id}' power tier level must be 1, 2 or 3.");
-                continue;
-            }
-            if (!byLevel.TryAdd(tier.Level, tier))
-            {
-                errors.Add($"Skill '{definition.Id}' declares level {tier.Level} more than once.");
-                continue;
-            }
-            if (tier.MinimumTotalJars <= 0)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} minimumTotalJars must be positive.");
-            if (tier.Value <= 0)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} value must be positive.");
-            if (tier.MaxTargets <= 0)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} maxTargets must be positive.");
-            if (tier.Range <= 0)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} range must be positive.");
-            if (!Enum.IsDefined(tier.Effect))
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} effect is invalid.");
-            if (!Enum.IsDefined(tier.TargetSide))
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} targetSide is invalid.");
-            if (!Enum.IsDefined(tier.TargetMode))
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} targetMode is invalid.");
-            if (tier.PatternWidth <= 0)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} patternWidth must be positive.");
-            if (tier.Affected is { } affected && !Enum.IsDefined(affected))
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} affected side is invalid.");
-            var effectiveAffected = tier.EffectiveAffected;
-            if (tier.Effect == SkillEffect.Damage
-                && (effectiveAffected == PatternAffectedSide.Ally
-                    || (tier.AllowSelf && effectiveAffected != PatternAffectedSide.Both)))
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} damage must affect enemies (or Both for friendly fire) and cannot allow self unless Both.");
-            if (tier.Effect == SkillEffect.Heal && effectiveAffected != PatternAffectedSide.Ally)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} heal must affect allies.");
-            if (tier.TargetMode == WeaponTargetMode.Single && tier.MaxTargets != 1)
-                errors.Add($"Skill '{definition.Id}' level {tier.Level} single-target mode requires maxTargets = 1.");
-        }
-
-        for (var level = 1; level <= 3; level++)
-        {
-            if (!byLevel.ContainsKey(level))
-                errors.Add($"Skill '{definition.Id}' is missing effect level {level}.");
-        }
-        if (byLevel.TryGetValue(1, out var first) && byLevel.TryGetValue(2, out var second) && second.MinimumTotalJars <= first.MinimumTotalJars)
-            errors.Add($"Skill '{definition.Id}' must require strictly more Jars for level 2 than level 1.");
-        if (byLevel.TryGetValue(2, out var middle) && byLevel.TryGetValue(3, out var last) && last.MinimumTotalJars <= middle.MinimumTotalJars)
-            errors.Add($"Skill '{definition.Id}' must require strictly more Jars for level 3 than level 2.");
-        return errors;
+        return SkillPowerTierRules.Validate(definition)
+            .Select(error => $"Skill '{definition.Id}' {error.Message} ({error.Code})")
+            .ToArray();
     }
 }

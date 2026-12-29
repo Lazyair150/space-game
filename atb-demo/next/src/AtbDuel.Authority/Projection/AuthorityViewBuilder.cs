@@ -621,6 +621,18 @@ internal static class AuthorityViewBuilder
                     : ProjectedResourceTransferDirection.Incoming,
                 Amount = transferred.MovedJars,
             },
+            ResourceTransferFaultedDomainEvent faulted => Base(ProjectedDomainEventKind.ResourceTransferFaulted) with
+            {
+                CounterpartDomainId = faulted.Counterpart.Value,
+                Amount = faulted.TransferredJarIds.Count,
+                DeliveredJars = faulted.AfterTargetJarCount,
+                TotalJars = faulted.BeforeSourceJarCount,
+                UntransferredJarCount = faulted.UntransferredSourceJarCount,
+                TransferredJarIds = faulted.TransferredJarIds,
+                RequiresManualRecovery = faulted.RequiresManualRecovery,
+                ErrorCode = faulted.Reason,
+                Detail = $"source:{faulted.BeforeSourceVersion}->{faulted.AfterSourceVersion};target:{faulted.BeforeTargetVersion}->{faulted.AfterTargetVersion};jars:{faulted.BeforeSourceJarCount}->{faulted.AfterSourceJarCount}/{faulted.BeforeTargetJarCount}->{faulted.AfterTargetJarCount};manual-recovery:{faulted.RequiresManualRecovery}",
+            },
             _ => throw new InvalidOperationException("Unknown domain event type: " + domainEvent.GetType().Name),
         };
     }

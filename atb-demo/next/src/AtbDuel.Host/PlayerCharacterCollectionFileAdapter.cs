@@ -51,7 +51,7 @@ internal static class PlayerCharacterCollectionFileAdapter
         return JsonSerializer.Deserialize<PersistedDocument>(File.ReadAllText(path), SerializerOptions);
     }
 
-    public static void WriteAtomic(string path, PersistedDocument document)
+    public static void WriteAtomic(string path, PersistedDocument document, string? temporarySuffix = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(document);
@@ -62,7 +62,7 @@ internal static class PlayerCharacterCollectionFileAdapter
             Directory.CreateDirectory(directory);
         }
 
-        var temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporaryPath = path + "." + (temporarySuffix ?? Guid.NewGuid().ToString("N")) + ".tmp";
         try
         {
             File.WriteAllText(temporaryPath, JsonSerializer.Serialize(document, SerializerOptions));

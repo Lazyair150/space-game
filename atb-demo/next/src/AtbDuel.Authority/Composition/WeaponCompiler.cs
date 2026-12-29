@@ -73,10 +73,8 @@ internal static class WeaponCompiler
             definition.PhysicalCoefficientBasisPoints,
             definition.MagicCoefficientBasisPoints,
             definition.SegmentMultipliersBasisPoints,
-            definition.CanSelectTargetsBehindUnits,
-            AuthoritySkillCatalog.ToPattern(
-                definition.Range, definition.PatternWidth, definition.EffectiveAffected, false,
-                definition.CanSelectTargetsBehindUnits, definition.RequiresOccupant, definition.CenterAnchored))
+            definition.EffectiveBlocker == PatternBlockerRule.None,
+            AuthoritySkillCatalog.ToPattern(TargetPatternDefinition.FromWeapon(definition)))
         {
             AttributeGrade = definition.AttributeGrade?.ToString(),
         };

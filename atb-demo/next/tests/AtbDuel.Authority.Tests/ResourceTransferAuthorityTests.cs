@@ -452,6 +452,29 @@ public sealed class ResourceTransferAuthorityTests
         var yResource = Assert.Single(factory.Backends[2].CaptureResourceDetails().Zones, z => z.Zone == 0);
         Assert.Single(yResource.Jars);
         var own = session.GetView(ViewerScope.Player0).OwnUnits!;
+        // TX-07：Faulted 必须给出结构化部分提交记录，而不是仅冻结双方资源域。
+        var faultedX = Assert.Single(
+            own.Single(u => u.UnitId == 1).Domain!.DomainEvents,
+            e => e.Kind == ProjectedDomainEventKind.ResourceTransferFaulted);
+        var faultedY = Assert.Single(
+            own.Single(u => u.UnitId == 2).Domain!.DomainEvents,
+            e => e.Kind == ProjectedDomainEventKind.ResourceTransferFaulted);
+        Assert.Equal(2, faultedX.CounterpartDomainId);
+        Assert.Equal(1, faultedY.CounterpartDomainId);
+        Assert.Equal(1, faultedX.Amount);
+        Assert.Equal(1, faultedY.Amount);
+        Assert.Equal(1, faultedX.DeliveredJars);
+        Assert.Equal(1, faultedY.DeliveredJars);
+        Assert.Equal(1, faultedX.TotalJars);
+        Assert.Equal(0, faultedX.UntransferredJarCount);
+        Assert.NotNull(faultedX.TransferredJarIds);
+        Assert.Single(faultedX.TransferredJarIds!);
+        Assert.True(faultedX.RequiresManualRecovery);
+        Assert.True(faultedY.RequiresManualRecovery);
+        Assert.Equal("resource-transfer-faulted", faultedX.ErrorCode);
+        Assert.Contains("source:", faultedX.Detail);
+        Assert.Contains("target:", faultedX.Detail);
+        Assert.Contains("manual-recovery:True", faultedX.Detail);
         Assert.True(own.Single(u => u.UnitId == 1).Domain!.Frozen);
         Assert.True(own.Single(u => u.UnitId == 2).Domain!.Frozen);
         Assert.Contains("resource-transfer", own.Single(u => u.UnitId == 1).Domain!.FrozenReason);

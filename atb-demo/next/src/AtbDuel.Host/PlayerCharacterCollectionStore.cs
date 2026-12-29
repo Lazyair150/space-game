@@ -51,7 +51,7 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
     private readonly PlayerWeaponInventory _weaponInventory = new();
     private readonly string? _path;
     private readonly Action<string, PersistedDocument> _archiveWriter;
-    private readonly CharacterCollectionArchiveLock? _archiveLock;
+    private CharacterCollectionArchiveLock? _archiveLock;
     private bool _archivePreserved;
     private bool _suppressWrites;
 
@@ -78,7 +78,7 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
         Action<string, PersistedDocument>? archiveWriter = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        _archiveWriter = archiveWriter ?? PlayerCharacterCollectionFileAdapter.WriteAtomic;
+        _archiveWriter = archiveWriter ?? ((path, document) => PlayerCharacterCollectionFileAdapter.WriteAtomic(path, document));
         _roles = content.Roles.ToDictionary(role => role.Id, StringComparer.Ordinal);
         _suppressWrites = suppressWrites;
         _skillDefinitions = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
@@ -673,6 +673,7 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
     /// </summary>
     public void Dispose()
     {
-        _archiveLock?.Dispose();
+        var archiveLock = Interlocked.Exchange(ref _archiveLock, null);
+        archiveLock?.Dispose();
     }
 }

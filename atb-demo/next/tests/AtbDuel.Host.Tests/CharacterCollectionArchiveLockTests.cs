@@ -49,6 +49,51 @@ public sealed class CharacterCollectionArchiveLockTests
     }
 
     [Fact]
+    public void Shared_process_lock_survives_one_holder_releasing_before_another_reacquires()
+    {
+        var path = NewPath();
+        var lockPath = CharacterCollectionArchiveLock.LockPathFor(path);
+        try
+        {
+            var content = LoadPack();
+            var first = new PlayerCharacterCollectionStore(content, persistent: true, archivePath: path);
+            var second = new PlayerCharacterCollectionStore(content, persistent: true, archivePath: path);
+            try
+            {
+                Assert.True(first.ArchiveLockHeld);
+                Assert.True(second.ArchiveLockHeld);
+                Assert.Null(second.LoadWarning);
+            }
+            finally
+            {
+                first.Dispose();
+            }
+
+            // 第一个持有者释放后，句柄仍由第二个持有者把持；新持有者必须共享同一把锁，
+            // 而不是把它当作「其他进程持锁」而转入只读保护。
+            var third = new PlayerCharacterCollectionStore(content, persistent: true, archivePath: path);
+            try
+            {
+                Assert.True(third.ArchiveLockHeld);
+                Assert.Null(third.LoadWarning);
+            }
+            finally
+            {
+                third.Dispose();
+                second.Dispose();
+            }
+
+            // 全部释放后可以重新独占打开锁文件。
+            using var reacquired = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(lockPath);
+        }
+    }
+
+    [Fact]
     public void Leftover_lock_file_without_a_holder_does_not_block_startup()
     {
         var path = NewPath();

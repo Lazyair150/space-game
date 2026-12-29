@@ -134,15 +134,40 @@ public sealed partial class AuthoritySession
                             skillInstanceId, orderInstance.Id);
                         if (resolvedSkill is not null && IsPatternTargeted(resolvedSkill.Targeting))
                         {
-                            foreach (var (positionId, cells) in PatternAnchors(resolvedSkill.Targeting, simulation.ActorId))
+                            foreach (var (positionId, cells, targetUnitIds) in PatternAnchors(
+                                         resolvedSkill.Targeting, simulation.ActorId))
                             {
+                                // Single 中心格模式必须显式指定目标单位；中心格只确定攻击形式范围。
+                                if (resolvedSkill.TargetMode == TargetMode.Single)
+                                {
+                                    foreach (var targetUnitId in targetUnitIds)
+                                    {
+                                        if (TryAdvance(simulation, actionId, target: targetUnitId, orderModuleId, token,
+                                                skillInstanceId, orderInstance.Id, targetPositionId: positionId) is null)
+                                            continue;
+                                        result.Add(new AuthorityActionCandidate
+                                        {
+                                            ActionId = actionId,
+                                            TargetUnitId = targetUnitId,
+                                            TargetPositionId = positionId,
+                                            PatternCells = cells,
+                                            Skill = projectedSkill,
+                                            OptionId = orderModuleId,
+                                            OptionVersion = token,
+                                            SkillInstanceId = skillInstanceId,
+                                            SkillOrderInstanceId = orderInstance.Id,
+                                        });
+                                    }
+                                    continue;
+                                }
+
                                 if (TryAdvance(simulation, actionId, target: null, orderModuleId, token,
                                         skillInstanceId, orderInstance.Id, targetPositionId: positionId) is null)
                                     continue;
                                 result.Add(new AuthorityActionCandidate
                                 {
                                     ActionId = actionId,
-                                    // 模式行动的身份是中心格锚点；方向与目标由模式解析派生，
+                                    // Group/Random 模式行动的身份是中心格锚点；方向与目标由模式解析派生，
                                     // 不能把锚点格的占位单位当作被选目标（否则射线穿过空格/友军会被误拒）。
                                     TargetUnitId = null,
                                     TargetPositionId = positionId,
@@ -222,15 +247,34 @@ public sealed partial class AuthoritySession
                         .FirstOrDefault(unit => unit.Id == simulation.ActorId)?.Current?.Profile;
                     if (attackProfile is not null && IsPatternTargeted(attackProfile.Targeting))
                     {
-                        foreach (var (positionId, cells) in PatternAnchors(attackProfile.Targeting, simulation.ActorId))
+                        foreach (var (positionId, cells, targetUnitIds) in PatternAnchors(
+                                     attackProfile.Targeting, simulation.ActorId))
                         {
+                            if (attackProfile.AttackMode == TargetMode.Single)
+                            {
+                                foreach (var targetUnitId in targetUnitIds)
+                                {
+                                    if (TryAdvance(simulation, actionId, target: targetUnitId, optionId, optionVersion,
+                                            targetPositionId: positionId) is null)
+                                        continue;
+                                    result.Add(new AuthorityActionCandidate
+                                    {
+                                        ActionId = actionId,
+                                        TargetUnitId = targetUnitId,
+                                        TargetPositionId = positionId,
+                                        PatternCells = cells,
+                                    });
+                                }
+                                continue;
+                            }
+
                             if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion,
                                     targetPositionId: positionId) is null)
                                 continue;
                             result.Add(new AuthorityActionCandidate
                             {
                                 ActionId = actionId,
-                                // 同上：武器中心格模式不携带锚点占位单位作为目标约束。
+                                // 同上：Group/Random 武器中心格模式不携带锚点占位单位作为目标约束。
                                 TargetUnitId = null,
                                 TargetPositionId = positionId,
                                 PatternCells = cells,
@@ -322,29 +366,43 @@ public sealed partial class AuthoritySession
 
     private static bool IsPatternTargeted(TargetingPattern pattern) => pattern.IsCenterAnchored;
 
-    /// <summary>列出居中锚点模式可放置的全部格位及其覆盖格坐标（使用战场布局的 Distance 算子）。</summary>
-    private IReadOnlyList<(string PositionId, IReadOnlyList<int> Cells)> PatternAnchors(
+    /// <summary>
+    /// 列出居中锚点模式可放置的全部格位、覆盖格坐标与覆盖内占位单位。
+    /// Reach 只裁决锚点；覆盖格由战场拓扑边界裁决，不再被 Reach 截断（TGT-01）。
+    /// </summary>
+    private IReadOnlyList<(string PositionId, IReadOnlyList<int> Cells, IReadOnlyList<int> TargetUnitIds)> PatternAnchors(
         TargetingPattern pattern, UnitId actorId)
     {
         var battle = _match.State.Battle;
         var battlefield = battle.Battlefield;
         var origin = battlefield.FindPosition(battle.Units.First(unit => unit.Id == actorId).PositionId);
         if (origin is null) return [];
-        var anchors = new List<(string, IReadOnlyList<int>)>();
+        var anchors = new List<(string PositionId, IReadOnlyList<int> Cells, IReadOnlyList<int> TargetUnitIds)>();
         foreach (var anchor in battlefield.Positions.OrderBy(position => position.Cell))
         {
             if (battlefield.Distance(origin, anchor) > pattern.Reach) continue;
             var cells = new List<int>(pattern.Offsets.Count);
+            var complete = true;
             foreach (var offset in pattern.Offsets)
             {
                 var cell = offset == 0
                     ? anchor
                     : battlefield.Step(anchor.Id, Math.Sign(offset), Math.Abs(offset));
-                if (cell is not null && battlefield.Distance(origin, cell) <= pattern.Reach)
-                    cells.Add(cell.Cell);
+                if (cell is null)
+                {
+                    complete = false;
+                    break;
+                }
+                cells.Add(cell.Cell);
             }
-            if (cells.Count == pattern.Offsets.Count)
-                anchors.Add((anchor.Id, cells));
+            if (!complete) continue;
+            IReadOnlyList<int> targets = battle.Positions
+                .Where(position => cells.Contains(position.Cell) && position.OccupantUnitId is not null)
+                .Select(position => position.OccupantUnitId!.Value)
+                .OrderBy(id => id)
+                .Select(id => id.Value)
+                .ToArray();
+            anchors.Add((anchor.Id, cells, targets));
         }
         return anchors;
     }

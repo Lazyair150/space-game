@@ -24,8 +24,8 @@ jobs:
       run:
         working-directory: atb-demo/next
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
       - name: Restore
@@ -37,7 +37,7 @@ jobs:
       - name: Validate content pack
         run: dotnet run --project tools/AtbDuel.ContentTool/AtbDuel.ContentTool.csproj --configuration Release --no-build -- validate content/base.v2.json
       - name: Setup Node 22 for Host browser smoke
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Check Host browser script syntax
@@ -119,16 +119,37 @@ jobs:
           done
           if [ "$browser_ready" -ne 1 ]; then cat /tmp/atb-prep-browser.log; exit 1; fi
           node tests/browser/HostPreparationBrowserSmoke.mjs
-      - name: Test ATB solution (excluding isolated scale budget)
-        run: dotnet test --solution AtbDuel.Next.slnx --configuration Release --no-build --no-restore --filter "FullyQualifiedName!~AtbDuel.Scale.Tests"
-      - name: Test scale and performance budget in isolation
-        run: dotnet test tests/AtbDuel.Scale.Tests/AtbDuel.Scale.Tests.csproj --configuration Release --no-build --no-restore
+      - name: Architecture dependency invariants
+        run: dotnet tests/AtbDuel.Architecture.Tests/bin/Release/net10.0/AtbDuel.Architecture.Tests.dll
+      - name: Cross-layer integration tests
+        run: dotnet tests/AtbDuel.Integration.Tests/bin/Release/net10.0/AtbDuel.Integration.Tests.dll
+      # xunit v3 projects are executables; the .NET 10 SDK's VSTest bridge discovers
+      # zero cases in them. Each test project must be launched directly so that a
+      # green CI job genuinely means every test ran (CI-03).
+      - name: Unit and integration tests (all xunit v3 executables except scale budget)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in \
+            AtbDuel.Authority.Tests \
+            AtbDuel.Characters.Tests \
+            AtbDuel.Contracts.Tests \
+            AtbDuel.Host.Tests \
+            AtbDuel.Kernel.Tests \
+            AtbDuel.ResourceWorld.Tests \
+            AtbDuel.V3Compatibility.Tests; do
+            echo "::group::$project"
+            dotnet "tests/$project/bin/Release/net10.0/$project.dll"
+            echo "::endgroup::"
+          done
+      - name: Scale and performance budget in isolation
+        run: dotnet tests/AtbDuel.Scale.Tests/bin/Release/net10.0/AtbDuel.Scale.Tests.dll
 
   windows-launcher-smoke:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
       - name: Build playable Host
@@ -207,7 +228,8 @@ jobs:
                 if ($moduleImports -notcontains $required) {
                   throw "The served composition root does not import $required."
                 }
-                $moduleResponse = Invoke-WebRequest -UseBasicParsing "$uri$required?v=$($build.appModulesSha256)"
+                $moduleUri = '{0}{1}?v={2}' -f $uri, $required, $build.appModulesSha256
+                $moduleResponse = Invoke-WebRequest -UseBasicParsing $moduleUri
                 if ($moduleResponse.StatusCode -ne 200 -or -not $moduleResponse.Content) {
                   throw "The imported module $required was not served by the restarted Host."
                 }

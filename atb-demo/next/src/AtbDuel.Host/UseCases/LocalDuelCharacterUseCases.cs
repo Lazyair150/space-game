@@ -64,9 +64,21 @@ internal static class LocalDuelCharacterUseCases
 
         var previousProfile = character.Profile
             ?? throw new InvalidOperationException("The stored character profile is missing; the collection archive requires migration.");
-        var updated = collection.UpdateProfile(owner, request.CharacterInstanceId, request.Profile
-            ?? throw new ArgumentException("A character instance profile is required.", nameof(request)));
-        preparation.RegisterCharacterProfile(owner, updated.CharacterInstanceId, updated.RoleId, updated.Profile!);
+        var requestedProfile = request.Profile
+            ?? throw new ArgumentException("A character instance profile is required.", nameof(request));
+        // Authority 先、库存档案后；任一步失败都回滚另一侧，避免跨层状态分叉（TX-02）。
+        var checkpoint = preparation.CaptureCheckpoint();
+        preparation.RegisterCharacterProfile(owner, character.CharacterInstanceId, character.RoleId, requestedProfile);
+        PlayerOwnedCharacterProfile updated;
+        try
+        {
+            updated = collection.UpdateProfile(owner, request.CharacterInstanceId, requestedProfile);
+        }
+        catch
+        {
+            preparation.RestoreCheckpoint(checkpoint);
+            throw;
+        }
         preparation.AdvanceRevisionForExternalMutation();
         transcript.RecordCharacterProfileUpdate(updated.CharacterInstanceId, previousProfile, updated.Profile!);
         return new HostWriteResponse(true, null, snapshot());

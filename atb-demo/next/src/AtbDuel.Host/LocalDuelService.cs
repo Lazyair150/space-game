@@ -24,6 +24,11 @@ public sealed class LocalDuelService : IDisposable
     private readonly bool _fixtureMode;
     private readonly bool _hotSeat;
     private PlayerCharacterCollectionStore _characterCollection;
+    /// <summary>
+    /// 库存档案释放所有权：创建独立 Store 的服务拥有释放责任；Reset 候选共享活动 Store，
+    /// 不拥有释放责任；ImportTranscript 候选在 AdoptSessionFrom 成功后将所有权转移给活动服务。
+    /// </summary>
+    private bool _ownsCharacterCollection;
     private readonly HostTranscript _transcript = new();
     private AuthoritySession? _session;
     private PreparationSession? _preparation;
@@ -41,6 +46,7 @@ public sealed class LocalDuelService : IDisposable
         _fixtureMode = fixtureMode;
         _hotSeat = hotSeat;
         _characterCollection = new PlayerCharacterCollectionStore(content.Document, persistent: !_fixtureMode, suppressWrites: suppressCollectionWrites);
+        _ownsCharacterCollection = true;
         _seed = initialSeed ?? DefaultSeed;
         if (_fixtureMode)
         {
@@ -68,6 +74,7 @@ public sealed class LocalDuelService : IDisposable
         _fixtureMode = source._fixtureMode;
         _hotSeat = source._hotSeat;
         _characterCollection = source._characterCollection;
+        _ownsCharacterCollection = false;
         _seed = seed;
         _concepts = HostConceptCatalog.Default;
         _activeSeat = PlayerSide.Player0;
@@ -113,10 +120,13 @@ public sealed class LocalDuelService : IDisposable
         // A protected archive or file-write failure must leave the active session usable.
         replay._characterCollection.ResumePersistence();
         var previousSession = _session;
+        var previousCollection = _characterCollection;
+        var previousOwnsCollection = _ownsCharacterCollection;
         _session = replay._session;
         _preparation = replay._preparation;
         _concepts = replay._concepts;
         _characterCollection = replay._characterCollection;
+        _ownsCharacterCollection = replay._ownsCharacterCollection;
         _seed = replay._seed;
         _activeSeat = replay._activeSeat;
         _intentCounter = replay._intentCounter;
@@ -124,7 +134,10 @@ public sealed class LocalDuelService : IDisposable
         _aiNote = null;
         replay._session = null;
         replay._preparation = null;
+        replay._ownsCharacterCollection = false;
         previousSession?.Dispose();
+        if (previousOwnsCollection)
+            previousCollection.Dispose();
     }
 
     private long PreparationRevision
@@ -484,6 +497,11 @@ public sealed class LocalDuelService : IDisposable
         _session?.Dispose();
         _session = null;
         _preparation = null;
+        if (_ownsCharacterCollection)
+        {
+            _ownsCharacterCollection = false;
+            _characterCollection.Dispose();
+        }
     }
 
     /// <summary>

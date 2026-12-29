@@ -229,7 +229,9 @@ public static class ContentPackV2Codec
                     writer.WriteBoolean("requiresOccupant", false);
                 if (weapon.CenterAnchored)
                     writer.WriteBoolean("centerAnchored", true);
-                if (!weapon.CanSelectTargetsBehindUnits)
+                if (weapon.Blocker is { } weaponBlocker)
+                    writer.WriteString("blocker", weaponBlocker.ToString());
+                else if (!weapon.CenterAnchored || !weapon.CanSelectTargetsBehindUnits)
                     writer.WriteBoolean("canSelectTargetsBehindUnits", false);
                 writer.WriteNumber("tickModifier", weapon.TickModifier);
                 writer.WriteString("attackKind", weapon.AttackKind.ToString());
@@ -298,7 +300,8 @@ public static class ContentPackV2Codec
                         writer.WriteNumber("maxTargets", tier.MaxTargets);
                         writer.WriteNumber("range", tier.Range);
                         writer.WriteString("effect", tier.Effect.ToString());
-                        writer.WriteString("targetSide", tier.TargetSide.ToString());
+                        if (tier.Affected is null)
+                            writer.WriteString("targetSide", tier.TargetSide.ToString());
                         writer.WriteString("targetMode", tier.TargetMode.ToString());
                         if (tier.PatternWidth != 1)
                             writer.WriteNumber("patternWidth", tier.PatternWidth);
@@ -309,7 +312,9 @@ public static class ContentPackV2Codec
                         if (tier.CenterAnchored)
                             writer.WriteBoolean("centerAnchored", true);
                         writer.WriteBoolean("allowSelf", tier.AllowSelf);
-                        if (!tier.CanSelectTargetsBehindUnits)
+                        if (tier.Blocker is { } tierBlocker)
+                            writer.WriteString("blocker", tierBlocker.ToString());
+                        else if (!tier.CenterAnchored || !tier.CanSelectTargetsBehindUnits)
                             writer.WriteBoolean("canSelectTargetsBehindUnits", false);
                         if (tier.AttackKind is SkillAttackKind attackKind)
                             writer.WriteString("attackKind", attackKind.ToString());
@@ -907,6 +912,10 @@ public static class ContentPackV2Codec
             var centerAnchored = item.TryGetProperty("centerAnchored", out _)
                 ? ReadBool(item, "centerAnchored", path, errors)
                 : false;
+            var blockerText = ReadNullableString(item, "blocker", path, errors);
+            var blocker = blockerText is null
+                ? (PatternBlockerRule?)null
+                : ParseEnum<PatternBlockerRule>(blockerText, "weapon.blocker.invalid", path + ".blocker", errors);
             var tickModifier = ReadInt(item, "tickModifier", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
             var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
@@ -969,6 +978,7 @@ public static class ContentPackV2Codec
                 || (affectedText is not null && affected is null)
                 || requiresOccupant is null
                 || centerAnchored is null
+                || (blockerText is not null && blocker is null)
                 || (attackKindText is not null && attackKind is null)
                 || (attributeGradeText is not null && attributeGrade is null)
                 || (attributeGrade is not null && (attackGrades.FirstOrDefault(entry => entry.Grade == attributeGrade.Value) is null))
@@ -1000,7 +1010,8 @@ public static class ContentPackV2Codec
                 patternWidth.Value,
                 affected,
                 requiresOccupant.Value,
-                centerAnchored.Value));
+                centerAnchored.Value,
+                blocker));
             index++;
         }
 
@@ -1075,7 +1086,8 @@ public static class ContentPackV2Codec
             var range = ReadInt(item, "range", tierPath, errors);
             var jars = ReadInt(item, "minimumTotalJars", tierPath, errors);
             var effectText = ReadString(item, "effect", tierPath, errors);
-            var sideText = ReadString(item, "targetSide", tierPath, errors);
+            // 新内容只写 affected；旧内容仍可写 targetSide，二者都不存在时报错。
+            var sideText = ReadNullableString(item, "targetSide", tierPath, errors);
             var targetModeText = ReadString(item, "targetMode", tierPath, errors);
             var allowSelf = ReadBool(item, "allowSelf", tierPath, errors);
             var canSelectTargetsBehindUnits = item.TryGetProperty("canSelectTargetsBehindUnits", out _)
@@ -1094,6 +1106,10 @@ public static class ContentPackV2Codec
             var centerAnchored = item.TryGetProperty("centerAnchored", out _)
                 ? ReadBool(item, "centerAnchored", tierPath, errors)
                 : false;
+            var blockerText = ReadNullableString(item, "blocker", tierPath, errors);
+            var blocker = blockerText is null
+                ? (PatternBlockerRule?)null
+                : ParseEnum<PatternBlockerRule>(blockerText, "skill.blocker.invalid", tierPath + ".blocker", errors);
             var attackKindText = ReadNullableString(item, "attackKind", tierPath, errors);
             var attackKind = attackKindText is null
                 ? (SkillAttackKind?)null
@@ -1121,7 +1137,17 @@ public static class ContentPackV2Codec
                 : null;
             var effects = ReadSkillEffects(item, tierPath, errors);
             var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", tierPath + ".effect", errors);
-            var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", tierPath + ".targetSide", errors);
+            SkillTargetSide? side;
+            if (sideText is not null)
+                side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", tierPath + ".targetSide", errors);
+            else if (affected is PatternAffectedSide declaredAffected)
+                side = declaredAffected == PatternAffectedSide.Ally ? SkillTargetSide.Ally : SkillTargetSide.Enemy;
+            else
+            {
+                errors.Add(new ContentError("skill.targetSide.required", tierPath + ".targetSide",
+                    "Either 'affected' or legacy 'targetSide' must be declared."));
+                side = null;
+            }
             var targetMode = ParseEnum<WeaponTargetMode>(targetModeText, "skill.targetMode.invalid", tierPath + ".targetMode", errors);
             if (level is int l && value is int v && maxTargets is int m && range is int r && jars is int j
                 && allowSelf is bool allow && canSelectTargetsBehindUnits is bool canSelectBehind
@@ -1129,6 +1155,7 @@ public static class ContentPackV2Codec
                 && requiresOccupant is bool requiresOccupantValue
                 && centerAnchored is bool centerAnchoredValue
                 && (affectedText is null || affected is not null)
+                && (blockerText is null || blocker is not null)
                 && effect is SkillEffect e && side is SkillTargetSide ts
                 && targetMode is WeaponTargetMode mode && attributeCoefficient is int coefficient
                 && hitCount is int hits
@@ -1140,7 +1167,7 @@ public static class ContentPackV2Codec
                 result.Add(new SkillPowerTierDefinition(
                     l, j, v, m, r, e, ts, mode, allow, effects,
                     attackKind, coefficient, hits, segmentMultipliers, canSelectBehind, attributeGrade,
-                    patternWidthValue, affected, requiresOccupantValue, centerAnchoredValue));
+                    patternWidthValue, affected, requiresOccupantValue, centerAnchoredValue, blocker));
             }
             index++;
         }

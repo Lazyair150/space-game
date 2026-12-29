@@ -36,6 +36,18 @@ public enum PatternAffectedSide
 }
 
 /// <summary>
+/// 射线阻拦规则，与 <see cref="PatternAffectedSide"/> 正交：
+/// None 允许越过前排占位单位；FirstUnit 遇到首个活着的占位单位即截断射线，
+/// 友军与冻结单位同样阻挡，尸体不挡刀。旧字段 CanSelectTargetsBehindUnits
+/// 仅在加载与兼容投影时映射到该枚举。
+/// </summary>
+public enum PatternBlockerRule
+{
+    None = 0,
+    FirstUnit = 1,
+}
+
+/// <summary>
 /// 伤害通道词汇。Strike 和 Slash 是两种物理通道，由
 /// 物理甲池抵扣；其余五种通道暂时复用 JAR 形状 ID（wood/fire/earth/
 /// metal/water）作为元素通道集合，并由法术甲池抵扣。
@@ -218,7 +230,8 @@ public sealed record WeaponDefinition(
     int PatternWidth = 1,
     PatternAffectedSide? Affected = null,
     bool RequiresOccupant = true,
-    bool CenterAnchored = false) : IConceptTemplate
+    bool CenterAnchored = false,
+    PatternBlockerRule? Blocker = null) : IConceptTemplate
 {
     public ConceptKind Kind => ConceptKind.Weapon;
 
@@ -226,6 +239,10 @@ public sealed record WeaponDefinition(
 
     /// <summary>受影响阵营缺省推导为敌方，保证旧内容语义与旧回放不变。</summary>
     public PatternAffectedSide EffectiveAffected => Affected ?? PatternAffectedSide.Enemy;
+
+    /// <summary>射线阻拦规则：显式 Blocker 优先，否则由旧字段 CanSelectTargetsBehindUnits 兼容映射。</summary>
+    public PatternBlockerRule EffectiveBlocker
+        => Blocker ?? (CanSelectTargetsBehindUnits ? PatternBlockerRule.None : PatternBlockerRule.FirstUnit);
 
     /// <summary>是否以中心格为锚：仅由内容显式声明，与宽度/受影响阵营/占位要求正交。</summary>
     public bool EffectiveCenterAnchored => CenterAnchored;
@@ -303,11 +320,16 @@ public sealed record SkillPowerTierDefinition(
     int PatternWidth = 1,
     PatternAffectedSide? Affected = null,
     bool RequiresOccupant = true,
-    bool CenterAnchored = false)
+    bool CenterAnchored = false,
+    PatternBlockerRule? Blocker = null)
 {
     /// <summary>受影响阵营缺省由 TargetSide 推导，保证旧内容语义与旧回放不变。</summary>
     public PatternAffectedSide EffectiveAffected => Affected
         ?? (TargetSide == SkillTargetSide.Enemy ? PatternAffectedSide.Enemy : PatternAffectedSide.Ally);
+
+    /// <summary>射线阻拦规则：显式 Blocker 优先，否则由旧字段 CanSelectTargetsBehindUnits 兼容映射。</summary>
+    public PatternBlockerRule EffectiveBlocker
+        => Blocker ?? (CanSelectTargetsBehindUnits ? PatternBlockerRule.None : PatternBlockerRule.FirstUnit);
 
     /// <summary>是否以中心格为锚：仅由内容显式声明，与宽度/受影响阵营/占位要求正交。</summary>
     public bool EffectiveCenterAnchored => CenterAnchored;

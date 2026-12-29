@@ -167,7 +167,8 @@ export function createBattleComposer(dependencies) {
   }
 
   const REJECT_TEXT = {
-    PatternOutOfReach: "攻击形式无法完整放入射程或战场拓扑，请移动中心格",
+    PatternOutOfReach: "中心格超出射程，请重新选择锚点",
+    PatternOutOfBounds: "攻击形式覆盖格超出战场边界，请移动中心格",
   };
 
   function describeComposerError(error) {

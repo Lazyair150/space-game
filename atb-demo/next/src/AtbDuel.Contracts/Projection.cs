@@ -340,6 +340,7 @@ public enum ProjectedDomainEventKind
     DomainFrozen = 7,
     ResourceTransferred = 8,
     WorkbenchRuntimeBlocked = 9,
+    ResourceTransferFaulted = 10,
 }
 
 public enum ProjectedResourceTransferDirection
@@ -379,6 +380,12 @@ public sealed record ProjectedDomainEvent
     /// <summary>Counterpart character domain for an owner-private resource transfer event.</summary>
     public int? CounterpartDomainId { get; init; }
     public ProjectedResourceTransferDirection? TransferDirection { get; init; }
+    /// <summary>资源转移故障中尚未从源侧转移的 JAR 数量。</summary>
+    public int? UntransferredJarCount { get; init; }
+    /// <summary>资源转移故障中已经实际交付到目标侧的 JAR 标识。</summary>
+    public IReadOnlyList<string>? TransferredJarIds { get; init; }
+    /// <summary>资源转移故障是否需要人工恢复。</summary>
+    public bool? RequiresManualRecovery { get; init; }
     public string? Detail { get; init; }
 }
 

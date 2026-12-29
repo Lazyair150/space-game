@@ -83,6 +83,8 @@ public sealed class CharacterDomain : IDisposable
             return ResourceTransferAttempt.NotEligible;
         }
 
+        var beforeSourceResource = _backend.CaptureResource();
+        var beforeTargetResource = target._backend.CaptureResource();
         HashSet<string>? beforeSourceJars = null;
         HashSet<string>? beforeTargetJars = null;
         if (_backend is ICharacterDomainDetailSource sourceDetails
@@ -136,6 +138,40 @@ public sealed class CharacterDomain : IDisposable
 
         if (outcome == ResourceTransferAttempt.Faulted)
         {
+            var afterSourceResource = _backend.CaptureResource();
+            var afterTargetResource = target._backend.CaptureResource();
+            var transferredJars = Array.Empty<string>();
+            int? untransferredSourceJarCount = null;
+            if (beforeSourceJars is not null && beforeTargetJars is not null
+                && _backend is ICharacterDomainDetailSource faultSourceSnapshot
+                && target._backend is ICharacterDomainDetailSource faultTargetSnapshot)
+            {
+                var afterTargetJars = faultTargetSnapshot.CaptureResourceDetails()
+                    .Zones.SelectMany(zone => zone.Jars).Select(jar => jar.Id)
+                    .ToHashSet(StringComparer.Ordinal);
+                transferredJars = beforeSourceJars
+                    .Where(jarId => afterTargetJars.Contains(jarId))
+                    .OrderBy(id => id, StringComparer.Ordinal)
+                    .ToArray();
+                untransferredSourceJarCount = Math.Max(0, beforeSourceJars.Count - transferredJars.Length);
+            }
+
+            var sourceFault = new ResourceTransferFaultedDomainEvent(
+                NextEventSequence(),
+                target.Id,
+                "resource-transfer-faulted",
+                beforeSourceResource.BackendVersion,
+                afterSourceResource.BackendVersion,
+                beforeTargetResource.BackendVersion,
+                afterTargetResource.BackendVersion,
+                beforeSourceResource.JarCount,
+                afterSourceResource.JarCount,
+                beforeTargetResource.JarCount,
+                afterTargetResource.JarCount,
+                transferredJars,
+                untransferredSourceJarCount);
+            AddEvent(sourceFault, causeEventId);
+            target.AddEvent(sourceFault with { Sequence = target.NextEventSequence(), Counterpart = Id }, causeEventId);
             if (!_frozen) Freeze("resource-transfer-faulted", causeEventId);
             if (!target._frozen) target.Freeze("resource-transfer-faulted", causeEventId);
         }

@@ -69,7 +69,7 @@ public sealed class EnvironmentBattlefieldTests
         Assert.Equal(ActionRejectCode.TargetOutOfRange, farPreview.Reject!.Code);
 
         // Same cells, concept supplies distance 1: the same blade reaches the enemy.
-        var near = StartPending(DuelLayout((_, _) => 1));
+        var near = StartPending(DuelLayout((from, to) => from.Id == to.Id ? 0 : 1));
         var nearPreview = near.PreviewPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(2))]));
         Assert.True(nearPreview.Accepted, nearPreview.Reject?.Code.ToString());
     }
@@ -286,7 +286,7 @@ public sealed class EnvironmentBattlefieldTests
     public void Distance_operator_is_frozen_and_signature_covers_every_direction()
     {
         var currentDistance = 10;
-        var layout = DuelLayout((_, _) => currentDistance);
+        var layout = DuelLayout((from, to) => from.Id == to.Id ? 0 : currentDistance);
         var signature = layout.Signature;
 
         currentDistance = 1;
@@ -294,35 +294,12 @@ public sealed class EnvironmentBattlefieldTests
         Assert.Equal(10, layout.Distance("L", "R"));
         Assert.Equal(signature, layout.Signature);
 
-        var forward = new BattlefieldLayout(
-            "directional-signature",
-            [
-                new BattlefieldPosition("L", KernelSide.Player0, 1, 10, []),
-                new BattlefieldPosition("R", KernelSide.Player1, 1, 20, []),
-            ],
-            new Dictionary<KernelSide, IReadOnlyList<string>>
-            {
-                [KernelSide.Player0] = ["L"],
-                [KernelSide.Player1] = ["R"],
-            },
-            (from, to) => from.Id == "L" && to.Id == "R" ? 3 :
-                          from.Id == "R" && to.Id == "L" ? 7 : 0);
-        var reverseChanged = new BattlefieldLayout(
-            "directional-signature",
-            [
-                new BattlefieldPosition("L", KernelSide.Player0, 1, 10, []),
-                new BattlefieldPosition("R", KernelSide.Player1, 1, 20, []),
-            ],
-            new Dictionary<KernelSide, IReadOnlyList<string>>
-            {
-                [KernelSide.Player0] = ["L"],
-                [KernelSide.Player1] = ["R"],
-            },
-            (from, to) => from.Id == "L" && to.Id == "R" ? 3 :
-                          from.Id == "R" && to.Id == "L" ? 8 : 0);
-
-        Assert.Equal(3, forward.Distance("L", "R"));
-        Assert.Equal(7, forward.Distance("R", "L"));
-        Assert.NotEqual(forward.Signature, reverseChanged.Signature);
+        var symmetric3 = DuelLayout((from, to) => from.Id == to.Id ? 0 : 3);
+        var symmetric8 = DuelLayout((from, to) => from.Id == to.Id ? 0 : 8);
+        Assert.Equal(3, symmetric3.Distance("L", "R"));
+        Assert.Equal(3, symmetric3.Distance("R", "L"));
+        Assert.NotEqual(symmetric3.Signature, symmetric8.Signature);
+        Assert.Throws<ArgumentException>(() => DuelLayout((from, to) =>
+            from.Id == "L" && to.Id == "R" ? 3 : from.Id == "R" && to.Id == "L" ? 7 : 0));
     }
 }

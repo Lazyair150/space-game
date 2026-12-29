@@ -37,6 +37,7 @@ public enum ActionRejectCode
     ActorFrozen = 26,
     TargetFrozen = 27,
     PatternOutOfReach = 28,
+    PatternOutOfBounds = 29,
 }
 
 public enum PreviewEffectKind

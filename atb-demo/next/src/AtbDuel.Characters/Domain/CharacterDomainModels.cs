@@ -335,6 +335,28 @@ public sealed record ResourceTransferredDomainEvent(
     ResourceTransferDirection Direction,
     int? MovedJars) : DomainEvent(Sequence);
 
+/// <summary>
+/// 允许部分提交的资源转移宏事件在故障时的结构化记录（TX-07）。
+/// 不猜测后端未暴露的子步骤名称：已转移的 JAR 由前后明细快照差集给出，
+/// 无法取得明细时 TransferredJarIds 为空且 UntransferredSourceJarCount 为 null。
+/// 双方均记录相同因果锚点，源侧 Counterpart 为接收方，接收侧 Counterpart 为源方。
+/// </summary>
+public sealed record ResourceTransferFaultedDomainEvent(
+    int Sequence,
+    CharacterDomainId Counterpart,
+    string Reason,
+    int BeforeSourceVersion,
+    int AfterSourceVersion,
+    int BeforeTargetVersion,
+    int AfterTargetVersion,
+    int BeforeSourceJarCount,
+    int AfterSourceJarCount,
+    int BeforeTargetJarCount,
+    int AfterTargetJarCount,
+    IReadOnlyList<string> TransferredJarIds,
+    int? UntransferredSourceJarCount,
+    bool RequiresManualRecovery = true) : DomainEvent(Sequence);
+
 public sealed record OrderMacroResult(
     bool Accepted,
     DomainRejectCode? Reject,

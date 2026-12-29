@@ -16,6 +16,10 @@ internal sealed record BattlefieldPosition(
 /// adjacency and distance operators, seat capacity (home positions in front-first order) and
 /// a deterministic signature used by configuration digests and replay validation. Kernel flow
 /// asks this layout; it never assumes a symmetric cells-per-side line.
+/// <para>
+/// 支持范围（TGT-07）：一维线性拓扑、可不对称的两侧长度、显式相邻关系、中线连通或不连通、
+/// 自定义距离矩阵。不是通用图拓扑：分叉、环形、树形与二维网格须引入显式方向/路径/射线策略后再支持。
+/// </para>
 /// </summary>
 internal sealed class BattlefieldLayout
 {
@@ -121,12 +125,50 @@ internal sealed class BattlefieldLayout
         Id = id;
         Positions = Array.AsReadOnly(copied.ToArray());
         var distanceEvaluator = distance ?? ((from, to) => Math.Abs(from.Cell - to.Cell));
+        // 自定义距离算子接收调用方原始的位置实例，避免内部冻结邻接拷贝破坏引用/值相等假设。
+        var originalById = positions.ToDictionary(position => position.Id, StringComparer.Ordinal);
         _distances = new Dictionary<(string From, string To), int>();
         foreach (var from in copied)
         {
             foreach (var to in copied)
             {
-                _distances.Add((from.Id, to.Id), distanceEvaluator(from, to));
+                var value = distanceEvaluator(originalById[from.Id], originalById[to.Id]);
+                if (value < 0)
+                    throw new ArgumentException($"Distance from '{from.Id}' to '{to.Id}' cannot be negative.", nameof(distance));
+                if (string.Equals(from.Id, to.Id, StringComparison.Ordinal) && value != 0)
+                    throw new ArgumentException($"Distance from '{from.Id}' to itself must be zero.", nameof(distance));
+                if (value != distanceEvaluator(originalById[to.Id], originalById[from.Id]))
+                    throw new ArgumentException($"Distance between '{from.Id}' and '{to.Id}' must be symmetric.", nameof(distance));
+                _distances.Add((from.Id, to.Id), value);
+            }
+        }
+
+        // 数学距离公理（非负、自零、对称、三角不等式）保证射程判定与自定义距离矩阵一致；
+        // 相邻格距离必须为正，否则射线步进无法解释零距离跨越。
+        foreach (var from in copied)
+        {
+            foreach (var adjacentId in from.AdjacentPositionIds)
+            {
+                if (_distances[(from.Id, adjacentId)] <= 0)
+                    throw new ArgumentException(
+                        $"Adjacent positions '{from.Id}' and '{adjacentId}' must have a positive distance.", nameof(distance));
+            }
+        }
+
+        foreach (var from in copied)
+        {
+            foreach (var to in copied)
+            {
+                foreach (var via in copied)
+                {
+                    if ((long)_distances[(from.Id, to.Id)]
+                        > (long)_distances[(from.Id, via.Id)] + _distances[(via.Id, to.Id)])
+                    {
+                        throw new ArgumentException(
+                            $"Distance operator violates the triangle inequality for '{from.Id}', '{via.Id}', '{to.Id}'.",
+                            nameof(distance));
+                    }
+                }
             }
         }
 
