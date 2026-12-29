@@ -78,6 +78,20 @@ internal sealed class HostTranscript
         }
     }
 
+    public void RecordCharacterCreate(PlayerSide owner, PlayerOwnedCharacterProfile character)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.character.create",
+                Seat: owner,
+                CharacterInstanceId: character.CharacterInstanceId,
+                CharacterRoleId: character.RoleId,
+                CharacterName: character.Name,
+                CharacterProfile: character.Profile));
+        }
+    }
+
     public void RecordCharacterProfileUpdate(
         string characterInstanceId,
         CharacterInstanceProfile previousProfile,
