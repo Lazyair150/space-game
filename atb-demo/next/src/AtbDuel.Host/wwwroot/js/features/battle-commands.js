@@ -26,12 +26,35 @@ export function createBattleCommands(dependencies) {
   const { getState, setState, getBusy, setBusy, battleUi, render, renderActionPanel, updateBattleControls, isPublicView, isAwaitingHandoff, cancelAutoTick, resetComposerState, buildComposerSteps, describeComposerError, pushComposerHistory, prepOptionContext, requestJson, API, setNotice } = dependencies;
   const stateRef = { get value() { return getState(); } };
   const busySlot = { get value() { return getBusy(); }, set value(next) { setBusy(next); } };
+  let pendingIntentCommand = null;
+
+  function createCommandId() {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  async function requestIntent(payload) {
+    const fingerprint = JSON.stringify(payload ?? {});
+    if (!pendingIntentCommand || pendingIntentCommand.fingerprint !== fingerprint) {
+      pendingIntentCommand = { fingerprint, commandId: createCommandId() };
+    }
+    const commandId = pendingIntentCommand.commandId;
+    try {
+      const result = await requestJson(API.intent, { ...payload, commandId });
+      if (pendingIntentCommand?.commandId === commandId) pendingIntentCommand = null;
+      return result;
+    } catch (error) {
+      // Keep the key after transport failure: the server may have committed before the
+      // connection broke, so an identical user retry must resolve to the same acknowledgement.
+      throw error;
+    }
+  }
 
 async function submitIntent(payload) {
   if (busySlot.value || isPublicView()) return;
   busySlot.value = true;
   try {
-    const result = await requestJson(API.intent, payload);
+    const result = await requestIntent(payload);
     setState(result.state);
     render();
     if (!result.ack.accepted) {
@@ -151,7 +174,7 @@ async function submitComposer() {
   renderActionPanel();
   try {
     if (steps.length === 0) {
-      const result = await requestJson(API.intent, { kind: "SubmitPlan", plan: { steps: [] } });
+      const result = await requestIntent({ kind: "SubmitPlan", plan: { steps: [] } });
       if (result?.state) setState(result.state);
       if (!result?.ack?.accepted) {
         setNotice(`行动被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
@@ -374,7 +397,7 @@ async function tickOnce(manual = false) {
   battleUi.ticking = true;
   updateBattleControls();
   try {
-    const result = await requestJson(API.intent, { kind: "AdvanceTick" });
+    const result = await requestIntent({ kind: "AdvanceTick" });
     if (result?.state) setState(result.state);
     if (!result?.ack?.accepted) {
       setNotice(`推进被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
