@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
@@ -11,6 +13,24 @@ public sealed class HostIntentRequest
     public ActionPlan? Plan { get; init; }
     public int? UnitId { get; init; }
     public int? NewTarget { get; init; }
+
+    /// <summary>Client-supplied idempotency key for the accepted intent command.</summary>
+    public string? CommandId { get; init; }
+}
+
+/// <summary>Host-side receipt binding an accepted intent command to its authoritative acknowledgement.</summary>
+internal sealed record HostIntentReceipt(PlayerSide Seat, string Fingerprint, IntentAck Ack)
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+        WriteIndented = false,
+    };
+
+    public static string Of(PlayerSide seat, HostIntentRequest request)
+        => JsonSerializer.Serialize(
+            new { seat, request.Kind, request.Plan, request.UnitId, request.NewTarget },
+            Options);
 }
 
 public sealed class HostNewGameRequest
@@ -129,6 +149,8 @@ public sealed record HostTranscriptOperation(
     IReadOnlyList<SkillOrderInstance>? SkillOrders = null,
     IReadOnlyDictionary<string, string>? Concepts = null,
     string? CharacterInstanceId = null,
+    string? CharacterRoleId = null,
+    string? CharacterName = null,
     PlayerSide? FromSeat = null,
     PlayerSide? ToSeat = null,
     string? SourceCharacterInstanceId = null,
@@ -235,14 +257,6 @@ public sealed class HostSkillInstanceDeleteRequest
     public string SkillInstanceId { get; init; } = "";
 }
 
-public sealed class HostSkillInstanceTransferRequest
-{
-    public long? Revision { get; init; }
-    public string SourceCharacterInstanceId { get; init; } = "";
-    public string TargetCharacterInstanceId { get; init; } = "";
-    public string SkillInstanceId { get; init; } = "";
-}
-
 /// <summary>
 /// 统一写命令响应。修订过期是「输掉版本竞争」而不是请求错误，因此它不是异常：
 /// 命令以 HTTP 200 返回明确的拒绝码和最新状态投影，让客户端保留未保存的编辑内容
@@ -326,7 +340,8 @@ public sealed record HostStateDto(
     PlayerSide? PendingSeat = null,
     HostTelemetryDto? Telemetry = null,
     HostCharacterCollectionDto? CharacterCollection = null,
-    HostConceptStateDto? Concepts = null);
+    HostConceptStateDto? Concepts = null,
+    AuthorityTargetingExplanation? TargetingExplanation = null);
 
 public sealed record HostTelemetryDto(ViewerScope Viewer, long PublicRevision, int EventCount, int RoundCount, int TickCount, int ReadySelections, int ActionStepsExecuted, int ActionStepsSkipped, int DamageEvents, int HealingEvents, int Deaths, int Swaps, int WeaponSwitches, int WeaponConsumptions, int OrderActions, int OrderActionsDelivered, int AssemblyChanges, IReadOnlyDictionary<string, int> EventsByKind, IReadOnlyDictionary<string, int> ActionsByKind, IReadOnlyDictionary<string, int> OrderOutcomes);
 

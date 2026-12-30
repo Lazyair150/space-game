@@ -29,6 +29,90 @@ public sealed class PreparationSessionTests
         Assert.NotNull(restored.CurrentWeaponInstanceId);
     }
 
+
+    [Fact]
+    public void Replacing_a_character_in_a_slot_releases_its_equipment_for_the_next_character()
+    {
+        var pack = Pack.Value;
+        var session = AuthorityFixtures.CreatePreparation(pack, 99231UL);
+        var roster = ChooseRoster(pack, PlayerSide.Player0);
+        var skill = session.GetSkillInventory(PlayerSide.Player0).Instances
+            .First(instance => instance.Kind == SkillKind.Character);
+        var armor = pack.ArmorLibrary[0];
+        session.RegisterArmorProfile(
+            PlayerSide.Player0,
+            "armor:swap",
+            armor,
+            ArmorInstanceProfile.FromDefinition(armor));
+
+        var equipped = roster[0] with
+        {
+            CurrentWeaponInstanceId = "weapon:swap-current",
+            ReserveWeaponInstanceId = "weapon:swap-reserve",
+            ArmorIds = [armor.Id],
+            ArmorInstanceIds = ["armor:swap"],
+            CharacterSkillInstanceIds = [skill.Id.Value],
+        };
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, equipped).Accepted);
+
+        // 同一槽位换上另一个角色个体：被换下的角色必须释放它的武器、防具与
+        // 技能安装。否则这些引用会变成没有宿主的幽灵组成，让新角色永远
+        // 无法装备同一实例（误报「已被其它角色装备」）。
+        var replacement = equipped with { CharacterInstanceId = "char-p0-swap" };
+        var replaced = session.SetSlot(PlayerSide.Player0, session.Revision, 0, replacement);
+        Assert.True(replaced.Accepted, replaced.Reject.ToString());
+        Assert.Equal("char-p0-swap", session.GetSelection(PlayerSide.Player0, 0).CharacterInstanceId);
+
+        // 真实占用仍然必须被拒绝：另一个仍在编的槽位不能使用同一实例。
+        var weaponConflict = session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            1,
+            roster[0] with
+            {
+                CharacterInstanceId = "char-p0-other",
+                Cell = 2,
+                CurrentWeaponInstanceId = "weapon:swap-current",
+                ReserveWeaponInstanceId = "weapon:swap-reserve",
+                ArmorIds = [],
+                ArmorInstanceIds = [],
+                CharacterSkillInstanceIds = [],
+            });
+        Assert.Equal(PreparationRejectCode.DuplicateWeapon, weaponConflict.Reject);
+
+        var armorConflict = session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            1,
+            roster[0] with
+            {
+                CharacterInstanceId = "char-p0-other",
+                Cell = 2,
+                CurrentWeaponInstanceId = "weapon:other-current",
+                ReserveWeaponInstanceId = "weapon:other-reserve",
+                ArmorIds = [armor.Id],
+                ArmorInstanceIds = ["armor:swap"],
+                CharacterSkillInstanceIds = [],
+            });
+        Assert.Equal(PreparationRejectCode.DuplicateArmor, armorConflict.Reject);
+
+        var skillConflict = session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            1,
+            roster[0] with
+            {
+                CharacterInstanceId = "char-p0-other",
+                Cell = 2,
+                CurrentWeaponInstanceId = "weapon:other-current",
+                ReserveWeaponInstanceId = "weapon:other-reserve",
+                ArmorIds = [],
+                ArmorInstanceIds = [],
+                CharacterSkillInstanceIds = [skill.Id.Value],
+            });
+        Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, skillConflict.Reject);
+    }
+
     [Fact]
     public void Preparation_checkpoint_restores_composition_profiles_inventory_and_revision()
     {
@@ -721,15 +805,6 @@ public sealed class PreparationSessionTests
         var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection);
         Assert.True(saved.Accepted, saved.Reject.ToString());
 
-        var legacyTransfer = session.TransferSkillInstance(
-            PlayerSide.Player0,
-            session.Revision,
-            sourceCharacterId,
-            targetCharacterId,
-            scroll.Id.Value);
-        Assert.False(legacyTransfer.Accepted);
-        Assert.Equal(PreparationRejectCode.SkillNotFound, legacyTransfer.Reject);
-
         // Both character contexts resolve the same seat-owned inventory. Ownership never moves
         // when the installation host changes; only the composition relation is reassigned.
         var stillOwned = session.GetSkillInventory(PlayerSide.Player0);
@@ -744,15 +819,26 @@ public sealed class PreparationSessionTests
         Assert.Equal(minimumJars, retainedRequirement.Count);
         Assert.Contains(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
 
-        // A skill cannot be installed on two hosts simultaneously. Clear the source installation,
-        // then install the same persistent instance on the target character without transferring it.
-        var duplicateInstall = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection with
+        // A skill cannot be installed on two hosts simultaneously: while the source character
+        // is still in the roster, a second character in another slot must be refused.
+        var duplicateInstall = session.SetSlot(PlayerSide.Player0, session.Revision, 1, selection with
         {
             CharacterInstanceId = targetCharacterId,
+            Cell = 4,
             CurrentWeaponInstanceId = "weapon-scroll-target",
         });
         Assert.False(duplicateInstall.Accepted);
         Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, duplicateInstall.Reject);
+
+        // Replacing the occupant of a slot releases the source installation: the same
+        // individual becomes installable on the new occupant without clearing the slot first.
+        var replacedSource = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection with
+        {
+            CharacterInstanceId = targetCharacterId,
+            CurrentWeaponInstanceId = "weapon-scroll-target",
+        });
+        Assert.True(replacedSource.Accepted, replacedSource.Reject.ToString());
+        Assert.Equal(targetCharacterId, session.GetSelection(PlayerSide.Player0, 0).CharacterInstanceId);
 
         var clearedSourceSlot = session.ClearSlot(PlayerSide.Player0, session.Revision, 0);
         Assert.True(clearedSourceSlot.Accepted, clearedSourceSlot.Reject.ToString());

@@ -17,7 +17,6 @@ export const API = Object.freeze({
   updateArmorProfile: "/api/collection/armor/profile",
   createSkillInstance: "/api/collection/skill/create",
   deleteSkillInstance: "/api/collection/skill/delete",
-  transferSkillInstance: "/api/collection/skill/transfer",
   replay: "/api/replay",
   handoff: "/api/handoff",
   exportTranscript: "/api/session/export",

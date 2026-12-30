@@ -114,6 +114,9 @@ internal static class HostStateSnapshotter
                 state.ActiveSeat,
                 new ActionPlan { Steps = draft.Steps.ToArray() })
             : null;
+        var targeting = awaitingHuman
+            ? session.GetTargetingExplanation(state.ActiveSeat, candidates)
+            : null;
         return (new HostStateDto(
             view,
             events,
@@ -130,7 +133,8 @@ internal static class HostStateSnapshotter
             pending?.Side,
             BuildTelemetry(session, viewer),
             null,
-            HostConceptCatalog.StateOf(state.Concepts)), draft?.DraftId);
+            HostConceptCatalog.StateOf(state.Concepts),
+            targeting), draft?.DraftId);
     }
 
     private static HostTelemetryDto BuildTelemetry(AuthoritySession session, ViewerScope viewer)

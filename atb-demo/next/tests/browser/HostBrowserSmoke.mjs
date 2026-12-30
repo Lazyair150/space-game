@@ -52,17 +52,27 @@ const appSourceForStructure = fetchedAssetBytes.toString("utf8");
 if (/UNIT_NAMES|OUTCOME_LABELS|Old-style battle rendering|cellsPerSide|classicView|legacyMode/.test(appSourceForStructure)) {
   throw new Error("Frontend still contains fixed legacy identity, symmetry, renderer or compatibility branches.");
 }
-const [battleModuleResponse, domainModuleResponse] = await Promise.all([
+const [battleModuleResponse, battleBoardResponse, domainModuleResponse, domainResourcesResponse] = await Promise.all([
   fetch(baseUrl + "/js/features/battle.js", { cache: "no-store" }),
-  fetch(baseUrl + "/js/features/domain.js", { cache: "no-store" })
+  fetch(baseUrl + "/js/features/battle-board.js", { cache: "no-store" }),
+  fetch(baseUrl + "/js/features/domain.js", { cache: "no-store" }),
+  fetch(baseUrl + "/js/features/domain-resources.js", { cache: "no-store" })
 ]);
-if (!battleModuleResponse.ok || !domainModuleResponse.ok) {
+if (!battleModuleResponse.ok || !battleBoardResponse.ok || !domainModuleResponse.ok || !domainResourcesResponse.ok) {
   throw new Error("Extracted battle/domain feature modules are not served by the Host.");
 }
 const battleModuleSource = await battleModuleResponse.text();
+const battleBoardModuleSource = await battleBoardResponse.text();
 const domainModuleSource = await domainModuleResponse.text();
-if (!battleModuleSource.includes("view?.battle?.phase")) {
+const domainResourcesModuleSource = await domainResourcesResponse.text();
+if (!battleBoardModuleSource.includes("view?.battle?.phase")) {
   throw new Error("Battle phase labels must fall back to the phase node id supplied by the Host projection.");
+}
+if (!battleModuleSource.includes("createBattleBoardFeature") || !battleModuleSource.includes("createBattlePreviewFeature")) {
+  throw new Error("Battle feature must compose its extracted board, telemetry and preview sub-projections.");
+}
+if (!domainModuleSource.includes("createDomainEventsFeature") || !domainModuleSource.includes("createDomainResourcesFeature")) {
+  throw new Error("Domain feature must compose its extracted event and resource sub-projections.");
 }
 console.log("Runtime identity verified: build=" + buildIdentity.buildId + ", host=" + buildIdentity.hostAssemblySha256 + ", app.js=" + fetchedAssetHash + ", styles.css=" + fetchedCssHash);
 
@@ -137,9 +147,9 @@ console.log("Independent battlefield positions verified: " + positions.map(posit
    }
  }
  console.log("Viewer privacy and causality verified: " + publicUnits.length + " public units, " + viewerEvents.length + " contiguous viewer events.");
-const resourceVisualStart = domainModuleSource.indexOf("const RESOURCE_SHAPE_VISUALS");
-const resourceVisualEnd = domainModuleSource.indexOf("function resourceLiquidClass", resourceVisualStart);
-const resourceVisualSource = domainModuleSource.slice(resourceVisualStart, resourceVisualEnd);
+const resourceVisualStart = domainResourcesModuleSource.indexOf("const RESOURCE_SHAPE_VISUALS");
+const resourceVisualEnd = domainResourcesModuleSource.indexOf("function resourceLiquidClass", resourceVisualStart);
+const resourceVisualSource = domainResourcesModuleSource.slice(resourceVisualStart, resourceVisualEnd);
 if (resourceVisualStart < 0 || resourceVisualEnd < 0 ||
     !resourceVisualSource.includes('color: "var(--accent)"') ||
     !resourceVisualSource.includes('color: "var(--muted)"') ||
@@ -286,7 +296,12 @@ try {
           buttonPlan: skillButton.dataset.skillPlan,
           buttonInstance: skillButton.dataset.skillInstance,
           reserveSkillSection: [...document.querySelectorAll(".skill-source-label")].some(label => label.textContent.includes("备用武器技能")),
-          roleIdentity: [...document.querySelectorAll(".row")].some(row => row.textContent.includes("角色实例"))
+          roleIdentity: [...document.querySelectorAll(".row")].some(row => row.textContent.includes("角色实例")),
+          contributionRows: document.querySelectorAll(".attack-contribution .contribution-row").length,
+          targetingExplanationPresent: Boolean(window.__ATB_TEST_HOOKS__.state.targetingExplanation),
+          targetingNoteRows: document.querySelectorAll(".targeting-note").length,
+          hitTimelineRows: document.querySelectorAll(".hit-timeline ol li").length,
+          settlementDetails: document.querySelectorAll(".settlement-detail").length
         };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -295,6 +310,8 @@ try {
   })()`);
   if (!boot.buildIdentity.includes(String(buildIdentity.buildId ?? "untracked").slice(0, 12)) || boot.runtimeBuildId !== (buildIdentity.buildId ?? "untracked") || boot.runtimeAppJsSha256 !== buildIdentity.appJsSha256) throw new Error("Visible page build identity does not match the Host API identity: " + JSON.stringify(boot));
   if (!boot.telemetryMetrics || boot.battlefieldPositions !== 6 || !boot.positionActionButtons || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderInstanceId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
+  if (boot.contributionRows < 4) throw new Error("Attack contribution breakdown was not rendered: " + JSON.stringify(boot));
+  if (boot.targetingExplanationPresent && boot.targetingNoteRows !== 1) throw new Error("Authoritative targeting explanation was not rendered: " + JSON.stringify(boot));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
   const extensionFallback = await evaluate(`(async () => {

@@ -62,6 +62,19 @@ internal sealed class HostTranscript
             SkillOrders: request.SkillOrders));
     }
 
+    public void RecordCharacterCreate(PlayerSide owner, PlayerOwnedCharacterProfile created)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.character.create",
+                Seat: owner,
+                CharacterInstanceId: created.CharacterInstanceId,
+                CharacterRoleId: created.RoleId,
+                CharacterName: created.Name));
+        }
+    }
+
     public void RecordCharacterTransfer(PlayerSide from, PlayerSide to, string characterInstanceId, PreparationSlotSelection? previousComposition = null)
     {
         if (!Suppress)

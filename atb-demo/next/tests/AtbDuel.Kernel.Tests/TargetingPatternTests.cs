@@ -506,4 +506,27 @@ public sealed class TargetingPatternTests
             (from, to) => from.Id == "A" && to.Id == "C" || from.Id == "C" && to.Id == "A" ? 3 : 1));
         Assert.NotNull(valid);
     }
+
+    [Fact]
+    public void Targeting_ray_explanation_reports_first_unit_blocker_and_blocked_units()
+    {
+        var pattern = new TargetingPattern(3, 3, AffectedSide.Enemy,
+            Blocker: BlockerRule.FirstUnit, Anchor: PatternAnchorMode.Center);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 20, currentWeapon: PatternWeapon(pattern)),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 20),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, maxHp: 20),
+        ]);
+
+        var explanation = match.ExplainTargeting(Id(1), pattern, "P1-2", [2]);
+        Assert.NotNull(explanation);
+        Assert.Equal(1, explanation.Direction);
+        Assert.Equal([4, 5, 6], explanation.RayCells);
+        Assert.Equal([4, 5, 6], explanation.PatternCells);
+        Assert.Equal(2, explanation.BlockerUnitId);
+        Assert.Equal([3], explanation.BlockedUnitIds);
+        Assert.Equal([2], explanation.LegalUnitIds);
+        Assert.Equal("FirstUnit", explanation.BlockerRule);
+    }
 }

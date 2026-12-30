@@ -14,6 +14,7 @@ internal static class LocalDuelCharacterUseCases
         HostCharacterCreateRequest request,
         PreparationSession? preparation,
         PlayerCharacterCollectionStore collection,
+        HostTranscript transcript,
         Func<PlayerSide> activeSeat,
         Func<HostStateDto> snapshot)
     {
@@ -38,6 +39,7 @@ internal static class LocalDuelCharacterUseCases
             throw;
         }
 
+        transcript.RecordCharacterCreate(owner, created);
         // Skill instances belong to the seat inventory; creating a character never duplicates them.
         return new HostWriteResponse(true, null, snapshot());
     }

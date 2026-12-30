@@ -58,6 +58,9 @@ internal static class LocalDuelTranscriptReplayer
                 {
                     case "concept.select":
                         break;
+                    case "collection.character.create":
+                        ReplayCharacterCreate(candidate, candidateCollection, operation);
+                        break;
                     case "collection.transfer":
                         ReplayCharacterTransfer(
                             candidate,
@@ -159,6 +162,24 @@ internal static class LocalDuelTranscriptReplayer
         }
         preparation.AdvanceRevisionForExternalMutation();
     }
+    private static void ReplayCharacterCreate(
+        PreparationSession preparation,
+        PlayerCharacterCollectionStore collection,
+        HostTranscriptOperation operation)
+    {
+        var owner = operation.Seat
+            ?? throw new InvalidOperationException("Transcript character creation is missing its owner seat.");
+        var characterId = operation.CharacterInstanceId
+            ?? throw new InvalidOperationException("Transcript character creation is missing its individual id.");
+        var roleId = operation.CharacterRoleId
+            ?? throw new InvalidOperationException("Transcript character creation is missing its role template.");
+        var name = operation.CharacterName
+            ?? throw new InvalidOperationException("Transcript character creation is missing its name.");
+        var created = collection.RestoreCharacterInstance(owner, characterId, roleId, name);
+        preparation.RegisterCharacterProfile(owner, created.CharacterInstanceId, created.RoleId, created.Profile!);
+        preparation.AdvanceRevisionForExternalMutation();
+    }
+
     private static void ReplayCharacterProfileUpdate(
         PreparationSession preparation,
         PlayerCharacterCollectionStore collection,
@@ -336,6 +357,14 @@ internal static class LocalDuelTranscriptReplayer
                     operation,
                     index);
                 break;
+            case "collection.character.create":
+                if (operation.Seat is not { } createSeat || createSeat != target.ActivePreparationSeat())
+                    throw new InvalidOperationException($"Transcript character creation {index} does not match the authoritative active seat.");
+                ReplayCharacterCreate(
+                    target.Preparation ?? throw new InvalidOperationException("Character creation replay requires preparation."),
+                    target.Collection,
+                    operation);
+                break;
             case "collection.weapon.create":
             {
                 var owner = operation.Seat
@@ -452,16 +481,18 @@ internal static class LocalDuelTranscriptReplayer
                     index);
                 break;
             case "prep.setSlot":
+                var setSlotResponse = target.ApplyPreparation(new HostPreparationRequest
+                {
+                    Operation = HostPreparationOperation.SetSlot,
+                    Revision = target.PreparationRevision,
+                    SlotIndex = operation.SlotIndex,
+                    Selection = operation.Selection,
+                });
                 RequireTranscriptOperationAccepted(
-                    target.ApplyPreparation(new HostPreparationRequest
-                    {
-                        Operation = HostPreparationOperation.SetSlot,
-                        Revision = target.PreparationRevision,
-                        SlotIndex = operation.SlotIndex,
-                        Selection = operation.Selection,
-                    }).Accepted,
+                    setSlotResponse.Accepted,
                     operation,
-                    index);
+                    index,
+                    setSlotResponse.Reject);
                 break;
             case "prep.clearSlot":
                 RequireTranscriptOperationAccepted(
@@ -580,11 +611,13 @@ internal static class LocalDuelTranscriptReplayer
     private static void RequireTranscriptOperationAccepted(
         bool accepted,
         HostTranscriptOperation operation,
-        int index)
+        int index,
+        object? reject = null)
     {
         if (!accepted)
         {
             throw new InvalidOperationException(
-                $"Transcript operation {index} ({operation.Op}) was rejected during replay.");
+                $"Transcript operation {index} ({operation.Op}) was rejected during replay"
+                + (reject is null ? "." : $": {reject}."));
         }
     }}

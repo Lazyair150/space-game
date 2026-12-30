@@ -282,6 +282,21 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
             persist: persist ? Save : static () => { });
     }
 
+    /// <summary>
+    /// Rewinds a transcript-created armor individual, releasing any staged composition that
+    /// still references it before removing the instance from the inventory.
+    /// </summary>
+    public void RemoveTranscriptCreatedArmor(PlayerSide owner, ArmorInstanceId id)
+    {
+        foreach (var pair in _characterCompositions.Selections.ToArray())
+        {
+            if ((pair.Value.ArmorInstanceIds ?? []).Contains(id.Value, StringComparer.Ordinal))
+                _characterCompositions.TryRemove(pair.Key, out _);
+        }
+        if (GetArmorInventory(owner).Contains(id))
+            RemoveArmorInstance(owner, id, persist: false);
+    }
+
     public PreparationSlotSelection PrepareLoadout(
         PlayerSide owner,
         PreparationSlotSelection selection,
@@ -515,6 +530,54 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
         return WithComposition(character);
     }
 
+    /// <summary>
+    /// Restores a transcript-recorded character individual with its original identity.
+    /// Existing instances with the same identity must agree on owner and role template.
+    /// </summary>
+    public PlayerOwnedCharacterProfile RestoreCharacterInstance(
+        PlayerSide owner,
+        string characterInstanceId,
+        string roleId,
+        string name,
+        bool persist = false)
+    {
+        EnsureArchiveEditable();
+        if (!_roles.TryGetValue(roleId, out var role))
+            throw new ArgumentException($"Unknown role template '{roleId}'.", nameof(roleId));
+        if (_characterInventory.TryGet(characterInstanceId, out var existing))
+        {
+            if (existing.Owner != owner || !string.Equals(existing.RoleId, role.Id, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Transcript character '{characterInstanceId}' conflicts with the existing individual.");
+            return WithComposition(existing);
+        }
+
+        var character = new PlayerOwnedCharacterProfile(
+            characterInstanceId, owner, role.Id, name, null, CharacterInstanceProfile.FromDefinition(role));
+        _ = character.Instance;
+        _characterInventory.Add(character);
+        try
+        {
+            if (persist)
+                Save();
+        }
+        catch
+        {
+            _characterInventory.Remove(characterInstanceId);
+            throw;
+        }
+        return WithComposition(character);
+    }
+
+    /// <summary>
+    /// Rewinds a transcript-created character together with any composition attached to it;
+    /// forward replay re-establishes the composition through the recorded preparation commands.
+    /// </summary>
+    public void RemoveTranscriptCreatedCharacter(string characterInstanceId)
+    {
+        _characterCompositions.TryRemove(characterInstanceId, out _);
+        _characterInventory.Remove(characterInstanceId);
+    }
+
     /// <summary>Removes a character created as part of an uncommitted loadout candidate.</summary>
     public void RemoveUncommittedCharacter(string characterInstanceId)
     {
@@ -541,7 +604,8 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
     public void SaveLoadout(
         PlayerSide owner,
         PreparationSlotSelection selection,
-        SkillLibrary? skillInventory = null)
+        SkillLibrary? skillInventory = null,
+        string? displacedCharacterInstanceId = null)
     {
         EnsureArchiveEditable();
         if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId)
@@ -551,17 +615,33 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
         if (!string.Equals(character.RoleId, selection.RoleId, StringComparison.Ordinal))
             throw new InvalidOperationException("A character's role template cannot be changed by editing its composition.");
 
+        // 被本槽位换下的角色离开阵容后，它的武器、防具与技能安装必须
+        // 一并释放；否则存档里的残留引用会让这些实例对所有其它角色
+        // 显示为「已被其它角色装备」。
+        var displaced = !string.IsNullOrWhiteSpace(displacedCharacterInstanceId)
+            && !string.Equals(displacedCharacterInstanceId, character.CharacterInstanceId, StringComparison.Ordinal)
+            && _characterCompositions.TryRemove(displacedCharacterInstanceId!, out var displacedComposition)
+            ? displacedComposition
+            : null;
+
         var previous = _characterCompositions.GetOrDefault(character.CharacterInstanceId);
         var previousWeapons = _weaponInventory.Inventories[owner];
         var previousRegistry = _skillInventory.WeaponRegistries[owner];
         var previousArmors = _armorInventory.Inventories[owner];
         var previousSkills = _skillInventory.Inventories[owner];
+        // 本次提交从其它角色手里接管的实例引用：失败时必须一并归还。
+        IReadOnlyDictionary<string, PreparationSlotSelection> released =
+            new Dictionary<string, PreparationSlotSelection>(StringComparer.Ordinal);
         try
         {
             // Stage the Authority's accepted seat inventory alongside the composition.
             // Save() below writes both into the same atomic archive replacement.
             if (skillInventory is not null)
                 _skillInventory.Replace(owner, skillInventory);
+
+            // 安装即独占：被本次提交占用的实例，先从同一席位其它角色的
+            // 已保存组成中释放，避免它对所有其它角色显示为「已被其它角色装备」。
+            released = ReleaseExclusiveOwnership(owner, character.CharacterInstanceId, selection);
 
             var normalized = EnsureWeaponInstances(owner, character.CharacterInstanceId, selection);
             normalized = EnsureArmorInstances(owner, character.CharacterInstanceId, normalized);
@@ -591,6 +671,13 @@ internal sealed partial class PlayerCharacterCollectionStore : IDisposable, IPla
             _skillInventory.Inventories[owner] = previousSkills;
             if (previous is null) _characterCompositions.Remove(character.CharacterInstanceId);
             else _characterCompositions.Selections[character.CharacterInstanceId] = previous;
+            // 被换下角色的组成关系必须一并恢复：释放是这次提交的一部分，
+            // 提交失败时不得留下单边释放。
+            if (displaced is not null) _characterCompositions.Save(displacedCharacterInstanceId!, displaced);
+            // 接管的实例引用必须一并归还：释放是这次提交的一部分，
+            // 提交失败时不得留下单边释放。
+            foreach (var pair in released)
+                _characterCompositions.Selections[pair.Key] = pair.Value;
             throw;
         }
     }

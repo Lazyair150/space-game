@@ -107,25 +107,5 @@ export function createPreparationCommands(dependencies) {
     }
   }
 
-  async function transferSkillInstance(sourceCharacterInstanceId, targetCharacterInstanceId, skillInstanceId) {
-    const view = getState()?.preparation?.view;
-    if (!view || isBusy() || !targetCharacterInstanceId) return;
-    setBusy(true);
-    try {
-      setState( await requestJson(API.transferSkillInstance, {
-        revision: view.revision,
-        sourceCharacterInstanceId,
-        targetCharacterInstanceId,
-        skillInstanceId,
-      }));
-      setPrepEditing({});
-      setPrepNotice("卷轴已转移；实例 ID 与订单配置保持不变，持有关系已更新。");
-    } catch (error) {
-      setPrepNotice("转移技能卷轴失败：" + error.message);
-    } finally {
-      setBusy(false);
-      render();
-    }
-  }
-  return { savePrepSlot, configureSkillOrders, createSkillInstance, deleteSkillInstance, transferSkillInstance };
+  return { savePrepSlot, configureSkillOrders, createSkillInstance, deleteSkillInstance };
 }

@@ -95,6 +95,8 @@ internal static class LocalDuelPreparationUseCases
             _ => PlayerSide.Player0,
         };
         PreparationCommandResult result;
+        PlayerOwnedCharacterProfile? createdCharacter = null;
+        ArmorInstance[] createdArmorInstances = [];
         switch (operation)
         {
             case HostPreparationOperation.SetSlot:
@@ -129,6 +131,7 @@ internal static class LocalDuelPreparationUseCases
                     if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
                     {
                         ownedCharacter = characterCollection.Create(seat, selection.RoleId, null, persist: false);
+                        createdCharacter = ownedCharacter;
                         createdCharacterId = ownedCharacter.CharacterInstanceId;
                         selection = selection with { CharacterInstanceId = createdCharacterId };
                         preparation.RegisterCharacterProfile(seat, createdCharacterId, ownedCharacter.RoleId, ownedCharacter.Profile!);
@@ -148,6 +151,9 @@ internal static class LocalDuelPreparationUseCases
                     // Armor individuals remain staged in memory until the one archive
                     // replacement commits the accepted Authority composition and inventories.
                     selection = characterCollection.PrepareLoadout(seat, selection, persist: false);
+                    createdArmorInstances = characterCollection.GetArmorInventory(seat).Instances
+                        .Where(armor => !previousArmorInventory.TryGet(armor.Id, out _))
+                        .ToArray();
                     foreach (var armorInstanceId in selection.ArmorInstanceIds ?? [])
                     {
                         if (!characterCollection.GetArmorInventory(seat).TryGet(new ArmorInstanceId(armorInstanceId), out var armor))
@@ -155,13 +161,18 @@ internal static class LocalDuelPreparationUseCases
                         preparation.RegisterArmorProfile(seat, armor.Id.Value, armor.Definition, armor.Profile);
                     }
 
+                    // 被本槽位换下的角色个体：它离开阵容后必须释放自己的
+                    // 武器、防具与技能安装，实例才回到可用池。
+                    var displacedCharacterId = preparation.GetDeployedCharacterId(seat, setSlot);
+
                     result = preparation.SetSlot(seat, revision, setSlot, selection);
                     if (result.Accepted)
                     {
                         characterCollection.SaveLoadout(
                             seat,
                             preparation.GetSelection(seat, setSlot),
-                            preparation.GetSkillInventory(seat));
+                            preparation.GetSkillInventory(seat),
+                            displacedCharacterId);
                     }
                     else
                     {
@@ -243,6 +254,10 @@ internal static class LocalDuelPreparationUseCases
             var normalizedSelection = operation == HostPreparationOperation.SetSlot && request.SlotIndex is { } recordedSlot
                 ? preparation.GetSelection(seat, recordedSlot)
                 : null;
+            if (createdCharacter is not null)
+                transcript.RecordCharacterCreate(seat, createdCharacter);
+            foreach (var armor in createdArmorInstances)
+                transcript.RecordArmorCreate(seat, armor);
             transcript.RecordPrep(operation, request, normalizedSelection);
         }
 

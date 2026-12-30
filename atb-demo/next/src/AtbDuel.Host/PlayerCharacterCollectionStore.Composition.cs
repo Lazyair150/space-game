@@ -279,4 +279,102 @@ internal sealed partial class PlayerCharacterCollectionStore
             && (pair.Value.ArmorInstanceIds ?? []).Any(ids.Contains)))
             throw new InvalidOperationException("An armor individual is already installed on another character.");
     }
+
+    /// <summary>
+    /// 安装即独占：本次提交占用的武器、防具与角色技能实例，必须同时从
+    /// 同一席位其它角色的已保存组成中释放。
+    /// 角色离开阵容后，它的组成只是「已保存记录」而不是「在场占用」；
+    /// 若不释放，同一个实例会同时出现在两个角色的组成里，使它对所有
+    /// 其它角色都显示为「已被其它角色装备」。
+    /// 另一席位的角色不在释放范围内：席位库存的实例不能跨席位使用，
+    /// 跨席位引用仍然是硬冲突。
+    /// </summary>
+    private IReadOnlyDictionary<string, PreparationSlotSelection> ReleaseExclusiveOwnership(
+        PlayerSide owner,
+        string characterInstanceId,
+        PreparationSlotSelection selection)
+    {
+        var incoming = new HashSet<string>(StringComparer.Ordinal);
+        void Collect(string? instanceId)
+        {
+            if (!string.IsNullOrWhiteSpace(instanceId))
+                incoming.Add(instanceId.Trim());
+        }
+
+        Collect(selection.CurrentWeaponInstanceId);
+        Collect(selection.ReserveWeaponInstanceId);
+        foreach (var armorInstanceId in selection.ArmorInstanceIds ?? [])
+            Collect(armorInstanceId);
+        foreach (var skillInstanceId in selection.CharacterSkillInstanceIds ?? [])
+            Collect(skillInstanceId);
+        if (incoming.Count == 0)
+            return new Dictionary<string, PreparationSlotSelection>(StringComparer.Ordinal);
+
+        var released = new Dictionary<string, PreparationSlotSelection>(StringComparer.Ordinal);
+        foreach (var pair in _characterCompositions.Selections.ToArray())
+        {
+            if (string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal))
+                continue;
+            if (!_characterInventory.TryGet(pair.Key, out var host) || host.Owner != owner)
+                continue;
+
+            var current = pair.Value;
+            var trimmed = TrimCompositionReferences(current, incoming);
+            if (ReferenceEquals(trimmed, current))
+                continue;
+            released[pair.Key] = current;
+            _characterCompositions.Selections[pair.Key] = trimmed;
+        }
+        return released;
+    }
+
+    /// <summary>
+    /// 从一个已保存组成中移除指定的实例引用。防具的模板 ID 与实例 ID
+    /// 是按下标对齐的一对，必须同步裁剪，否则组成里的防具定义会错位。
+    /// </summary>
+    private static PreparationSlotSelection TrimCompositionReferences(
+        PreparationSlotSelection composition,
+        IReadOnlySet<string> released)
+    {
+        var armorIds = composition.ArmorIds ?? [];
+        var armorInstanceIds = composition.ArmorInstanceIds ?? [];
+        var aligned = armorIds.Count == armorInstanceIds.Count;
+        var keptArmorIds = new List<string>(armorInstanceIds.Count);
+        var keptArmorInstanceIds = new List<string>(armorInstanceIds.Count);
+        for (var index = 0; index < armorInstanceIds.Count; index++)
+        {
+            if (released.Contains(armorInstanceIds[index]))
+                continue;
+            keptArmorInstanceIds.Add(armorInstanceIds[index]);
+            keptArmorIds.Add(aligned ? armorIds[index] : string.Empty);
+        }
+
+        var characterSkillIds = (composition.CharacterSkillInstanceIds ?? [])
+            .Where(id => !released.Contains(id))
+            .ToArray();
+        var currentWeapon = released.Contains(composition.CurrentWeaponInstanceId ?? string.Empty)
+            ? null
+            : composition.CurrentWeaponInstanceId;
+        var reserveWeapon = released.Contains(composition.ReserveWeaponInstanceId ?? string.Empty)
+            ? null
+            : composition.ReserveWeaponInstanceId;
+
+        var unchanged = currentWeapon == composition.CurrentWeaponInstanceId
+            && reserveWeapon == composition.ReserveWeaponInstanceId
+            && keptArmorInstanceIds.SequenceEqual(armorInstanceIds, StringComparer.Ordinal)
+            && characterSkillIds.SequenceEqual(
+                composition.CharacterSkillInstanceIds ?? [],
+                StringComparer.Ordinal);
+        if (unchanged)
+            return composition;
+
+        return composition with
+        {
+            CurrentWeaponInstanceId = currentWeapon,
+            ReserveWeaponInstanceId = reserveWeapon,
+            ArmorIds = aligned ? keptArmorIds.ToArray() : composition.ArmorIds,
+            ArmorInstanceIds = keptArmorInstanceIds.ToArray(),
+            CharacterSkillInstanceIds = characterSkillIds,
+        };
+    }
 }

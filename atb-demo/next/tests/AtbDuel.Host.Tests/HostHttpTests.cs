@@ -63,12 +63,16 @@ public sealed class HostHttpTests
             {
                 "/js/core/app-store.js", "/js/core/combat-semantics.js", "/js/core/dom.js",
                 "/js/core/format.js", "/js/core/host-api.js",
-                "/js/features/application-shell.js", "/js/features/battle-commands.js",
-                "/js/features/battle-composer.js", "/js/features/battle.js",
-                "/js/features/character-collection.js", "/js/features/domain.js",
-                "/js/features/preparation-commands.js", "/js/features/preparation-editor.js",
-                "/js/features/preparation.js", "/js/features/replay.js",
-                "/js/features/session-commands.js", "/js/features/session-meta.js",
+                "/js/features/application-shell.js", "/js/features/battle-board.js",
+                "/js/features/battle-commands.js", "/js/features/battle-composer.js",
+                "/js/features/battle-preview.js", "/js/features/battle-telemetry.js", "/js/features/battle.js",
+                "/js/features/character-collection.js", "/js/features/domain-events.js",
+                "/js/features/domain-ontology.js", "/js/features/domain-orders.js",
+                "/js/features/domain-resources.js", "/js/features/domain.js",
+                "/js/features/preparation-commands.js", "/js/features/preparation-composition-editor.js",
+                "/js/features/preparation-editor.js", "/js/features/preparation-modules-editor.js",
+                "/js/features/preparation-skills-editor.js", "/js/features/preparation.js",
+                "/js/features/replay.js", "/js/features/session-commands.js", "/js/features/session-meta.js",
             })
             {
                 using var module = await client.GetAsync(modulePath, TestContext.Current.CancellationToken);

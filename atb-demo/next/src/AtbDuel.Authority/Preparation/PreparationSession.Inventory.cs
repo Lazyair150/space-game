@@ -188,6 +188,18 @@ public sealed partial class PreparationSession
         return _deployments[seatIndex].Any(id => string.Equals(id, characterInstanceId, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// 返回某个阵容槽位当前占据的角色个体身份；槽位为空时返回 null。
+    /// Host 用它识别被换下线的角色，从而同步释放该角色的组成关系。
+    /// </summary>
+    public string? GetDeployedCharacterId(PlayerSide seat, int slotIndex)
+    {
+        var seatIndex = SeatIndex(seat);
+        if (slotIndex < 0 || slotIndex >= _seatCapacity[seatIndex])
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        return _deployments[seatIndex][slotIndex];
+    }
+
     public bool ContainsSkillInstance(PlayerSide seat, string skillInstanceId)
         => !string.IsNullOrWhiteSpace(skillInstanceId)
             && _skillInventories[SeatIndex(seat)].Contains(new SkillInstanceId(skillInstanceId));

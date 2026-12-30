@@ -1199,7 +1199,7 @@ public sealed class HostPreparationHttpTests
             targetCharacterInstanceId = characters[1].CharacterInstanceId,
             skillInstanceId = scroll.InstanceId,
         });
-        Assert.Equal(HttpStatusCode.Conflict, retiredTransfer.Status);
+        Assert.Equal(HttpStatusCode.NotFound, retiredTransfer.Status);
     }
 
     [Fact]
@@ -1571,6 +1571,187 @@ public sealed class HostPreparationHttpTests
         }
     }
 
+    [Fact]
+    public async Task Equipment_of_a_replaced_character_is_released_for_the_character_that_takes_its_slot()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "atb-slot-release-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using var host = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: path);
+            using var client = host.Client;
+
+            var initial = await GetAsync<HostStateDto>(client, "/api/state");
+            var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
+            var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
+            var characterSkillId = catalog.View.SkillInventory!.Instances
+                .First(instance => instance.Kind == SkillKind.Character).InstanceId;
+            var armorDefinitionId = catalog.Armors!.First().Id;
+            var successorId = await CreateCharacterAsync(client, catalog.View.Revision, pick.RoleId, "Slot successor");
+
+            var equipped = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = catalog.View.Revision,
+                slotIndex = pick.SlotIndex,
+                selection = new
+                {
+                    characterInstanceId = pick.CharacterInstanceId,
+                    roleId = pick.RoleId,
+                    cell = pick.Cell,
+                    currentWeaponId = pick.CurrentWeaponId,
+                    armorIds = new[] { armorDefinitionId },
+                    characterSkillInstanceIds = new[] { characterSkillId },
+                },
+            });
+            Assert.True(equipped.Accepted, equipped.Reject.ToString());
+
+            var installed = equipped.State.CharacterCollection!.Characters
+                .Single(character => character.CharacterInstanceId == pick.CharacterInstanceId);
+            var weaponInstanceId = installed.Loadout!.CurrentWeaponInstanceId;
+            var armorInstanceId = Assert.Single(installed.Loadout!.ArmorInstanceIds!);
+            Assert.NotNull(weaponInstanceId);
+
+            // 同一个槽位换上另一个角色个体：被换下的角色必须释放它的武器、
+            // 防具与技能安装，这些实例才回到可用池。否则它们会变成没有宿主的
+            // 幽灵组成，使新角色永远无法装备同一实例（误报「已被其它角色装备」）。
+            var replaced = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = equipped.State.Preparation!.View.Revision,
+                slotIndex = pick.SlotIndex,
+                selection = new
+                {
+                    characterInstanceId = successorId,
+                    roleId = pick.RoleId,
+                    cell = pick.Cell,
+                    currentWeaponId = pick.CurrentWeaponId,
+                    currentWeaponInstanceId = weaponInstanceId,
+                    armorIds = new[] { armorDefinitionId },
+                    armorInstanceIds = new[] { armorInstanceId },
+                    characterSkillInstanceIds = new[] { characterSkillId },
+                },
+            });
+            Assert.True(replaced.Accepted, replaced.Reject.ToString());
+
+            var characters = replaced.State.CharacterCollection!.Characters;
+            var successor = characters.Single(character => character.CharacterInstanceId == successorId);
+            Assert.Equal(weaponInstanceId, successor.Loadout!.CurrentWeaponInstanceId);
+            Assert.Equal(armorInstanceId, Assert.Single(successor.Loadout!.ArmorInstanceIds!));
+            Assert.Equal(characterSkillId, Assert.Single(successor.Loadout!.CharacterSkillInstanceIds!));
+            Assert.Null(characters.Single(character => character.CharacterInstanceId == pick.CharacterInstanceId).Loadout);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Equipment_installed_in_an_earlier_duel_is_available_in_the_next_duel()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "atb-cross-duel-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using var host = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: path);
+            using var client = host.Client;
+
+            var initial = await GetAsync<HostStateDto>(client, "/api/state");
+            var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
+            var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
+            var characterSkillId = catalog.View.SkillInventory!.Instances
+                .First(instance => instance.Kind == SkillKind.Character).InstanceId;
+            var armorDefinitionId = catalog.Armors!.First().Id;
+            var successorId = await CreateCharacterAsync(client, catalog.View.Revision, pick.RoleId, "Next duel successor");
+            var rivalId = await CreateCharacterAsync(client, catalog.View.Revision, pick.RoleId, "Next duel rival");
+
+            var equipped = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = catalog.View.Revision,
+                slotIndex = pick.SlotIndex,
+                selection = new
+                {
+                    characterInstanceId = pick.CharacterInstanceId,
+                    roleId = pick.RoleId,
+                    cell = pick.Cell,
+                    currentWeaponId = pick.CurrentWeaponId,
+                    armorIds = new[] { armorDefinitionId },
+                    characterSkillInstanceIds = new[] { characterSkillId },
+                },
+            });
+            Assert.True(equipped.Accepted, equipped.Reject.ToString());
+
+            var installed = equipped.State.CharacterCollection!.Characters
+                .Single(character => character.CharacterInstanceId == pick.CharacterInstanceId);
+            var weaponInstanceId = installed.Loadout!.CurrentWeaponInstanceId;
+            var armorInstanceId = Assert.Single(installed.Loadout!.ArmorInstanceIds!);
+            Assert.NotNull(weaponInstanceId);
+
+            // 新对局开始后，上一局残留的组成只是「已保存记录」，不再是在场占用：
+            // 同一个实例必须可以装到另一个角色个体上。
+            var reset = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 4242UL });
+            Assert.Equal(PreparationStage.PreparingPlayer0, reset.Preparation!.View.Stage);
+
+            var reused = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = reset.Preparation.View.Revision,
+                slotIndex = pick.SlotIndex,
+                selection = new
+                {
+                    characterInstanceId = successorId,
+                    roleId = pick.RoleId,
+                    cell = pick.Cell,
+                    currentWeaponId = pick.CurrentWeaponId,
+                    currentWeaponInstanceId = weaponInstanceId,
+                    armorIds = new[] { armorDefinitionId },
+                    armorInstanceIds = new[] { armorInstanceId },
+                    characterSkillInstanceIds = new[] { characterSkillId },
+                },
+            });
+            Assert.True(reused.Accepted, reused.Reject.ToString());
+
+            // 真实占用仍然必须被拒绝：另一个仍在编的槽位不能使用同一实例。
+            var conflict = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = reused.State.Preparation!.View.Revision,
+                slotIndex = 1,
+                selection = new
+                {
+                    characterInstanceId = rivalId,
+                    roleId = pick.RoleId,
+                    cell = 2,
+                    currentWeaponId = pick.CurrentWeaponId,
+                    currentWeaponInstanceId = weaponInstanceId,
+                    armorIds = new[] { armorDefinitionId },
+                    armorInstanceIds = new[] { armorInstanceId },
+                    characterSkillInstanceIds = new[] { characterSkillId },
+                },
+            });
+            Assert.False(conflict.Accepted);
+            Assert.Equal(PreparationRejectCode.DuplicateWeapon, conflict.Reject);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private static async Task<string> CreateCharacterAsync(HttpClient client, long revision, string roleId, string name)
+    {
+        var state = await PostAsync<HostStateDto>(client, "/api/collection/create", new
+        {
+            revision,
+            roleId,
+            name,
+        });
+        return state.CharacterCollection!.Characters
+            .Single(character => character.Name == name).CharacterInstanceId;
+    }
+
     private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
     {
         var catalog = Assert.IsType<HostPreparationDto>(state.Preparation);
@@ -1923,4 +2104,92 @@ public sealed class HostPreparationHttpTests
 
     }
 
+    [Fact]
+    public async Task Transcript_import_recreates_characters_created_during_the_recorded_preparation()
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), "atb-create-replay-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using var host = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: archivePath);
+            using var client = host.Client;
+            string createdId;
+            string createdName;
+            CharacterInstanceProfile editedProfile;
+            long battleRevision;
+            {
+                var initial = await GetAsync<HostStateDto>(client, "/api/state");
+                var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
+                var role = catalog.Roles.First(candidate => candidate.WeaponCategories.Count >= 2);
+                createdName = "转录重建的角色个体";
+                var created = await PostAsync<HostStateDto>(client, "/api/collection/create", new
+                {
+                    revision = catalog.View.Revision,
+                    roleId = role.Id,
+                    name = createdName,
+                });
+                var individual = Assert.Single(created.CharacterCollection!.Characters,
+                    candidate => candidate.Name == createdName);
+                createdId = individual.CharacterInstanceId;
+                var profile = Assert.IsType<CharacterInstanceProfile>(individual.Profile);
+                editedProfile = profile with { BaseTick = profile.BaseTick + 2 };
+                var edited = await PostAsync<HostStateDto>(client, "/api/collection/profile", new HostCharacterProfileUpdateRequest
+                {
+                    Revision = created.Preparation!.View.Revision,
+                    CharacterInstanceId = createdId,
+                    Profile = editedProfile,
+                });
+                Assert.Equal(editedProfile.BaseTick, Assert.Single(edited.CharacterCollection!.Characters,
+                    candidate => candidate.CharacterInstanceId == createdId).Profile!.BaseTick);
+
+                var picks0 = ChooseRoster(edited, seatIndex: 0, reverseRoles: false);
+                picks0[0] = picks0[0] with { CharacterInstanceId = createdId, RoleId = role.Id, RoleName = role.Name };
+                var filled0 = await FillSeatAsync(client, catalog, picks0, edited);
+                var locked0 = await PostPreparationAsync(client, new
+                {
+                    operation = "Lock",
+                    revision = filled0.Preparation!.View.Revision,
+                });
+                Assert.True(locked0.Accepted, locked0.Reject.ToString());
+
+                var picks1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
+                var filled1 = await FillSeatAsync(client, catalog, picks1, locked0.State);
+                var locked1 = await PostPreparationAsync(client, new
+                {
+                    operation = "Lock",
+                    revision = filled1.Preparation!.View.Revision,
+                });
+                Assert.True(locked1.Accepted, locked1.Reject.ToString());
+                var began = await PostPreparationAsync(client, new
+                {
+                    operation = "BeginBattle",
+                    revision = locked1.State.Preparation!.View.Revision,
+                });
+                Assert.True(began.Accepted, began.Reject.ToString());
+                battleRevision = began.State.View!.Battle.Revision;
+
+                var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+                var createOp = Assert.Single(transcript.Operations,
+                    operation => operation.Op == "collection.character.create" && operation.CharacterInstanceId == createdId);
+                Assert.Equal(PlayerSide.Player0, createOp.Seat);
+                Assert.Equal(role.Id, createOp.CharacterRoleId);
+                Assert.Equal(createdName, createOp.CharacterName);
+
+                await PostAsync<HostStateDto>(client, "/api/new", new { seed = 1081UL });
+                var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
+                Assert.Equal(battleRevision, imported.View!.Battle.Revision);
+                var restoredUnit = Assert.Single(imported.View!.OwnUnits ?? [],
+                    unit => unit.RoleInstanceId == "character:" + createdId);
+                Assert.Equal(editedProfile.MaxHp, imported.View!.Battle.Units
+                    .Single(unit => unit.UnitId == restoredUnit.UnitId).MaxHp);
+                var exported = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+                Assert.Equal(transcript.Digest, exported.Digest);
+                Assert.Equal(transcript.Operations.Count, exported.Operations.Count);
+            }
+        }
+        finally
+        {
+            if (File.Exists(archivePath)) File.Delete(archivePath);
+        }
+    }
 }

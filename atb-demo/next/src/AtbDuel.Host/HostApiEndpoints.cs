@@ -182,18 +182,6 @@ internal static class HostApiEndpoints
             return Execute(() => Results.Ok(host.DeleteSkillInstance(request)));
         });
 
-        app.MapPost("/api/collection/skill/transfer", (HostSkillInstanceTransferRequest request, LocalDuelLoop host) =>
-        {
-            if (request is null
-                || request.Revision is null
-                || string.IsNullOrWhiteSpace(request.SourceCharacterInstanceId)
-                || string.IsNullOrWhiteSpace(request.TargetCharacterInstanceId)
-                || string.IsNullOrWhiteSpace(request.SkillInstanceId))
-                return Results.BadRequest(new { error = "Revision, source/target character IDs and skill instance ID are required." });
-
-            return Execute(() => Results.Ok(host.TransferSkillInstance(request)));
-        });
-
         app.MapPost("/api/collection/transfer", (HostCharacterTransferRequest request, LocalDuelLoop host) =>
         {
             if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.CharacterInstanceId))

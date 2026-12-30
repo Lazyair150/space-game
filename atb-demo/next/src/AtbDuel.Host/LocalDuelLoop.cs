@@ -73,9 +73,6 @@ public sealed class LocalDuelLoop : IDisposable
     public HostWriteResponse DeleteSkillInstance(HostSkillInstanceDeleteRequest request)
         => Invoke(service => service.DeleteSkillInstance(request));
 
-    public HostStateDto TransferSkillInstance(HostSkillInstanceTransferRequest request)
-        => Invoke(service => service.TransferSkillInstance(request));
-
     public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
         => Invoke(service => service.TransferCharacter(request));
 

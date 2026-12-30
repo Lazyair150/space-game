@@ -17,6 +17,7 @@ internal static class LocalDuelBattleUseCases
         PlayerSide activeSeat,
         HostIntentRequest request,
         HostTranscript transcript,
+        IDictionary<string, HostIntentReceipt> receipts,
         Func<string> nextIntentId,
         Action<string?> replaceDraftId,
         Action driveAi,
@@ -24,6 +25,23 @@ internal static class LocalDuelBattleUseCases
     {
         if (hotSeat && seat != activeSeat)
             throw new InvalidOperationException($"Hot-seat authority is assigned to {activeSeat}, not {seat}.");
+
+        var commandId = request.CommandId;
+        var fingerprint = string.IsNullOrWhiteSpace(commandId) ? null : HostIntentReceipt.Of(seat, request);
+        if (commandId is not null && receipts.TryGetValue(commandId, out var prior))
+        {
+            var replayAck = string.Equals(prior.Fingerprint, fingerprint, StringComparison.Ordinal)
+                ? prior.Ack with { Replayed = true }
+                : new IntentAck
+                {
+                    IntentId = prior.Ack.IntentId,
+                    Accepted = false,
+                    Reject = AuthorityRejectCode.DuplicateConflict,
+                    Revision = session.Revision,
+                    Replayed = true,
+                };
+            return new HostIntentResponse(replayAck, snapshot());
+        }
 
         var envelope = new IntentEnvelope
         {
@@ -39,6 +57,8 @@ internal static class LocalDuelBattleUseCases
         var ack = session.SubmitIntent(seat, envelope);
         if (ack.Accepted)
         {
+            if (fingerprint is not null)
+                receipts[commandId!] = new HostIntentReceipt(seat, fingerprint, ack);
             transcript.RecordIntent(seat, request.Kind, request.Plan, request.UnitId, request.NewTarget);
             replaceDraftId(null);
             if (!hotSeat && !transcript.Suppress)

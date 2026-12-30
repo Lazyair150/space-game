@@ -234,8 +234,9 @@ public sealed class DependencyDirectionTests
         Assert.Contains("_orderBridge.EndPreviewSimulation()", candidates, StringComparison.Ordinal);
         Assert.DoesNotContain("TryResolveOrderCandidate(simulation.ActorId", candidates, StringComparison.Ordinal);
 
-        var domain = File.ReadAllText(Path.Combine(
-            NextRoot, "src", "AtbDuel.Characters", "Domain", "CharacterDomain.cs"));
+        var domain = string.Join("\n", Directory.EnumerateFiles(
+                Path.Combine(NextRoot, "src", "AtbDuel.Characters", "Domain"), "CharacterDomain*.cs")
+            .Select(File.ReadAllText));
         Assert.Contains("RefreshMonitors(MonitorRefreshReason.ResourceTransferred", domain, StringComparison.Ordinal);
     }
 

@@ -14,9 +14,26 @@ internal static class HostCollectionTranscriptRewinder
         PlayerCharacterCollectionStore collection,
         IReadOnlyList<HostTranscriptOperation> operations)
     {
+        // Characters created inside the transcript do not exist in a fresh target collection;
+        // their reverse operations appear before creation in reverse order and must be skipped.
+        var transcriptCreatedCharacters = operations
+            .Where(operation => operation.Op == "collection.character.create")
+            .Select(operation => operation.CharacterInstanceId)
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+
         foreach (var operation in operations.Reverse())
         {
-            if (operation.Op == "collection.transfer")
+            if (operation.Op == "collection.character.create")
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its owner seat.");
+                var id = operation.CharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript character creation is missing its individual id.");
+                if (collection.TryGet(owner, id, out _))
+                    collection.RemoveTranscriptCreatedCharacter(id);
+            }
+            else if (operation.Op == "collection.transfer")
             {
                 var from = operation.FromSeat
                     ?? throw new InvalidOperationException("Transcript character transfer is missing its source seat.");
@@ -33,7 +50,7 @@ internal static class HostCollectionTranscriptRewinder
                     if (operation.Selection is { } previousComposition)
                         collection.SaveLoadout(from, previousComposition);
                 }
-                else if (!collection.TryGet(from, characterId, out _))
+                else if (!collection.TryGet(from, characterId, out _) && !transcriptCreatedCharacters.Contains(characterId))
                     throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
             }
             else if (operation.Op == "collection.weapon.delete")
@@ -60,10 +77,22 @@ internal static class HostCollectionTranscriptRewinder
                     ? PlayerSide.Player0
                     : collection.TryGet(PlayerSide.Player1, characterId, out _)
                         ? PlayerSide.Player1
-                        : throw new InvalidOperationException($"Transcript character '{characterId}' is not present while rewinding its profile.");
-                collection.UpdateProfile(owner, characterId, previousProfile);
+                        : (PlayerSide?)null;
+                if (owner is { } profileOwner)
+                    collection.UpdateProfile(profileOwner, characterId, previousProfile);
+                else if (!transcriptCreatedCharacters.Contains(characterId))
+                    throw new InvalidOperationException($"Transcript character '{characterId}' is not present while rewinding its profile.");
             }
 
+            else if (operation.Op == "collection.armor.create")
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript armor creation is missing its owner seat.");
+                var id = operation.ArmorInstanceId
+                    ?? throw new InvalidOperationException("Transcript armor creation is missing its instance id.");
+                var armorId = new ArmorInstanceId(id);
+                collection.RemoveTranscriptCreatedArmor(owner, armorId);
+            }
             else if (operation.Op == "collection.armor.delete")
             {
                 var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor deletion is missing its owner seat.");

@@ -31,7 +31,8 @@ async function submitIntent(payload) {
   if (busySlot.value || isPublicView()) return;
   busySlot.value = true;
   try {
-    const result = await requestJson(API.intent, payload);
+    const commandId = `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await requestJson(API.intent, { ...payload, commandId });
     setState(result.state);
     render();
     if (!result.ack.accepted) {

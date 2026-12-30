@@ -743,6 +743,164 @@ try {
     }
   }
 
+  // ---- 7b. Replacing the slot occupant releases the previous occupant's equipment. ----
+  // A character that leaves the roster must not keep an individual installed: the weapon,
+  // armor and skill instances it used have to return to the available pool, otherwise the
+  // next occupant is refused with a false "already equipped by another character" report.
+  const successorName = "browser slot successor " + Date.now();
+  const successor = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("我的角色个体库");
+    await sleep(400);
+    const roleSelect = document.querySelector(".character-create-card select");
+    const nameInput = document.querySelector(".character-create-card input");
+    const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
+    if (!roleSelect || !nameInput || !createButton) throw new Error("Successor creation controls missing.");
+    roleSelect.value = ${JSON.stringify(createdCharacter.roleId)};
+    nameInput.value = ${JSON.stringify(successorName)};
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    createButton.click();
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      const character = current.characterCollection?.characters?.find(item => item.name === ${JSON.stringify(successorName)});
+      if (character) return { id: character.characterInstanceId, roleId: character.roleId };
+      await sleep(100);
+    }
+    throw new Error("The successor individual was not persisted by the Host.");
+  })()`);
+  if (!successor.id) throw new Error("The successor individual could not be created: " + JSON.stringify(successor));
+
+  const replaceOccupant = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("个体与组成");
+    await sleep(600);
+    const edit = [...slotCard().querySelectorAll("button")].find(node => node.textContent.includes("修改此槽位"));
+    if (!edit) throw new Error("Saved slot does not offer an edit control.");
+    edit.click();
+    await sleep(700);
+    clickSubTab("身份与原型");
+    await sleep(600);
+    const labelledSelect = (labelText) => {
+      const label = [...slotCard().querySelectorAll("label")].find(node => node.textContent.includes(labelText));
+      return label?.querySelector("select") ?? null;
+    };
+    const characterSelect = labelledSelect("我的角色个体");
+    if (!characterSelect || ![...characterSelect.options].some(option => option.value === ${JSON.stringify(successor.id)})) {
+      throw new Error("The character individual selector does not offer the successor.");
+    }
+    if (!characterSelect) throw new Error("The character individual selector does not offer the successor.");
+    characterSelect.value = ${JSON.stringify(successor.id)};
+    characterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(700);
+    clickSubTab("武器组成");
+    await sleep(700);
+    const currentWeaponSelect = labelledSelect("当前武器个体");
+    if (!currentWeaponSelect || ![...currentWeaponSelect.options].some(option => option.value === ${JSON.stringify(weapons.current)})) {
+      throw new Error("The weapon individual of the replaced occupant is still unavailable for the successor.");
+    }
+    currentWeaponSelect.value = ${JSON.stringify(weapons.current)};
+    currentWeaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(600);
+    const reserveWeaponSelect = labelledSelect("备用武器个体");
+    if (!reserveWeaponSelect || ![...reserveWeaponSelect.options].some(option => option.value === ${JSON.stringify(weapons.reserve)})) {
+      throw new Error("The reserve weapon individual of the replaced occupant is still unavailable for the successor.");
+    }
+    reserveWeaponSelect.value = ${JSON.stringify(weapons.reserve)};
+    reserveWeaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(600);
+    const save = [...slotCard().querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!save) throw new Error("Save slot control missing after replacing the occupant.");
+    save.click();
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state", { cache: "no-store" })).json();
+      const slot = current.preparation?.view?.draftSlots?.[0];
+      const loadout = current.characterCollection?.characters
+        ?.find(item => item.characterInstanceId === slot?.characterInstanceId)?.loadout ?? null;
+      if (slot?.characterInstanceId === ${JSON.stringify(successor.id)}
+        && loadout?.currentWeaponInstanceId === ${JSON.stringify(weapons.current)}) {
+        const previous = current.characterCollection?.characters
+          ?.find(item => item.characterInstanceId === ${JSON.stringify(createdCharacter.id)}) ?? null;
+        return {
+          characterInstanceId: slot.characterInstanceId,
+          weaponInstanceId: loadout.currentWeaponInstanceId,
+          previousReleased: !previous?.loadout,
+          notice: document.querySelector(".prep-notice")?.textContent ?? ""
+        };
+      }
+      await sleep(100);
+    }
+    return {
+      characterInstanceId: null,
+      previousReleased: false,
+      notice: document.querySelector(".prep-notice")?.textContent ?? ""
+    };
+  })()`);
+  if (replaceOccupant.characterInstanceId !== successor.id) {
+    throw new Error("Replacing the slot occupant did not release the previous occupant's equipment: " + JSON.stringify(replaceOccupant));
+  }
+  if (!replaceOccupant.previousReleased) {
+    throw new Error("The replaced occupant still holds an installed composition: " + JSON.stringify(replaceOccupant));
+  }
+  console.log("Slot occupant replacement released the previous occupant's equipment: " + replaceOccupant.weaponInstanceId + " moved to " + successor.id + ".");
+
+  // The original occupant goes back into the slot so the remaining flow keeps its subject.
+  const restoreOccupant = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("个体与组成");
+    await sleep(500);
+    const edit = [...slotCard().querySelectorAll("button")].find(node => node.textContent.includes("修改此槽位"));
+    if (edit) {
+      edit.click();
+      await sleep(700);
+    }
+    clickSubTab("身份与原型");
+    await sleep(700);
+    const labelledSelect = (labelText) => {
+      const label = [...slotCard().querySelectorAll("label")].find(node => node.textContent.includes(labelText));
+      return label?.querySelector("select") ?? null;
+    };
+    const characterSelect = labelledSelect("我的角色个体");
+    if (!characterSelect || ![...characterSelect.options].some(option => option.value === ${JSON.stringify(createdCharacter.id)})) {
+      throw new Error("The character individual selector does not offer the previous occupant.");
+    }
+    characterSelect.value = ${JSON.stringify(createdCharacter.id)};
+    characterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(700);
+    clickSubTab("武器组成");
+    await sleep(700);
+    const currentWeaponSelect = labelledSelect("当前武器个体");
+    if (!currentWeaponSelect) throw new Error("The weapon individual is not selectable for the restored occupant.");
+    currentWeaponSelect.value = ${JSON.stringify(weapons.current)};
+    currentWeaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(600);
+    const reserveWeaponSelect = labelledSelect("备用武器个体");
+    if (!reserveWeaponSelect) throw new Error("The reserve weapon individual is not selectable for the restored occupant.");
+    reserveWeaponSelect.value = ${JSON.stringify(weapons.reserve)};
+    reserveWeaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(600);
+    const save = [...slotCard().querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!save) throw new Error("Save slot control missing after restoring the occupant.");
+    save.click();
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state", { cache: "no-store" })).json();
+      const slot = current.preparation?.view?.draftSlots?.[0];
+      const loadout = current.characterCollection?.characters
+        ?.find(item => item.characterInstanceId === slot?.characterInstanceId)?.loadout ?? null;
+      if (slot?.characterInstanceId === ${JSON.stringify(createdCharacter.id)}
+        && loadout?.currentWeaponInstanceId === ${JSON.stringify(weapons.current)}) {
+        return { characterInstanceId: slot.characterInstanceId, weaponInstanceId: loadout.currentWeaponInstanceId };
+      }
+      await sleep(100);
+    }
+    return { characterInstanceId: null };
+  })()`);
+  if (restoreOccupant.characterInstanceId !== createdCharacter.id) {
+    throw new Error("The original occupant could not take the slot back: " + JSON.stringify(restoreOccupant));
+  }
+
   // ---- 8. Skill instances and their automatic Jar tiers live in their own sub-panel. ----
   const skills = await evaluate(`(async () => {
     ${helpers}

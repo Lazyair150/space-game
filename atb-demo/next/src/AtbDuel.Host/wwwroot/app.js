@@ -9,11 +9,12 @@ import { describePatternSummary } from "/js/core/combat-semantics.js";
 import {
   prepShapeId, prepShapeValue, prepShapeName, prepLiquidName, prepCategoryText,
   prepRequirementText, prepChannelName, prepSkillLevelsText,
-  prepProducerWire, prepWorkbenchWire, prepNewOrderId,
+  prepProducerWire, prepWorkbenchWire, prepNewOrderId, prepEditorFromSlot, prepResetLoadout,
 } from "/js/features/preparation.js";
 import { createApplicationShell } from "/js/features/application-shell.js";
 import { createBattleCommands } from "/js/features/battle-commands.js";
 import { createBattleComposer } from "/js/features/battle-composer.js";
+import { attackContributionRows, buildHitTimeline, buildSkillTrace, describeDamageBreakdown, describeTargetingExplanation } from "/js/core/combat-semantics.js";
 import { createBattleFeature } from "/js/features/battle.js";
 import { createCharacterCollection } from "/js/features/character-collection.js";
 import { createDomainFeature } from "/js/features/domain.js";
@@ -147,6 +148,7 @@ const domainFeature = createDomainFeature({
   getState, htmlEscape, liquidLabel, MODULE_KINDS, orderStageLabel,
   prepChannelName, prepShapeId, producerOutputLabel, weaponName,
   eventLabels: EVENT_LABELS,
+  buildSkillTrace, describeDamageBreakdown,
 });
 const {
   renderEvents, renderDomainPanel, setEventQuery, setEventCategory,
@@ -170,6 +172,8 @@ const battleFeature = createBattleFeature({
   describeComposerStep: battleComposer.describeComposerStep,
   describeComposerError,
   describePatternSummary,
+  attackContributionRows, buildHitTimeline, buildSkillTrace,
+  describeDamageBreakdown, describeTargetingExplanation,
 });
 const {
   renderBattleWorkspace, renderHeader, renderBoard, renderResultPanel,
@@ -207,7 +211,6 @@ const preparationCommands = createPreparationCommands({
 });
 const {
   savePrepSlot, configureSkillOrders, createSkillInstance, deleteSkillInstance,
-  transferSkillInstance,
 } = preparationCommands;
 
 const sessionCommands = createSessionCommands({
@@ -234,6 +237,8 @@ const characterCollection = createCharacterCollection({
 const preparationEditor = createPreparationEditor({
   getState, render, getPrepNotice, setPrepNotice,
   getPrepEditing, setPrepEditing, prepShapeId, prepShapeValue,
+  prepShapeName, prepLiquidName, prepChannelName, producerOutputLabel,
+  prepEditorFromSlot, prepResetLoadout,
   buildPrototypeCard: characterCollection.buildPrototypeCard, sideName,
   savePrepSlot, startEditingSlot,
   submitPreparation: submitPrep, configureSkillOrders, createSkillInstance, deleteSkillInstance,
@@ -305,9 +310,19 @@ async function boot() {
   });
   $("eventLog").addEventListener("click", (event) => {
     const link = event.target?.closest?.(".cause-link");
-    if (!link) return;
-    const sequence = Number(link.dataset.causeSequence);
-    if (Number.isFinite(sequence)) replayFeature.focusEventRow(sequence);
+    if (link) {
+      const sequence = Number(link.dataset.causeSequence);
+      if (Number.isFinite(sequence)) replayFeature.focusEventRow(sequence);
+      return;
+    }
+    const trace = event.target?.closest?.(".trace-link");
+    if (trace) {
+      const instanceId = trace.dataset.skillTrace ?? "";
+      setEventQuery(instanceId);
+      const search = $("eventSearch");
+      if (search) search.value = instanceId;
+      renderEvents({ stateUpdated: false });
+    }
   });
   $("eventSearch").addEventListener("input", (event) => {
     setEventQuery(event.target.value);
